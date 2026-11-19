@@ -1,3 +1,4 @@
+import { gorselKucult } from './gorsel';
 import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
 import { moderasyonUyarisi } from './moderasyon/uygula';
@@ -146,7 +147,7 @@ export async function mesajGonder(odaId: string, kullaniciId: string, metin: str
 export async function fotoMesajiGonder(odaId: string, kullaniciId: string, uri: string): Promise<boolean> {
   if (!supabase) return false;
   try {
-    const buf = await (await fetch(uri)).arrayBuffer();
+    const buf = await (await fetch(await gorselKucult(uri))).arrayBuffer();
     const yol = `${kullaniciId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     const { error: ue } = await supabase.storage.from('chat-media').upload(yol, buf, { contentType: 'image/jpeg' });
     if (ue) return false;
@@ -185,5 +186,32 @@ export function mesajlariDinle(odaId: string, yeni: (m: Mesaj) => void): () => v
     .subscribe();
   return () => {
     db.removeChannel(kanal);
+  };
+}
+
+/**
+ * "Yazıyor..." bilgisi: Supabase Realtime broadcast ile odadaki diğer üyelere anlık gider (veritabanına yazılmaz).
+ * `degisti(kullaniciId, yaziyor)` başkası yazmaya başlayınca/bırakınca çağrılır.
+ */
+export function yaziyorKanali(odaId: string, benId: string, degisti: (kullaniciId: string, yaziyor: boolean) => void): { bildir: (yaziyor: boolean) => void; kapat: () => void } {
+  const db = supabase;
+  if (!db) return { bildir: () => {}, kapat: () => {} };
+  let hazir = false;
+  const kanal = db
+    .channel(`yaziyor-${odaId}`, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'yaziyor' }, ({ payload }) => {
+      const p = payload as { uid?: string; on?: boolean };
+      if (p?.uid && p.uid !== benId) degisti(p.uid, !!p.on);
+    })
+    .subscribe((durum) => {
+      hazir = durum === 'SUBSCRIBED';
+    });
+  return {
+    bildir: (yaziyor) => {
+      if (hazir) kanal.send({ type: 'broadcast', event: 'yaziyor', payload: { uid: benId, on: yaziyor } });
+    },
+    kapat: () => {
+      db.removeChannel(kanal);
+    },
   };
 }

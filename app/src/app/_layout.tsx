@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { AcilisKatmani } from '@/components/acilis-ekrani';
 import { AkisSaglayici } from '@/lib/akis';
 import { BildirimSaglayici } from '@/lib/bildirim';
+import { LigSaglayici } from '@/lib/lig';
 import { KarsilamaSaglayici, useKarsilama } from '@/lib/karsilama';
 import { hataTakibiBaslat, hataTakibiKullanici, hataTakibiSarmala } from '@/lib/hata-takibi';
 import { pushDinleyicileriKur, pushKaydet } from '@/lib/push';
@@ -49,8 +50,10 @@ function Rotalar() {
  <Stack.Screen name="gonderi/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="sohbet/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="profil/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="takip-listesi/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="bildirimler" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ayarlar" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="lig" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
       <Stack.Screen name="yasal/[tur]" options={{ animation: 'slide_from_right' }} />
       <Stack.Protected guard={!kullanici}>
@@ -77,7 +80,9 @@ function Kok() {
         <AkisSaglayici>
           <BildirimSaglayici>
             <KarsilamaSaglayici>
-              <Rotalar />
+              <LigSaglayici>
+                <Rotalar />
+              </LigSaglayici>
             </KarsilamaSaglayici>
           </BildirimSaglayici>
         </AkisSaglayici>

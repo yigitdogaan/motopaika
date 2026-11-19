@@ -1,4 +1,4 @@
-import { akisiSuz, aramaUyar, bitenleriSona, normalize, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, type FiltreSecimi } from '../akis-filtre';
+import { akisiSuz, aramaUyar, bitenleriSona, normalize, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, type FiltreSecimi } from '../akis-filtre';
 import { sorguyuTemizle } from '../surucu-ara';
 import type { AkisGonderisi } from '../akis';
 
@@ -7,7 +7,7 @@ jest.mock('../supabase', () => ({ supabase: null }));
 const g = (o: Partial<AkisGonderisi>): AkisGonderisi =>
   ({ id: 'x', anonim: false, yazar: 'Ali', motor: 'Honda CB500', konum: 'Şile', zaman: '', kategori: 'uyari', metin: 'Yolda kum var', mesafeKm: 9999, selam: 0, yorumSayisi: 0, yorumlar: [], selamVerdi: false, geliyorumDedi: false, ...o }) as AkisGonderisi;
 
-const temel: FiltreSecimi = { kategori: null, kapsam: 'hepsi', ara: '', maksKm: null, sehir: null, siralama: 'yeni' };
+const temel: FiltreSecimi = { kategori: null, kapsam: 'hepsi', ara: '', maksKm: null, sehir: null, siralama: 'yeni', zaman: 'hepsi' };
 
 describe('normalize / arama', () => {
   it('Türkçe harfleri sadeleştirir', () => {
@@ -53,6 +53,32 @@ describe('akisiSuz', () => {
   });
 });
 
+describe('zaman filtresi', () => {
+  const simdi = new Date('2026-11-14T12:00:00Z').getTime();
+  const gunOnce = (n: number) => new Date(simdi - n * 24 * 3600 * 1000).toISOString();
+  const liste = [
+    g({ id: 'yeni', olusturma: gunOnce(1) }),
+    g({ id: 'eski', olusturma: gunOnce(10) }),
+    g({ id: 'cokEski', olusturma: gunOnce(40) }),
+  ];
+  const idler = (z: FiltreSecimi['zaman']) => akisiSuz(liste, { ...temel, zaman: z }, simdi).map((x) => x.id);
+  it('varsayılan son 7 gündür', () => {
+    expect(VARSAYILAN_FILTRE.zaman).toBe('hafta');
+    expect(idler('hafta')).toEqual(['yeni']);
+  });
+  it('süre uzatılınca eski gönderiler görünür', () => {
+    expect(idler('gun')).toEqual(['yeni']);
+    expect(idler('ay')).toEqual(['yeni', 'eski']);
+    expect(idler('hepsi')).toEqual(['yeni', 'eski', 'cokEski']);
+  });
+  it('başlamamış planlı sürüş ve tarihsiz gönderi her zaman görünür', () => {
+    const gelecek = new Date(simdi + 3 * 24 * 3600 * 1000).toISOString();
+    expect(zamanIcinde({ olusturma: gunOnce(20), baslangic: gelecek }, 'hafta', simdi)).toBe(true);
+    expect(zamanIcinde({ olusturma: gunOnce(20), baslangic: gunOnce(5) }, 'hafta', simdi)).toBe(false);
+    expect(zamanIcinde({ olusturma: undefined, baslangic: undefined }, 'hafta', simdi)).toBe(true);
+  });
+});
+
 describe('bitenleriSona', () => {
   it('pasifleri sona taşır, her grubun içindeki sırayı korur ve girdiyi bozmaz', () => {
     const l = [
@@ -73,8 +99,9 @@ describe('bitenleriSona', () => {
 describe('panelFiltreSayisi', () => {
   it('yalnız panel ayarlarını sayar', () => {
     expect(panelFiltreSayisi(VARSAYILAN_FILTRE)).toBe(0);
-    expect(panelFiltreSayisi({ kapsam: 'yakin', sehir: 'Bursa', siralama: 'selam' })).toBe(3);
-    expect(panelFiltreSayisi({ kapsam: 'hepsi', sehir: null, siralama: 'selam' })).toBe(1);
+    expect(panelFiltreSayisi({ kapsam: 'yakin', sehir: 'Bursa', siralama: 'selam', zaman: 'hafta' })).toBe(3);
+    expect(panelFiltreSayisi({ kapsam: 'hepsi', sehir: null, siralama: 'selam', zaman: 'hafta' })).toBe(1);
+    expect(panelFiltreSayisi({ kapsam: 'hepsi', sehir: null, siralama: 'yeni', zaman: 'ay' })).toBe(1);
   });
 });
 

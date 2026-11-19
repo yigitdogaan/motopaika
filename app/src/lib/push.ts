@@ -62,12 +62,13 @@ function bildirimModulu(): any {
 }
 
 const islenen = new Set<string>();
-type PushVeri = { tur?: string; postId?: string | null; odaId?: string | null };
+type PushVeri = { tur?: string; postId?: string | null; odaId?: string | null; aktorId?: string | null };
 
-/** Bildirimin taşıdığı veriye göre doğru ekranı seçer: mesaj → sohbet, selam/yorum → gönderi, gerisi → bildirimler. */
+/** Bildirimin taşıdığı veriye göre doğru ekranı seçer: mesaj → sohbet, selam/yorum/takip edilenin gönderisi → gönderi, yeni takipçi → profil, gerisi → bildirimler. */
 export function pushHedef(veri: PushVeri | null | undefined): string {
   if (veri?.odaId) return `/sohbet/${veri.odaId}`;
-  if (veri?.postId && (veri.tur === 'salute' || veri.tur === 'comment')) return `/gonderi/${veri.postId}`;
+  if (veri?.postId && (veri.tur === 'salute' || veri.tur === 'comment' || veri.tur === 'comment_reply' || veri.tur === 'follow_post')) return `/gonderi/${veri.postId}`;
+  if (veri?.tur === 'new_follower' && veri.aktorId) return `/profil/${veri.aktorId}`;
   return '/bildirimler';
 }
 

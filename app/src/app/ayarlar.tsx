@@ -4,14 +4,17 @@ import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { Dugme } from '@/components/yol-ui';
 import { engellenenler, hesapBilgisi, kullaniciAdiDegistir, kullaniciAdiGetir, sifreDegistir, type EngelliKisi, type HesapBilgisi } from '@/lib/ayarlar';
 import { useBildirim } from '@/lib/bildirim';
+import { ligBenim, ligdeGorunAyarla, useLigYenile } from '@/lib/lig';
+import { tercihleriKaydet, tercihleriOku, VARSAYILAN_TERCIH, type BildirimTercihleri } from '@/lib/surus';
 import { useOturum } from '@/lib/oturum';
 import { engelle } from '@/lib/profil';
 import { PUSH_AYAR, pushAc, pushKapat } from '@/lib/push';
@@ -38,9 +41,9 @@ function Bolum({ baslik, children }: { baslik: string; children: ReactNode }) {
 }
 
 function Satir({
-  ikon, baslik, deger, onPress, sag, tehlikeli, son,
+  ikon, baslik, deger, yan, onPress, sag, tehlikeli, son,
 }: {
-  ikon: IkonAdi; baslik: string; deger?: string; onPress?: () => void; sag?: ReactNode; tehlikeli?: boolean; son?: boolean;
+  ikon: IkonAdi; baslik: string; deger?: string; yan?: string; onPress?: () => void; sag?: ReactNode; tehlikeli?: boolean; son?: boolean;
 }) {
   const c = useTheme();
   const renk = tehlikeli ? c.danger : c.text;
@@ -49,15 +52,16 @@ function Satir({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={deger ? `${baslik}, ${deger}` : baslik}
+      accessibilityLabel={deger || yan ? `${baslik}, ${deger ?? yan}` : baslik}
       style={({ pressed }) => [styles.satir, { borderBottomColor: c.border, borderBottomWidth: son ? 0 : StyleSheet.hairlineWidth }, pressed && onPress && { backgroundColor: c.surfaceAlt }]}>
       <View style={[styles.satirIkon, { backgroundColor: tehlikeli ? `${c.danger}22` : c.surfaceAlt }]}>
-        <Ikon ad={ikon} boyut={18} renk={tehlikeli ? c.danger : c.primary} />
+        <Ikon ad={ikon} boyut={18} renk={tehlikeli ? c.danger : c.textMuted} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.satirBaslik, { color: renk }]}>{baslik}</Text>
         {deger ? <Text style={[styles.satirDeger, { color: c.textMuted }]} numberOfLines={1}>{deger}</Text> : null}
       </View>
+      {yan ? <Text style={[styles.satirDeger, { color: c.textMuted }]}>{yan}</Text> : null}
       {sag ?? (onPress ? <Ikon ad="ileri" boyut={16} renk={c.textMuted} /> : null)}
     </Pressable>
   );
@@ -67,8 +71,8 @@ function AltSayfa({ gorunur, baslik, onKapat, children }: { gorunur: boolean; ba
   const c = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={gorunur} animationType="slide" transparent onRequestClose={onKapat}>
-      <View style={styles.perde}>
+    <Modal visible={gorunur} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onKapat}>
+      <KeyboardAvoidingView behavior="padding" style={styles.perde}>
         <View style={[styles.sayfa, { backgroundColor: c.bg, borderColor: c.border, paddingBottom: insets.bottom + spacing.lg }]}>
           <View style={styles.sayfaUst}>
             <Text style={[styles.sayfaBaslik, { color: c.text }]}>{baslik}</Text>
@@ -78,7 +82,7 @@ function AltSayfa({ gorunur, baslik, onKapat, children }: { gorunur: boolean; ba
           </View>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -93,7 +97,7 @@ const TEMA_SECENEKLERI: { id: TemaTercihi; ad: string; aciklama: string }[] = [
 function TemaOnizleme({ id }: { id: TemaTercihi }) {
   const c = useTheme();
   const yuz = (zemin: string, kart: string, cizgi: string) => (
-    <View style={{ flex: 1, backgroundColor: zemin, padding: 6, gap: 4 }}>
+    <View style={{ flex: 1, backgroundColor: zemin, padding: spacing.sm, gap: 4 }}>
       <View style={{ height: 5, width: '55%', borderRadius: 3, backgroundColor: c.primary }} />
       <View style={{ height: 14, borderRadius: 4, backgroundColor: kart }} />
       <View style={{ height: 4, width: '80%', borderRadius: 2, backgroundColor: cizgi }} />
@@ -148,6 +152,36 @@ export default function Ayarlar() {
 
   const [hesap, setHesap] = useState<HesapBilgisi>({ eposta: null, saglayici: 'email' });
   const [pushAcik, setPushAcik] = useState(true);
+  const [tercih, setTercih] = useState<BildirimTercihleri>(VARSAYILAN_TERCIH);
+  useEffect(() => {
+    if (gercek && kullanici) tercihleriOku(kullanici.id).then(setTercih).catch(() => {});
+  }, [gercek, kullanici]);
+  const [ligGorunur, setLigGorunur] = useState(true);
+  const ligYenile = useLigYenile();
+  useEffect(() => {
+    if (gercek) ligBenim('tum').then((b) => b && setLigGorunur(b.gorunur)).catch(() => {});
+  }, [gercek]);
+  const ligDegistir = async (deger: boolean) => {
+    setLigGorunur(deger);
+    if (await ligdeGorunAyarla(deger)) {
+      ligYenile();
+      if (!deger) Alert.alert('Ligden gizlendin', 'Puanların birikmeye devam eder.');
+    }
+    else {
+      setLigGorunur(!deger);
+      Alert.alert('Kaydedilemedi', 'İnternet bağlantını kontrol edip tekrar dene.');
+    }
+  };
+  const tercihDegistir = async (anahtar: keyof BildirimTercihleri, deger: boolean) => {
+    if (!kullanici) return;
+    const onceki = tercih;
+    const yeni = { ...tercih, [anahtar]: deger };
+    setTercih(yeni);
+    if (!(await tercihleriKaydet(kullanici.id, yeni))) {
+      setTercih(onceki);
+      Alert.alert('Kaydedilemedi', 'İnternet bağlantını kontrol edip tekrar dene.');
+    }
+  };
   const [konumIzni, setKonumIzni] = useState<string>('…');
   const [engelliler, setEngelliler] = useState<EngelliKisi[]>([]);
   const [kadi, setKadi] = useState('');
@@ -279,27 +313,68 @@ export default function Ayarlar() {
             </Bolum>
 
             <Bolum baslik="Gizlilik ve güvenlik">
-              <Satir ikon="anonim" baslik="Engellenen sürücüler" deger={engelliler.length ? `${engelliler.length} kişi` : 'Kimseyi engellemedin'} onPress={() => paneliAc('engel')} son />
+              {gercek ? (
+                <Satir
+                  ikon="kupa"
+                  baslik="Ligde görün"
+                  sag={<Switch value={ligGorunur} onValueChange={ligDegistir} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Ligde görün" />}
+                />
+              ) : null}
+              <Satir ikon="anonim" baslik="Engellenen sürücüler" yan={engelliler.length ? `${engelliler.length} kişi` : 'Yok'} onPress={() => paneliAc('engel')} son />
             </Bolum>
 
             <Bolum baslik="Bildirimler">
               <Satir
                 ikon="zil"
                 baslik="Anlık bildirimler"
-                deger="Selam, yorum, sürüş isteği ve yönetim bildirimleri"
                 sag={<Switch value={pushAcik} onValueChange={pushDegistir} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Anlık bildirimler" />}
               />
+              {gercek && pushAcik ? (
+                <Satir
+                  ikon="el"
+                  baslik="Selam"
+                  sag={<Switch value={tercih.selam} onValueChange={(v) => tercihDegistir('selam', v)} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Selam bildirimi" />}
+                />
+              ) : null}
+              {gercek && pushAcik ? (
+                <Satir
+                  ikon="yorumDolu"
+                  baslik="Yorumlar"
+                  sag={<Switch value={tercih.yorum} onValueChange={(v) => tercihDegistir('yorum', v)} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Yorumlar bildirimi" />}
+                />
+              ) : null}
+              {gercek && pushAcik ? (
+                <Satir
+                  ikon="korna"
+                  baslik="Sürüşlerim"
+                  sag={<Switch value={tercih.surus} onValueChange={(v) => tercihDegistir('surus', v)} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Sürüşlerim bildirimi" />}
+                />
+              ) : null}
+              {gercek && pushAcik ? (
+                <Satir
+                  ikon="kisi"
+                  baslik="Takip"
+                  sag={<Switch value={tercih.takip} onValueChange={(v) => tercihDegistir('takip', v)} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Takip bildirimi" />}
+                />
+              ) : null}
+              {gercek && pushAcik ? (
+                <Satir
+                  ikon="konum"
+                  baslik="Şehrimde yeni sürüş"
+                  sag={<Switch value={tercih.yeniSurus} onValueChange={(v) => tercihDegistir('yeniSurus', v)} trackColor={{ true: c.primary, false: c.border }} thumbColor="#FFFFFF" accessibilityLabel="Şehrimde yeni sürüş bildirimi" />}
+                />
+              ) : null}
               <Satir
                 ikon="tik"
                 baslik="Tümünü okundu say"
-                deger={okunmamis ? `${okunmamis} okunmamış bildirim` : 'Okunmamış bildirim yok'}
+                yan={okunmamis ? String(okunmamis) : 'Yok'}
                 onPress={okunmamis ? hepsiniOkunduYap : undefined}
                 son
               />
             </Bolum>
 
             <Bolum baslik="Konum">
-              <Satir ikon="konum" baslik="Konum izni" deger={`${konumIzni} · Değiştirmek için dokun`} onPress={() => Linking.openSettings()} son />
+              <Satir ikon="konum" baslik="Konum izni" yan={konumIzni} onPress={() => Linking.openSettings()} son />
             </Bolum>
           </>
         ) : null}
@@ -316,7 +391,7 @@ export default function Ayarlar() {
 
         <Bolum baslik="Oturum">
           <Satir ikon="cikis" baslik="Çıkış yap" onPress={() => setCikisAcik(true)} son={!gercek} />
-          {gercek ? <Satir ikon="sil" baslik="Hesabımı sil" deger="Tüm verilerin kalıcı olarak silinir" tehlikeli onPress={() => setSilAcik(true)} son /> : null}
+          {gercek ? <Satir ikon="sil" baslik="Hesabımı sil" deger="Kalıcı olarak silinir" tehlikeli onPress={() => setSilAcik(true)} son /> : null}
         </Bolum>
       </ScrollView>
 
@@ -397,13 +472,13 @@ const styles = StyleSheet.create({
   ekran: { flex: 1 },
   ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
   geri: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '180deg' }] },
-  baslik: { flex: 1, fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  baslik: { flex: 1, fontSize: 18, fontWeight: '700', textAlign: 'center' },
   icerik: { padding: spacing.lg, gap: spacing.xl },
   profilKart: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1 },
   avatar: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
   avatarYazi: { fontSize: 22, fontWeight: '900' },
   profilAd: { fontSize: 18, fontWeight: '900' },
-  bolumBaslik: { fontSize: 12, fontWeight: '800', letterSpacing: 1, paddingLeft: 4 },
+  bolumBaslik: { fontSize: 12, fontWeight: '700', letterSpacing: 1, paddingLeft: 4 },
   kart: { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden' },
   satir: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 13 },
   satirIkon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

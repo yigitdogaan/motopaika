@@ -1,22 +1,46 @@
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { suz } from '@/lib/moderasyon/uygula';
 import { GONDERI_NEDENLERI } from '@/lib/moderasyon/sikayet-nedenleri';
 import { SikayetSayfasi } from '@/components/sikayet-sayfasi';
 import { useOturum } from '@/lib/oturum';
+import { uyariBilgisi } from '@/lib/uyari';
+import { useLigSirasi } from '@/lib/lig';
+import { SiraRozeti } from '@/components/sira-rozeti';
 import { engelle } from '@/lib/profil';
 import { Ikon } from '@/components/ikon';
 import { FotoGalerisi } from '@/components/foto-galerisi';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { ZaferIsareti } from '@/components/zafer-isareti';
 import { gonderiKategorileri } from '@/demo/akis';
-import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
+import { pasifMi, useAkisEylemleri, type AkisGonderisi } from '@/lib/akis';
+import type { IstekDurumu } from '@/lib/sohbet';
 import { basariTitresimi, hafifTitresim } from '@/lib/titresim';
 import { planliZamanYazi } from '@/lib/zaman';
 import { radius, spacing, useTheme } from '@/theme';
+
+/** Selam işareti: selam verilince kısa bir "yaylanma" animasyonu oynar. */
+function SelamIsareti({ verdi, renk, fon }: { verdi: boolean; renk: string; fon: string }) {
+  const olcek = useRef(new Animated.Value(1)).current;
+  const ilk = useRef(true);
+  useEffect(() => {
+    if (ilk.current) {
+      ilk.current = false;
+      return;
+    }
+    if (!verdi) return;
+    olcek.setValue(0.65);
+    Animated.spring(olcek, { toValue: 1, friction: 3, tension: 170, useNativeDriver: true }).start();
+  }, [verdi, olcek]);
+  return (
+    <Animated.View style={{ transform: [{ scale: olcek }] }}>
+      <ZaferIsareti boyut={18} renk={renk} fon={fon} dolu />
+    </Animated.View>
+  );
+}
 
 /** Gönderide görsel alanı: gerçek fotoğraf bağlanana kadar asfalt ve orta şerit çizimi. */
 function GorselAlani({ url }: { url?: string }) {
@@ -37,10 +61,11 @@ function GorselAlani({ url }: { url?: string }) {
   );
 }
 
-export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: boolean }) {
+function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?: boolean; istek?: IstekDurumu }) {
   const c = useTheme();
-  const { selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekler, istekGeriAl, gonderiSil, gonderiSikayet } = useAkis();
+  const { selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekGeriAl, gonderiSil, gonderiSikayet } = useAkisEylemleri();
   const { kullanici } = useOturum();
+  const ligSirasi = useLigSirasi(g.anonim ? null : g.yazarId);
   const [sikayetAcik, setSikayetAcik] = useState(false);
   const [yorumAcik, setYorumAcik] = useState(detay);
   const [yorum, setYorum] = useState('');
@@ -98,49 +123,47 @@ export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: b
       disabled={detay}
       accessibilityRole={detay ? undefined : 'button'}
       accessibilityLabel={detay ? undefined : 'Gönderiyi aç'}
-      style={[styles.kart, { backgroundColor: c.surface, borderColor: c.border, borderLeftColor: renk, borderLeftWidth: 4 }]}>
+      style={[styles.kart, { backgroundColor: c.surface, borderLeftColor: renk, borderLeftWidth: 4 }]}>
       <View style={styles.ust}>
-        <Pressable onPress={profileGit} disabled={!g.yazarId} accessibilityRole="button" accessibilityLabel={`${g.yazar} profili`} style={[styles.avatar, { backgroundColor: g.anonim ? c.surfaceAlt : c.primary, overflow: 'hidden' }]}>
+        <View style={styles.avatarKap}>
+        <Pressable onPress={profileGit} disabled={!g.yazarId} accessibilityRole="button" accessibilityLabel={`${g.yazar} profili`} style={[styles.avatar, { backgroundColor: c.surfaceAlt, overflow: 'hidden' }]}>
           {g.anonim ? (
             <Ikon ad="motor" boyut={22} renk={c.primary} />
           ) : g.avatarUrl ? (
             <Image source={{ uri: g.avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
-            <Text style={[styles.avatarYazi, { color: c.onPrimary }]}>{g.yazar.charAt(0)}</Text>
+            <Text style={[styles.avatarYazi, { color: c.text }]}>{g.yazar.charAt(0)}</Text>
           )}
         </Pressable>
+        {ligSirasi ? (
+          <View style={styles.siraRozeti} pointerEvents="none">
+            <SiraRozeti sira={ligSirasi} boyut={20} />
+          </View>
+        ) : null}
+        </View>
         <Pressable onPress={profileGit} disabled={!g.yazarId} style={styles.kimlik}>
           <Text style={[styles.ad, { color: c.text }]} numberOfLines={1}>
             {g.yazar}
           </Text>
-          {g.motor ? (
-            <View style={styles.konumSatiri}>
-              <Ikon ad="motor" boyut={12} renk={c.primary} />
-              <Text style={[styles.konum, { color: c.text, fontWeight: '700' }]} numberOfLines={1}>
-                {g.motor}
-              </Text>
+          <Text style={[styles.konum, { color: c.textMuted }]} numberOfLines={1}>
+            {[g.motor, g.konum].filter(Boolean).join(' • ')}
+          </Text>
+        </Pressable>
+        <View style={styles.sagUst}>
+          {kategori ? (
+            <View style={[styles.etiket, { borderColor: renk, backgroundColor: `${renk}1F` }]}>
+              <Text style={[styles.etiketYazi, { color: renk }]}>{pasif ? 'SONA ERDİ' : (uyariBilgisi(g.uyariTuru)?.ad ?? kategori.kisa).toLocaleUpperCase('tr')}</Text>
             </View>
           ) : null}
-          <View style={styles.konumSatiri}>
-            <Ikon ad="konum" boyut={12} renk={c.primary} />
-            <Text style={[styles.konum, { color: c.textMuted }]} numberOfLines={1}>
-              {g.konum} • {g.zaman}
-            </Text>
-          </View>
-        </Pressable>
-        {kategori ? (
-          <View style={[styles.etiket, { borderColor: renk, backgroundColor: `${renk}1F` }]}>
-            <Text style={[styles.etiketYazi, { color: renk }]}>{pasif ? 'SONA ERDİ' : kategori.kisa.toLocaleUpperCase('tr')}</Text>
-          </View>
-        ) : null}
+        </View>
       </View>
 
       <Text style={[styles.metin, { color: c.text }]}>{g.metin}</Text>
       {bulusma && g.surusTuru ? (
         <View style={styles.konumSatiri}>
           <Ikon ad="saat" boyut={13} renk={c.primary} />
-          <Text style={[styles.konum, { color: c.primary, fontWeight: '800' }]}>
-            {g.surusTuru === 'planli' && g.baslangic ? `Planlı sürüş • ${planliZamanYazi(g.baslangic)}` : 'Anlık sürüş'}
+          <Text style={[styles.konum, { color: c.primary, fontWeight: '700' }]}>
+            {g.surusTuru === 'planli' && g.baslangic ? planliZamanYazi(g.baslangic) : 'Anlık sürüş'}
           </Text>
         </View>
       ) : null}
@@ -160,8 +183,8 @@ export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: b
           accessibilityRole="button"
           accessibilityLabel={g.selamVerdi ? 'Selamı geri al' : 'Selam ver'}
           accessibilityState={{ selected: g.selamVerdi }}
-          style={[styles.eylem, g.selamVerdi ? { borderColor: c.primary } : { borderColor: c.border }]}>
-          <ZaferIsareti boyut={18} renk={g.selamVerdi ? c.primary : c.textMuted} fon={c.surface} dolu />
+          style={styles.eylemSade}>
+          <SelamIsareti verdi={g.selamVerdi} renk={g.selamVerdi ? c.primary : c.textMuted} fon={c.surface} />
           <Text style={[styles.sayi, { color: g.selamVerdi ? c.primary : c.textMuted }]}>{g.selam > 0 ? `Selam  ${g.selam}` : 'Selam'}</Text>
         </Pressable>
 
@@ -174,12 +197,12 @@ export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: b
           accessibilityRole="button"
           accessibilityLabel="Yorumlar"
           accessibilityState={{ expanded: yorumAcik }}
-          style={[styles.eylem, { borderColor: yorumAcik ? c.primary : c.border }]}>
+          style={styles.eylemSade}>
           <Ikon ad="yorumDolu" boyut={18} renk={yorumAcik ? c.primary : c.textMuted} />
           {g.yorumSayisi > 0 ? <Text style={[styles.sayi, { color: yorumAcik ? c.primary : c.textMuted }]}>{g.yorumSayisi}</Text> : null}
         </Pressable>
 
-        {bulusma && !g.benim && istekler[g.id] !== 'pending' ? (
+        {bulusma && !g.benim && istek !== 'pending' ? (
           <Pressable
             onPress={() => geliyorumDegistir(g.id)}
             disabled={pasif}
@@ -189,30 +212,31 @@ export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: b
             <Text style={[styles.eylemYazi, { color: g.geliyorumDedi ? c.onPrimary : c.primary }]}>
               {pasif
                 ? 'Sürüş sona erdi'
-                : istekler[g.id] === 'accepted'
+                : istek === 'accepted'
                 ? 'Geliyorsun!'
-                : istekler[g.id] === 'pending'
-                  ? 'İstek gönderildi'
-                  : istekler[g.id] === 'declined'
-                    ? 'İstek reddedildi'
-                    : g.geliyorumDedi
-                      ? 'Geliyorsun!'
-                      : 'Ben de Geliyorum!'}
+                : istek === 'declined'
+                  ? 'İstek reddedildi'
+                  : g.geliyorumDedi
+                    ? 'Geliyorsun!'
+                    : 'Ben de Geliyorum!'}
             </Text>
             {(g.geliyorum ?? 0) > 0 ? <Text style={[styles.sayi, { color: g.geliyorumDedi ? c.onPrimary : c.textMuted }]}>{g.geliyorum ?? 0}</Text> : null}
           </Pressable>
         ) : null}
 
+        {/* Sağ alt köşe: başkasının gönderisinde zaman, kendi gönderimde silme düğmesi. */}
         {g.benim ? (
           <Pressable
             onPress={() => setSilAcik(true)}
             accessibilityRole="button"
             accessibilityLabel="Gönderiyi sil"
             hitSlop={10}
-            style={{ marginLeft: 'auto', padding: spacing.sm }}>
-            <Ikon ad="sil" boyut={14} renk={c.danger} />
+            style={{ marginLeft: bulusma && !g.benim && istek !== 'pending' ? spacing.sm : 'auto', padding: spacing.sm }}>
+            <Ikon ad="sil" boyut={16} renk={c.danger} />
           </Pressable>
-        ) : null}
+        ) : (
+          <Text style={[styles.zaman, { color: c.textMuted, marginLeft: bulusma && istek !== 'pending' ? spacing.sm : 'auto' }]}>{g.zaman}</Text>
+        )}
       </View>
 
       {yorumAcik ? (
@@ -262,7 +286,7 @@ export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: b
           ) : null}
         </View>
       ) : null}
-      {bulusma && !g.benim && istekler[g.id] === 'pending' ? (
+      {bulusma && !g.benim && istek === 'pending' ? (
         <View style={styles.istekKatman}>
           <Text style={styles.istekKatmanYazi}>Katılım isteği gönderildi</Text>
           <Pressable
@@ -299,34 +323,42 @@ export function GonderiKarti({ g, detay = false }: { g: AkisGonderisi; detay?: b
   );
 }
 
+/** Gönderi değişmedikçe yeniden çizilmez (akışta sık yenileme olsa bile). */
+export const GonderiKarti = memo(GonderiKartiIc);
+
 const styles = StyleSheet.create({
-  sikayetSatiri: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: spacing.sm, marginTop: spacing.xs },
+  sikayetSatiri: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.sm, marginTop: spacing.xs },
   sikayetEtiket: { fontSize: 13, fontWeight: '700' },
   istekKatman: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   istekGeriCek: { marginTop: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 5, borderRadius: radius.full, borderWidth: 1.5, borderColor: '#FFB800' },
-  istekGeriCekYazi: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  istekKatmanYazi: { color: '#fff', fontSize: 16, fontWeight: '800', textAlign: 'center', paddingHorizontal: spacing.lg },
-  kart: { overflow: 'hidden', borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.md },
+  istekGeriCekYazi: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  istekKatmanYazi: { color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center', paddingHorizontal: spacing.lg },
+  kart: { overflow: 'hidden', borderRadius: radius.lg, borderWidth: 0, padding: spacing.lg, gap: spacing.md },
   ust: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  avatarKap: { width: 44, height: 44 },
+  siraRozeti: { position: 'absolute', right: -5, bottom: -5 },
   avatar: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   avatarYazi: { fontSize: 18, fontWeight: '900' },
   kimlik: { flex: 1, gap: 3 },
-  ad: { fontSize: 16, fontWeight: '800' },
+  sagUst: { alignItems: 'flex-end', gap: 4 },
+  zaman: { fontSize: 12 },
+  eylemSade: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 9, paddingRight: spacing.sm },
+  ad: { fontSize: 16, fontWeight: '700' },
   konumSatiri: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   konum: { fontSize: 13.5, flexShrink: 1 },
   etiket: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
-  etiketYazi: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.8 },
+  etiketYazi: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8 },
   metin: { fontSize: 15.5, lineHeight: 22 },
   gorsel: { height: 150, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', justifyContent: 'center' },
   serit: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
   cizgi: { width: 26, height: 5, borderRadius: 2, opacity: 0.85 },
-  gorselEtiket: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  gorselEtiket: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gorselYazi: { fontSize: 12 },
   eylemler: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  eylem: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 9, borderRadius: radius.full, borderWidth: 1.5 },
-  eylemYazi: { fontSize: 13.5, fontWeight: '800' },
+  eylem: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 9, borderRadius: radius.full, borderWidth: 1.5 },
+  eylemYazi: { fontSize: 13.5, fontWeight: '700' },
   sayi: { fontSize: 14, fontWeight: '700' },
-  yorum: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 'auto', paddingVertical: 8, paddingHorizontal: spacing.sm },
+  yorum: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginLeft: 'auto', paddingVertical: 8, paddingHorizontal: spacing.sm },
   yorumlar: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md, gap: spacing.sm },
   yorumSatir: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   yorumGirdi: { flex: 1, height: 40, borderRadius: radius.full, borderWidth: 1, paddingHorizontal: spacing.md, fontSize: 14 },
@@ -334,5 +366,5 @@ const styles = StyleSheet.create({
   yorumMetin: { fontSize: 14.5, lineHeight: 21 },
   biten: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: 46, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   bitenYazi: { flex: 1, fontSize: 13.5 },
-  bitenBaslik: { fontWeight: '800' },
+  bitenBaslik: { fontWeight: '700' },
 });

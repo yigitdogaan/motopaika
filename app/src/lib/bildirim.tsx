@@ -5,7 +5,7 @@ import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
 
-export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned';
+export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather';
 export type Bildirim = {
   id: string;
   tur: BildirimTuru;
@@ -52,6 +52,14 @@ function metinYap(tur: BildirimTuru, ad: string): string {
     case 'ride_declined': return `${ad} katılma isteğini reddetti`;
     case 'salute': return `${ad} sana selam verdi`;
     case 'comment': return `${ad} gönderine yorum yaptı`;
+    case 'comment_reply': return `${ad} yorum yazdığın gönderiye yorum yaptı`;
+    case 'follow_post': return `${ad} yeni bir gönderi paylaştı`;
+    case 'new_follower': return `${ad} seni takip etmeye başladı`;
+    case 'ride_cancelled': return `${ad} iptal edildi`;
+    case 'ride_reminder': return `${ad}: sürüşün 1 saat içinde başlıyor`;
+    case 'ride_feedback': return `${ad} ile yaptığın sürüş nasıldı?`;
+    case 'new_ride': return `${ad} şehrinde yeni bir sürüş açtı`;
+    case 'ride_weather': return `${ad}: sürüşünün saatinde hava bozabilir`;
   }
 }
 
@@ -92,7 +100,8 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
     setBildirimler(
       ((data ?? []) as unknown as Satir[]).map((r) => {
         const sistem = SISTEM_TURLERI.includes(r.type);
-        const ad = sistem ? 'Roteri Ekibi' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
+        // Sürüş iptali ve hatırlatmasında kişi yok; satırın başındaki kalın ad yerine konu yazılır.
+        const ad = sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? 'Sürüş' : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
         return {
           id: r.id,
           tur: r.type,
@@ -120,7 +129,10 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
       return;
     }
     setYukleniyor(true);
-    yukle();
+    // Biten sürüşlerin alınan davetlerini sunucuda temizle, sonra listeyi çek (sunucuda ayrıca yarım saatte bir de çalışır).
+    Promise.resolve(db.rpc('biten_surus_davetlerini_temizle'))
+      .catch(() => {})
+      .finally(() => yukle());
     const kanal = db
       .channel(`bildirim-${uid}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => yukle())

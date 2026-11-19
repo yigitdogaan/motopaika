@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ import { kisitUyarisi } from '@/lib/yonetim';
 import { useOturum } from '@/lib/oturum';
 import {
   fotoMesajiGonder, istekYanitla, konumMesajiGonder, mesajGonder, mesajlariDinle, mesajlariGetir, odaBilgisi, odaUyeleri, okunduYap,
-  sahipIstekleri, type Mesaj, type OdaUye, type SahipIstek,
+  sahipIstekleri, yaziyorKanali, type Mesaj, type OdaUye, type SahipIstek,
 } from '@/lib/sohbet';
 import { radius, spacing, useTema, useTheme } from '@/theme';
 
@@ -62,6 +62,55 @@ export default function Sohbet() {
   const [haritaAcik, setHaritaAcik] = useState(false);
   const [buyukFoto, setBuyukFoto] = useState<string | null>(null);
   const [gonderiyor, setGonderiyor] = useState(false);
+
+  // "Yazıyor..." bilgisi: kimlerin şu an yazdığı (4 sn içinde yeni sinyal gelmezse düşer).
+  const [yazanlar, setYazanlar] = useState<string[]>([]);
+  const yazanZamanlari = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const yaziyorRef = useRef<{ bildir: (y: boolean) => void; kapat: () => void } | null>(null);
+  const sonSinyal = useRef(0);
+  const yazanKaldir = useCallback((uid: string) => {
+    const eski = yazanZamanlari.current.get(uid);
+    if (eski) clearTimeout(eski);
+    yazanZamanlari.current.delete(uid);
+    setYazanlar((o) => o.filter((x) => x !== uid));
+  }, []);
+  const yazanDegisti = useCallback(
+    (uid: string, yaziyor: boolean) => {
+      if (!yaziyor) return yazanKaldir(uid);
+      const eski = yazanZamanlari.current.get(uid);
+      if (eski) clearTimeout(eski);
+      setYazanlar((o) => (o.includes(uid) ? o : [...o, uid]));
+      yazanZamanlari.current.set(uid, setTimeout(() => yazanKaldir(uid), 4000));
+    },
+    [yazanKaldir],
+  );
+  useEffect(() => {
+    if (!id || !ben) return;
+    const k = yaziyorKanali(id, ben, yazanDegisti);
+    yaziyorRef.current = k;
+    const zamanlar = yazanZamanlari.current;
+    return () => {
+      k.kapat();
+      yaziyorRef.current = null;
+      zamanlar.forEach((t) => clearTimeout(t));
+      zamanlar.clear();
+    };
+  }, [id, ben, yazanDegisti]);
+  const metinDegisti = (t: string) => {
+    setMetin(t);
+    if (t.trim()) {
+      const simdi = Date.now();
+      if (simdi - sonSinyal.current > 2500) {
+        sonSinyal.current = simdi;
+        yaziyorRef.current?.bildir(true);
+      }
+    } else if (sonSinyal.current) {
+      sonSinyal.current = 0;
+      yaziyorRef.current?.bildir(false);
+    }
+  };
+
+  const avatarlar = useMemo(() => new Map(uyeler.map((u) => [u.id, u.avatarUrl])), [uyeler]);
 
   const karsi = useMemo(() => (tur === 'dm' ? uyeler.find((u) => u.id !== ben) : undefined), [tur, uyeler, ben]);
 
@@ -110,9 +159,10 @@ export default function Sohbet() {
     oku();
     return mesajlariDinle(id, (m) => {
       setMesajlar((o) => (o.some((x) => x.id === m.id) ? o : [m, ...o]));
+      yazanKaldir(m.yazarId);
       oku();
     });
-  }, [id, oku]);
+  }, [id, oku, yazanKaldir]);
 
   const profileGit = (uid: string) => {
     setUyeAcik(false);
@@ -125,6 +175,8 @@ export default function Sohbet() {
     const t = suz(ham, 'sohbet');
     if (t === null) return;
     setMetin('');
+    sonSinyal.current = 0;
+    yaziyorRef.current?.bildir(false);
     if (!(await mesajGonder(id, ben, t))) {
       setMetin(t);
       await kisitUyarisi();
@@ -167,6 +219,12 @@ export default function Sohbet() {
         : ''
       : `${uyeler.length || ''} ${uyeler.length ? 'sürücü' : 'Sürüş grubu'} • üyeleri görmek için dokun`;
 
+  const yazanAdlari = yazanlar.length
+    ? tur === 'dm'
+      ? 'yazıyor…'
+      : `${yazanlar.map((u) => uyeler.find((x) => x.id === u)?.ad ?? 'Biri').join(', ')} yazıyor…`
+    : null;
+
   const baslikaDokun = () => {
     if (tur === 'dm' && karsi) profileGit(karsi.id);
     else setUyeAcik(true);
@@ -184,8 +242,8 @@ export default function Sohbet() {
             <Text style={[styles.baslik, { color: c.text }]} numberOfLines={1}>
               {tur === 'dm' ? (karsi?.ad ?? baslik) : baslik}
             </Text>
-            <Text style={[styles.altBaslik, { color: c.textMuted }]} numberOfLines={1}>
-              {altBaslik}
+            <Text style={[styles.altBaslik, { color: yazanAdlari ? c.primary : c.textMuted, fontWeight: yazanAdlari ? '700' : '400' }]} numberOfLines={1}>
+              {yazanAdlari ?? altBaslik}
             </Text>
           </View>
         </Pressable>
@@ -247,8 +305,14 @@ export default function Sohbet() {
         renderItem={({ item: m }) => {
           const benim = m.yazarId === ben;
           const gonderenId = m.yazarId;
+          const saat = <Text style={[styles.saatDis, { color: c.textMuted }]}>{saatYazi(m.zaman)}</Text>;
           return (
             <View style={[styles.satir, benim ? styles.sag : styles.sol]}>
+              {benim ? saat : (
+                <Pressable onPress={() => profileGit(gonderenId)} accessibilityRole="button" accessibilityLabel={`${m.yazar} profilini aç`}>
+                  <Avatar ad={m.yazar} url={avatarlar.get(gonderenId)} boyut={32} />
+                </Pressable>
+              )}
               <View
                 style={[
                   styles.balon,
@@ -294,8 +358,8 @@ export default function Sohbet() {
                 ) : null}
 
                 {m.tur === 'text' ? <Text style={[styles.metin, { color: benim ? c.onPrimary : c.text }]}>{m.metin}</Text> : null}
-                <Text style={[styles.saat, { color: benim ? c.onPrimary : c.textMuted }]}>{saatYazi(m.zaman)}</Text>
               </View>
+              {benim ? null : saat}
             </View>
           );
         }}
@@ -312,7 +376,7 @@ export default function Sohbet() {
         </Pressable>
         <TextInput
           value={metin}
-          onChangeText={setMetin}
+          onChangeText={metinDegisti}
           placeholder={gonderiyor ? 'Gönderiliyor...' : 'Mesaj yaz...'}
           placeholderTextColor={c.textMuted}
           style={[styles.girdi, { backgroundColor: c.surface, borderColor: c.border, color: c.text }]}
@@ -422,14 +486,14 @@ const styles = StyleSheet.create({
   liste: { padding: spacing.lg, gap: spacing.sm },
   bosKap: { position: 'absolute', left: 0, right: 0, top: '40%', alignItems: 'center', zIndex: 1 },
   bos: { textAlign: 'center' },
-  satir: { flexDirection: 'row' },
+  satir: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs + 2 },
   sag: { justifyContent: 'flex-end' },
   sol: { justifyContent: 'flex-start' },
-  balon: { maxWidth: '82%', borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: 3 },
+  balon: { maxWidth: '68%', borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: 3 },
   medyaBalon: { padding: 4 },
   yazar: { fontSize: 12, fontWeight: '800', paddingHorizontal: spacing.xs },
   metin: { fontSize: 15, lineHeight: 21 },
-  saat: { fontSize: 10.5, alignSelf: 'flex-end', opacity: 0.75, paddingHorizontal: spacing.xs },
+  saatDis: { fontSize: 10.5, paddingBottom: 4 },
   foto: { width: 230, height: 230, borderRadius: radius.md },
   miniHarita: { width: 230, height: 130, borderRadius: radius.md, overflow: 'hidden' },
   konumAlt: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.xs, paddingTop: 4 },

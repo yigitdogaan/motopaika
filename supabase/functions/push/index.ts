@@ -17,6 +17,14 @@ function metin(tur: string, ad: string, govde: string | null): { baslik: string;
     case 'ride_declined': return { baslik: 'İstek reddedildi', icerik: `${ad} katılma isteğini reddetti` };
     case 'salute': return { baslik: 'Selam!', icerik: `${ad} sana selam verdi` };
     case 'comment': return { baslik: 'Yeni yorum', icerik: `${ad} gönderine yorum yaptı` };
+    case 'comment_reply': return { baslik: 'Yeni yorum', icerik: `${ad} yorum yazdığın gönderiye yorum yaptı` };
+    case 'follow_post': return { baslik: 'Yeni gönderi', icerik: `${ad} yeni bir gönderi paylaştı` };
+    case 'new_follower': return { baslik: 'Yeni takipçi', icerik: `${ad} seni takip etmeye başladı` };
+    case 'ride_cancelled': return { baslik: 'Sürüş iptal edildi', icerik: govde ? `Katılacağın sürüş iptal edildi: ${govde}` : 'Katılacağın sürüş iptal edildi' };
+    case 'ride_reminder': return { baslik: 'Sürüş yaklaşıyor', icerik: 'Sürüşün 1 saat içinde başlıyor' };
+    case 'ride_feedback': return { baslik: 'Sürüş nasıldı?', icerik: `${ad} ile sürüşün nasıl geçti? Kısa bir geri bildirim bırak` };
+    case 'ride_weather': return { baslik: 'Hava uyarısı', icerik: govde ?? 'Sürüşünün saatinde hava bozabilir' };
+    case 'new_ride': return { baslik: 'Şehrinde yeni sürüş', icerik: `${ad} şehrinde yeni bir sürüş açtı` };
     case 'warning': return { baslik: 'Roteri Ekibi: uyarı', icerik: govde ?? 'Hesabına bir uyarı eklendi.' };
     case 'post_removed': return { baslik: 'Gönderin kaldırıldı', icerik: govde ?? 'Gönderin topluluk kurallarına aykırı bulundu.' };
     case 'account_suspended': return { baslik: 'Hesabın askıya alındı', icerik: govde ?? 'Hesabın geçici olarak askıya alındı.' };
@@ -34,6 +42,29 @@ async function gonder(mesajlar: Record<string, unknown>[], jetonlar: { token: st
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(mesajlar),
   });
   const sonuc = (await yanit.json()) as { data?: { status: string; details?: { error?: string } }[] };
+  // Teşhis için: Expo'nun reddettiği bildirimleri (ör. InvalidCredentials = FCM/APNs anahtarı eksik) Edge Function loglarına yaz.
+  for (const [i, x] of (sonuc.data ?? []).entries()) {
+    if (x.status === 'error') console.error('push hata', jetonlar[i]?.token?.slice(0, 24), JSON.stringify(x));
+  }
+  console.log(`push gönderildi: ${mesajlar.length} istek, ${(sonuc.data ?? []).filter((x) => x.status === 'ok').length} kabul`);
+  // Makbuz teşhisi: Expo bildirimi kabul etse bile FCM/APNs reddedebilir (ör. InvalidCredentials, MismatchSenderId).
+  const biletler = (sonuc.data ?? []).flatMap((x, i) => ((x as { id?: string }).id ? [{ id: (x as { id: string }).id, jeton: jetonlar[i]?.token }] : []));
+  if (biletler.length) {
+    await new Promise((r) => setTimeout(r, 4000));
+    try {
+      const r = await fetch('https://exp.host/--/api/v2/push/getReceipts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ids: biletler.map((b) => b.id) }),
+      });
+      const mak = ((await r.json()) as { data?: Record<string, { status: string; message?: string; details?: { error?: string } }> }).data ?? {};
+      for (const b of biletler) {
+        const m = mak[b.id];
+        if (m) console.log('push makbuz', b.jeton?.slice(0, 24), JSON.stringify(m));
+        else console.log('push makbuz henüz yok', b.id);
+      }
+    } catch (e) {
+      console.error('makbuz okunamadı', String(e));
+    }
+  }
   // Geçersiz (silinmiş uygulama) jetonları temizle
   const olu = (sonuc.data ?? []).flatMap((x, i) => (x.status === 'error' && x.details?.error === 'DeviceNotRegistered' ? [jetonlar[i].token] : []));
   if (olu.length) await db.from('push_tokens').delete().in('token', olu);
@@ -69,7 +100,19 @@ async function sohbetMesaji(m: Mesaj) {
   return gonder(mesajlar, jetonlar);
 }
 
+// Bildirim türü → tercih sütunu. Listede olmayan türler (yönetim bildirimleri) her zaman gider.
+const TERCIH: Record<string, string> = {
+  salute: 'selam', comment: 'yorum', comment_reply: 'yorum',
+  ride_request: 'surus', ride_accepted: 'surus', ride_declined: 'surus', ride_cancelled: 'surus', ride_reminder: 'surus', ride_feedback: 'surus', ride_weather: 'surus',
+  follow_post: 'takip', new_follower: 'takip', new_ride: 'yeni_surus',
+};
+
 async function uygulamaBildirimi(record: Kayit) {
+  const sutun = TERCIH[record.type];
+  if (sutun) {
+    const { data: tercih } = await db.from('bildirim_tercihleri').select('*').eq('user_id', record.user_id).maybeSingle();
+    if (tercih && tercih[sutun] === false) return { gonderilen: 0, temizlenen: 0 };
+  }
   const [{ data: jetonlar }, aktor] = await Promise.all([
     db.from('push_tokens').select('token').eq('user_id', record.user_id),
     record.actor_id ? db.from('profiles').select('display_name, username').eq('id', record.actor_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -80,7 +123,7 @@ async function uygulamaBildirimi(record: Kayit) {
   const { baslik, icerik } = metin(record.type, ad, record.body);
   const mesajlar = jetonlar.map((j) => ({
     to: j.token, title: baslik, body: icerik, sound: 'default', channelId: 'default',
-    data: { bildirimId: record.id, tur: record.type, postId: record.post_id },
+    data: { bildirimId: record.id, tur: record.type, postId: record.post_id, aktorId: record.actor_id },
   }));
   return gonder(mesajlar, jetonlar);
 }

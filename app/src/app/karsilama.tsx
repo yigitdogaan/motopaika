@@ -1,13 +1,17 @@
 import * as Location from 'expo-location';
 import { useRouter, type Href } from 'expo-router';
-import { useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { YolSeridi } from '@/components/yol-seridi';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { Dugme } from '@/components/yol-ui';
 import { ZaferIsareti } from '@/components/zafer-isareti';
 import { useKarsilama } from '@/lib/karsilama';
+import { olay } from '@/lib/analitik';
+import { useOturum } from '@/lib/oturum';
+import { profilGuncelle, sehirleriGetir } from '@/lib/profil';
 import { pushAc } from '@/lib/push';
 import { fontSerif, radius, spacing, useTheme } from '@/theme';
 
@@ -18,7 +22,7 @@ const SAYFALAR: Sayfa[] = [
     ikon: 'selam',
     baslik: 'Roteri\'ye hoş geldin',
     metin: 'Türkiye\'nin motosiklet topluluğu. Burada yol bilgisi, sohbet ve sürüş arkadaşı bulursun.',
-    maddeler: ['Akış: topluluğun gönderileri', 'Beğeni yerine "Selam" verirsin', 'İstersen anonim paylaşabilirsin'],
+    maddeler: ['Akış: son 7 günün gönderileri, filtreden eskilere ulaşırsın', 'Beğeni yerine "Selam" verirsin', 'Sürücüleri takip et, paylaşınca haberin olsun', 'İstersen anonim paylaşabilirsin'],
   },
   {
     ikon: 'motor',
@@ -34,21 +38,48 @@ const SAYFALAR: Sayfa[] = [
   },
 ];
 
-/** İlk kayıttan sonra bir kez gösterilen kısa tur: 3 tanıtım sayfası + izin sayfası. */
+/** İlk kayıttan sonra bir kez gösterilen kısa tur: 3 tanıtım sayfası + isteğe bağlı şehir seçimi + izin sayfası. */
+const POPULER_SEHIRLER = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana'];
 export default function Karsilama() {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { tamamla } = useKarsilama();
+  const { kullanici } = useOturum();
+  // Şehir adımı (isteğe bağlı): seçilen şehir hemen profile yazılır.
+  const [sehirler, setSehirler] = useState<{ id: number; ad: string }[]>([]);
+  const [sehirAra, setSehirAra] = useState('');
+  const [secilenSehir, setSecilenSehir] = useState<{ id: number; ad: string } | null>(null);
+  const [sehirHata, setSehirHata] = useState(false);
+  useEffect(() => {
+    sehirleriGetir().then(setSehirler).catch(() => {});
+  }, []);
+  const sehirOnerileri = useMemo(() => {
+    const q = sehirAra.trim().toLocaleLowerCase('tr');
+    if (!q) return sehirler.filter((x) => POPULER_SEHIRLER.includes(x.ad));
+    return sehirler.filter((x) => x.ad.toLocaleLowerCase('tr').includes(q)).slice(0, 6);
+  }, [sehirler, sehirAra]);
+  const sehirSec = async (x: { id: number; ad: string }) => {
+    setSehirHata(false);
+    setSecilenSehir(x);
+    setSehirAra('');
+    if (kullanici && (await profilGuncelle(kullanici.id, { city_id: x.id }))) {
+      setSecilenSehir(null);
+      setSehirHata(true);
+      return;
+    }
+    olay('sehir_secildi', false);
+  };
   const kaydirma = useRef<FlatList>(null);
   const [sira, setSira] = useState(0);
   const [konumIzni, setKonumIzni] = useState<'bekle' | 'tamam' | 'red'>('bekle');
   const [bildirimIzni, setBildirimIzni] = useState<'bekle' | 'tamam' | 'red'>('bekle');
-  const toplam = SAYFALAR.length + 1;
+  const toplam = SAYFALAR.length + 2;
   const son = sira === toplam - 1;
 
   const bitir = () => {
+    olay('karsilama_bitti', false);
     tamamla();
     router.replace('/akis' as Href);
   };
@@ -70,6 +101,7 @@ export default function Karsilama() {
 
   const IzinSayfasi = () => (
         <View style={[styles.sayfa, { width }]}>
+          <YolSeridi adet={7} style={styles.seridi} />
           <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.primary }]}>
             <Ikon ad="konum" boyut={44} renk={c.primary} />
           </View>
@@ -86,7 +118,7 @@ export default function Karsilama() {
             <IzinSatiri
               ikon="zil"
               baslik="Bildirimler"
-              aciklama="Selam, yorum ve sürüş isteklerinden haberdar olmak için."
+              aciklama="Selam, yorum, yeni takipçi ve sürüş isteklerinden haberdar olmak için."
               durum={bildirimIzni}
               onPress={bildirimIste}
             />
@@ -94,8 +126,46 @@ export default function Karsilama() {
         </View>
   );
 
+  const sehirSayfasi = () => (
+    <View style={[styles.sayfa, { width }]}>
+          <YolSeridi adet={7} style={styles.seridi} />
+      <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.primary }]}>
+        <Ikon ad="konum" boyut={44} renk={c.primary} />
+      </View>
+      <Text style={[styles.baslik, { color: c.text, fontFamily: fontSerif }]}>Şehrin neresi?</Text>
+      <Text style={[styles.metin, { color: c.textMuted }]}>İstersen şehrini seç; şehrindeki sürüşleri ve duyuruları öne çıkarırız. Boş geçebilirsin.</Text>
+      <View style={styles.maddeler}>
+        <TextInput
+          value={sehirAra}
+          onChangeText={setSehirAra}
+          placeholder="Şehir ara"
+          placeholderTextColor={c.textMuted}
+          autoCorrect={false}
+          accessibilityLabel="Şehir ara"
+          style={[styles.sehirGirdi, { color: c.text, backgroundColor: c.surface, borderColor: c.border }]}
+        />
+        <View style={styles.sehirHaplar}>
+          {sehirOnerileri.map((x) => (
+            <Pressable
+              key={x.id}
+              onPress={() => sehirSec(x)}
+              accessibilityRole="button"
+              accessibilityLabel={`${x.ad} şehrini seç`}
+              style={[styles.sehirHap, { borderColor: secilenSehir?.id === x.id ? c.primary : c.border, backgroundColor: secilenSehir?.id === x.id ? c.primary : c.surface }]}>
+              <Text style={[styles.sehirHapYazi, { color: secilenSehir?.id === x.id ? c.onPrimary : c.text }]}>{x.ad}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {secilenSehir ? <Text style={[styles.izinMetin, { color: c.primary, textAlign: 'center' }]}>Şehrin: {secilenSehir.ad}</Text> : null}
+        {sehirHata ? <Text style={[styles.izinMetin, { color: c.warning, textAlign: 'center' }]}>Kaydedilemedi; sonra profilinden seçebilirsin.</Text> : null}
+      </View>
+    </View>
+  );
+
   return (
-    <View style={[styles.kap, { backgroundColor: c.bg, paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg }]}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={[styles.kap, { backgroundColor: c.bg, paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg }]}>
       <View style={styles.ust}>
         {!son ? (
           <Pressable onPress={bitir} hitSlop={12} accessibilityRole="button" accessibilityLabel="Turu atla">
@@ -112,14 +182,17 @@ export default function Karsilama() {
         onMomentumScrollEnd={kaydi}
         style={styles.sayfalar}
         extraData={[konumIzni, bildirimIzni]}
-        data={[...SAYFALAR.map((_, i) => i), SAYFALAR.length]}
+        data={[...SAYFALAR.map((_, i) => i), SAYFALAR.length, SAYFALAR.length + 1]}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(i) => String(i)}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         renderItem={({ item }) => {
           const s = SAYFALAR[item];
+          if (item === SAYFALAR.length) return sehirSayfasi();
           if (!s) return <IzinSayfasi />;
           return (
             <View style={[styles.sayfa, { width }]}>
+          <YolSeridi adet={7} style={styles.seridi} />
               <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.primary }]}>
                 {s.ikon === 'selam' ? <ZaferIsareti boyut={44} renk={c.primary} fon={c.surface} dolu /> : <Ikon ad={s.ikon} boyut={44} renk={c.primary} />}
               </View>
@@ -146,7 +219,7 @@ export default function Karsilama() {
       <View style={styles.alt}>
         <Dugme etiket={son ? 'Başla' : 'İleri'} onPress={son ? bitir : () => git(sira + 1)} />
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -177,6 +250,7 @@ const styles = StyleSheet.create({
   atla: { fontSize: 15, fontWeight: '700' },
   sayfalar: { flex: 1 },
   sayfa: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, gap: spacing.lg },
+  seridi: { width: 170, alignSelf: 'center' },
   ikonKap: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   baslik: { fontSize: 28, fontWeight: '800', textAlign: 'center' },
   metin: { fontSize: 16, lineHeight: 23, textAlign: 'center' },
@@ -188,6 +262,10 @@ const styles = StyleSheet.create({
   izinMetin: { fontSize: 13.5, lineHeight: 19 },
   izinDugme: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.full },
   izinDugmeYazi: { fontSize: 14.5, fontWeight: '800' },
+  sehirGirdi: { minHeight: 46, borderRadius: radius.lg, borderWidth: 1, paddingHorizontal: spacing.md, fontSize: 16 },
+  sehirHaplar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
+  sehirHap: { paddingHorizontal: spacing.lg, paddingVertical: 9, borderRadius: radius.full, borderWidth: 1.5 },
+  sehirHapYazi: { fontSize: 14.5, fontWeight: '700' },
   noktalar: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: spacing.lg },
   nokta: { height: 8, borderRadius: 4 },
   alt: { paddingHorizontal: spacing.xl },

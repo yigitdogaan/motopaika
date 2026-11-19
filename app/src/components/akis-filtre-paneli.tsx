@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ikon } from '@/components/ikon';
 import { Dugme, Hap } from '@/components/yol-ui';
-import { MESAFELER, VARSAYILAN_FILTRE, type FiltreSecimi, type Kapsam } from '@/lib/akis-filtre';
+import { MESAFELER, VARSAYILAN_FILTRE, ZAMANLAR, type FiltreSecimi, type Kapsam } from '@/lib/akis-filtre';
 import { radius, spacing, useTheme } from '@/theme';
 
 const KAPSAMLAR: { id: Kapsam; ad: string; aciklama: string }[] = [
@@ -29,8 +29,8 @@ type Props = {
 export function AkisFiltrePaneli({ gorunur, onKapat, secim, onDegis, sehirler, sonucSayisi }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const sifirla = () => onDegis({ kapsam: VARSAYILAN_FILTRE.kapsam, maksKm: VARSAYILAN_FILTRE.maksKm, sehir: null, siralama: VARSAYILAN_FILTRE.siralama });
-  const degisti = secim.kapsam !== 'hepsi' || !!secim.sehir || secim.siralama !== 'yeni' || secim.maksKm !== VARSAYILAN_FILTRE.maksKm;
+  const sifirla = () => onDegis({ kapsam: VARSAYILAN_FILTRE.kapsam, maksKm: VARSAYILAN_FILTRE.maksKm, sehir: null, siralama: VARSAYILAN_FILTRE.siralama, zaman: VARSAYILAN_FILTRE.zaman });
+  const degisti = secim.kapsam !== 'hepsi' || !!secim.sehir || secim.siralama !== 'yeni' || secim.maksKm !== VARSAYILAN_FILTRE.maksKm || secim.zaman !== VARSAYILAN_FILTRE.zaman;
 
   return (
     <Modal visible={gorunur} transparent animationType="slide" onRequestClose={onKapat}>
@@ -60,6 +60,14 @@ export function AkisFiltrePaneli({ gorunur, onKapat, secim, onDegis, sehirler, s
             {secim.kapsam === 'yakin' ? (
               <Text style={[styles.not, { color: c.textMuted }]}>Yakınımdakiler seçiliyken gönderiler her zaman en yakından uzağa sıralanır.</Text>
             ) : null}
+
+            <Text style={[styles.etiket, { color: c.textMuted }]}>ZAMAN</Text>
+            <View style={styles.hapler}>
+              {ZAMANLAR.map((z) => (
+                <Hap key={z.id} etiket={z.ad} secili={secim.zaman === z.id} onPress={() => onDegis({ zaman: z.id })} />
+              ))}
+            </View>
+            <Text style={[styles.not, { color: c.textMuted }]}>Varsayılan olarak son 7 günün gönderileri gösterilir. Daha eskileri görmek için süreyi uzat.</Text>
 
             <Text style={[styles.etiket, { color: c.textMuted }]}>GÖNDERİLER</Text>
             <View style={[styles.liste, { borderColor: c.border, backgroundColor: c.surface }]}>
@@ -129,10 +137,10 @@ const styles = StyleSheet.create({
   ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   solYer: { width: 72 },
   sagYer: { width: 72, alignItems: 'flex-end' },
-  baslik: { fontSize: 18, fontWeight: '800' },
+  baslik: { fontSize: 18, fontWeight: '700' },
   sifirla: { fontSize: 15, fontWeight: '700' },
   icerik: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
-  etiket: { fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginTop: spacing.sm },
+  etiket: { fontSize: 12, fontWeight: '700', letterSpacing: 1.5, marginTop: spacing.sm },
   hapler: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   not: { fontSize: 13, lineHeight: 18 },
   liste: { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden' },

@@ -1,3 +1,4 @@
+import { gorselKucult } from './gorsel';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
 
@@ -62,7 +63,7 @@ export async function sehirleriGetir(): Promise<{ id: number; ad: string }[]> {
 export async function avatarYukle(uid: string, uri: string): Promise<string | null> {
   if (!supabase) return null;
   try {
-    const buf = await (await fetch(uri)).arrayBuffer();
+    const buf = await (await fetch(await gorselKucult(uri, 800))).arrayBuffer();
     const yol = `${uid}/${Date.now()}.jpg`;
     const { error } = await supabase.storage.from('avatars').upload(yol, buf, { contentType: 'image/jpeg' });
     return error ? null : yol;
@@ -120,7 +121,7 @@ async function fotoSaglamMi(url: string): Promise<boolean> {
 export async function motorFotoEkle(uid: string, motorId: string, uri: string): Promise<string | null> {
   if (!supabase) return 'Supabase yapılandırılmamış.';
   try {
-    const buf = await (await fetch(uri)).arrayBuffer();
+    const buf = await (await fetch(await gorselKucult(uri))).arrayBuffer();
     // Boş ya da bozuk okunan dosya yüklenmesin (cihazdaki resim çözücüyü çökertebilir).
     if (buf.byteLength < 5 * 1024) return 'Fotoğraf okunamadı, başka bir fotoğraf dene.';
     const yol = `${uid}/${motorId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
@@ -220,4 +221,43 @@ export async function profilSikayet(uid: string, hedef: string, neden: string, n
     .insert({ reported_id: hedef, reporter_id: uid, reason: neden.slice(0, 100), detail: not?.trim() ? not.trim().slice(0, 300) : null });
   if (!error) return 'tamam';
   return error.code === '23505' ? 'zaten' : 'hata';
+}
+
+export type TakipOzeti = { takipci: number; takip: number; takipEdiyor: boolean; karsilikli: boolean };
+
+/** Takipçi sayısı, takip ettikleri ve ben bu kişiyi takip ediyor muyum. */
+export async function takipOzeti(id: string): Promise<TakipOzeti | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('takip_ozeti', { p_user: id });
+  const r = Array.isArray(data) ? data[0] : data;
+  if (error || !r) return null;
+  return { takipci: Number(r.takipci), takip: Number(r.takip), takipEdiyor: !!r.takip_ediyor, karsilikli: !!r.karsilikli };
+}
+
+export type TakipKisisi = { id: string; ad: string; kullaniciAdi: string; avatarUrl?: string };
+
+/**
+ * Takipçi ('takipci') ya da takip edilen ('takip') listesi. Yalnız kendi profilinde ya da karşılıklı takipleşilen kişilerin
+ * profilinde dolu döner (sunucu denetler); aksi halde boş liste gelir.
+ */
+export async function takipListesi(id: string, tur: 'takipci' | 'takip'): Promise<TakipKisisi[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('takip_listesi', { p_user: id, p_tur: tur });
+  if (error || !Array.isArray(data)) return null;
+  return data.map((r: { id: string; display_name: string | null; username: string; avatar_path: string | null }) => ({
+    id: r.id,
+    ad: r.display_name?.trim() || r.username,
+    kullaniciAdi: r.username,
+    avatarUrl: avatarAdresi(r.avatar_path),
+  }));
+}
+
+/** Takip eder / takibi bırakır; başarılıysa true. */
+export async function takipDegistir(uid: string, hedef: string, takipEt: boolean): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = takipEt
+    ? await supabase.from('follows').insert({ follower_id: uid, followed_id: hedef })
+    : await supabase.from('follows').delete().eq('follower_id', uid).eq('followed_id', hedef);
+  // Zaten takip ediyorsa (çift dokunuş) başarılı sayılır.
+  return !error || error.code === '23505';
 }

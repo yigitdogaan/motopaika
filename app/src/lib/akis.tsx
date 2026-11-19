@@ -7,6 +7,9 @@ import { ben, demoGonderiler, type Gonderi, type KategoriId } from '@/demo/akis'
 
 import { konumBilgisi, mesafeKm, mevcutKonum, type Konum } from './konum';
 import { useOturum } from './oturum';
+import { olay } from './analitik';
+import { gorselKucult } from './gorsel';
+import type { UyariTuru } from './uyari';
 import { avatarAdresi } from './profil';
 import { zamanYazi } from './zaman';
 import { istekGeriAl, istekGonder, type IstekDurumu } from './sohbet';
@@ -29,10 +32,17 @@ export type AkisGonderisi = Gonderi & {
   /** Sürüş türü ve başlangıç zamanı (ISO). Anlıkta başlangıç = paylaşım anı. */
   surusTuru?: 'anlik' | 'planli';
   baslangic?: string;
+  /** Yol / trafik uyarısının türü (haritada simge olur). */
+  uyariTuru?: UyariTuru;
 };
 
 /** Bir gönderiye eklenebilecek en çok fotoğraf sayısı (veritabanı kısıtıyla aynı). */
 export const MAKS_FOTO = 4;
+
+/** Akış sayfalaması: ilk yükte ve her "daha yükle"de çekilen gönderi sayısı, en çok yüklenebilecek toplam. */
+const ILK_ADET = 30;
+const SAYFA_ADET = 30;
+const MAKS_ADET = 240;
 
 /** Sürüş (buluşma) gönderisinin aktif kaldığı süre. */
 export const SURUS_OMRU_SAAT = 12;
@@ -50,6 +60,8 @@ export type YeniGonderi = {
   metin: string;
   surusTuru?: 'anlik' | 'planli';
   baslangic?: string;
+  /** Yol / trafik uyarısı türü (yalnız 'uyari' kategorisinde). */
+  uyariTuru?: UyariTuru;
   /** Telefondaki fotoğraf adresleri (yüklenir, en çok 4). */
   fotoUriler?: string[];
   enlem?: number;
@@ -63,6 +75,13 @@ type Baglam = {
   yukleniyor: boolean;
   /** Akışı sunucudan yeniden çeker (aşağı çekip yenile). */
   yenile: () => Promise<void>;
+  /** Sunucuda daha eski gönderi var mı (sayfalama). */
+  dahaVar: boolean;
+  dahaYukleniyor: boolean;
+  /** Bir sonraki sayfayı (daha eski gönderileri) yükler. */
+  dahaYukle: () => Promise<void>;
+  /** Listede olmayan tek bir gönderiyi (ör. bildirimden açılan) getirir; bulunursa true. */
+  gonderiGetir: (id: string) => Promise<boolean>;
   ekle: (g: YeniGonderi) => Promise<void>;
   selamDegistir: (id: string) => void;
   geliyorumDegistir: (id: string) => void | Promise<void>;
@@ -86,6 +105,10 @@ type Baglam = {
 };
 
 const AkisBaglami = createContext<Baglam | null>(null);
+
+/** Kartların kullandığı, kendisi nadiren değişen eylemler: liste verisi değişince kartlar bu yüzden yeniden çizilmez. */
+type Eylemler = Pick<Baglam, 'selamDegistir' | 'geliyorumDegistir' | 'yorumlariYukle' | 'yorumEkle' | 'istekGeriAl' | 'gonderiSil' | 'gonderiSikayet'>;
+const AkisEylemBaglami = createContext<Eylemler | null>(null);
 
 type Satir = {
   id: string;
@@ -111,6 +134,7 @@ type Satir = {
   is_mine: boolean;
   ride_type: 'instant' | 'planned' | null;
   starts_at: string | null;
+  warning_type: UyariTuru | null;
   author_id: string | null;
   author_avatar: string | null;
 };
@@ -126,6 +150,25 @@ function fotoYollari(r: Pick<Satir, 'photo_path' | 'photo_paths'>): string[] {
   return r.photo_path ? [r.photo_path] : [];
 }
 
+/** Değişmemiş gönderi için eski nesneyi korumak amacıyla alan alan karşılaştırır (yorumlar hariç). */
+function ayniGonderi(a: AkisGonderisi, b: AkisGonderisi): boolean {
+  const ka = Object.keys(a) as (keyof AkisGonderisi)[];
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) {
+    if (k === 'yorumlar') continue;
+    const x = a[k];
+    const y = b[k];
+    if (x === y) continue;
+    if (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i])) continue;
+    return false;
+  }
+  return true;
+}
+
+function yeniyiBasa(a: AkisGonderisi, b: AkisGonderisi): number {
+  return (b.olusturma ?? '').localeCompare(a.olusturma ?? '');
+}
+
 function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): AkisGonderisi {
   const var_ = r.lat != null && r.lng != null;
   return {
@@ -138,6 +181,7 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     olusturma: r.created_at,
     surusTuru: r.ride_type === 'planned' ? 'planli' : r.ride_type === 'instant' ? 'anlik' : undefined,
     baslangic: r.starts_at ?? undefined,
+    uyariTuru: r.warning_type ?? undefined,
     kategori: r.category,
     metin: r.body,
     gorsel: r.has_photo,
@@ -179,23 +223,100 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const elleRef = useRef(false);
 
   const [yukleniyor, setYukleniyor] = useState(!!supabase);
+  const adetRef = useRef(ILK_ADET);
+  const [dahaVar, setDahaVar] = useState(false);
+  const dahaVarRef = useRef(false);
+  const [dahaYukleniyor, setDahaYukleniyor] = useState(false);
+  const dahaYukleniyorRef = useRef(false);
+  // Bildirimden vb. tek tek getirilen, sayfa dışında kalan gönderiler yenilemede kaybolmasın.
+  const ekstraRef = useRef(new Set<string>());
+
   const yenile = useCallback(async () => {
     if (!supabase) return;
     try {
-      const [{ data }, { data: ist }] = await Promise.all([
-        supabase.from('feed_posts').select('*').order('created_at', { ascending: false }).limit(100),
+      const adet = adetRef.current;
+      const sinir = new Date(Date.now() - SURUS_OMRU_SAAT * 3600_000).toISOString();
+      const uyariSinir = new Date(Date.now() - 48 * 3600_000).toISOString();
+      const [{ data }, { data: surus }, { data: ist }, { data: uyarilar }] = await Promise.all([
+        supabase.from('feed_posts').select('*').order('created_at', { ascending: false }).limit(adet),
+        // Haritadaki aktif sürüşler sayfalamadan bağımsız, her zaman gelir.
+        supabase
+          .from('feed_posts')
+          .select('*')
+          .eq('category', 'surus')
+          .or(`starts_at.gte.${sinir},and(starts_at.is.null,created_at.gte.${sinir})`)
+          .order('created_at', { ascending: false })
+          .limit(100),
         supabase.from('ride_requests').select('post_id, status'),
+        // Haritadaki yol uyarıları (en uzun ömürlü tür 48 saat) sayfalamadan bağımsız gelir.
+        supabase
+          .from('feed_posts')
+          .select('*')
+          .eq('category', 'uyari')
+          .not('warning_type', 'is', null)
+          .not('lat', 'is', null)
+          .gte('created_at', uyariSinir)
+          .order('created_at', { ascending: false })
+          .limit(100),
       ]);
-      if (data) setGonderiler((data as Satir[]).map((r) => satirdanGonderi(r, konumRef.current)));
+      if (data) {
+        const sayfa = data as Satir[];
+        dahaVarRef.current = sayfa.length >= adet && adet < MAKS_ADET;
+        setDahaVar(dahaVarRef.current);
+        const tekil = new Map<string, Satir>();
+        for (const r of [...sayfa, ...((surus ?? []) as Satir[]), ...((uyarilar ?? []) as Satir[])]) tekil.set(r.id, r);
+        setGonderiler((onceki) => {
+          const eskiler = new Map(onceki.map((x) => [x.id, x]));
+          const yeni = [...tekil.values()].map((r) => {
+            const g = satirdanGonderi(r, konumRef.current);
+            const eski = eskiler.get(g.id);
+            if (!eski) return g;
+            // Değişmediyse eski nesne korunur (kartlar yeniden çizilmez); açık yorum listeleri silinmez.
+            if (ayniGonderi(eski, g)) return eski;
+            return eski.yorumlar.length ? { ...g, yorumlar: eski.yorumlar } : g;
+          });
+          for (const id of ekstraRef.current) {
+            const eski = eskiler.get(id);
+            if (eski && !tekil.has(id)) yeni.push(eski);
+          }
+          return yeni.sort(yeniyiBasa);
+        });
+      }
       if (ist) setIstekler(Object.fromEntries(ist.map((i: { post_id: string; status: IstekDurumu }) => [i.post_id, i.status])));
     } finally {
       setYukleniyor(false);
     }
   }, []);
 
+  const dahaYukle = useCallback(async () => {
+    if (dahaYukleniyorRef.current || !dahaVarRef.current) return;
+    dahaYukleniyorRef.current = true;
+    setDahaYukleniyor(true);
+    adetRef.current = Math.min(MAKS_ADET, adetRef.current + SAYFA_ADET);
+    try {
+      await yenile();
+    } finally {
+      dahaYukleniyorRef.current = false;
+      setDahaYukleniyor(false);
+    }
+  }, [yenile]);
+
+  const gonderiGetir = useCallback(async (id: string) => {
+    if (!supabase) return false;
+    if (son.current.some((g) => g.id === id)) return true;
+    const { data } = await supabase.from('feed_posts').select('*').eq('id', id).maybeSingle();
+    if (!data) return false;
+    ekstraRef.current.add(id);
+    const g = satirdanGonderi(data as Satir, konumRef.current);
+    setGonderiler((o) => (o.some((x) => x.id === id) ? o : [...o, g].sort(yeniyiBasa)));
+    return true;
+  }, []);
+
   useEffect(() => {
     if (!supabase) return;
     if (!uid) {
+      adetRef.current = ILK_ADET;
+      ekstraRef.current.clear();
       setGonderiler([]);
       setYukleniyor(false);
       return;
@@ -293,7 +414,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         const yuklenen = await Promise.all(
           secilen.map(async (uri) => {
             try {
-              const buf = await (await fetch(uri)).arrayBuffer();
+              const buf = await (await fetch(await gorselKucult(uri))).arrayBuffer();
               const ad = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`;
               const { error } = await supabase!.storage.from('post-photos').upload(ad, buf, { contentType: 'image/jpeg' });
               return error ? null : ad;
@@ -318,10 +439,12 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
           city: g.sehir ?? null,
           ride_type: g.surusTuru ? (g.surusTuru === 'planli' ? 'planned' : 'instant') : null,
           starts_at: g.baslangic ?? null,
+          warning_type: g.kategori === 'uyari' ? (g.uyariTuru ?? null) : null,
           has_photo: yollar.length > 0,
           photo_path: yol,
           photo_paths: yollar,
         });
+        if (!yazHata) olay(g.kategori === 'surus' ? 'surus_paylasildi' : g.kategori === 'uyari' ? 'uyari_paylasildi' : 'gonderi_paylasildi', false);
         if (yazHata && !moderasyonUyarisi(yazHata) && !hizUyarisi(yazHata) && !(await kisitUyarisi())) Alert.alert('Paylaşılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
         await yenile();
         return;
@@ -336,6 +459,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         olusturma: new Date().toISOString(),
         surusTuru: g.surusTuru,
         baslangic: g.baslangic,
+        uyariTuru: g.uyariTuru,
         kategori: g.kategori,
         metin: g.metin.trim(),
         gorsel: !!g.fotoUriler?.length,
@@ -385,6 +509,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         return;
       }
       setIstekler((o) => ({ ...o, [id]: 'pending' }));
+      olay('surus_istegi', false);
     },
     [uid],
   );
@@ -474,11 +599,45 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     [uid, yorumlariYukle],
   );
 
+  // Anlık akış: yeni gönderi, selam, "geliyorum" ve yorumlar sayfa yenilemeden düşer.
+  const yenileZamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const db = supabase;
+    if (!db || !uid) return;
+    // Arka arkaya gelen olaylar tek yenilemede toplanır.
+    const yenileSoon = () => {
+      if (yenileZamanlayici.current) clearTimeout(yenileZamanlayici.current);
+      yenileZamanlayici.current = setTimeout(() => {
+        yenile();
+      }, 700);
+    };
+    const kanal = db
+      .channel(`akis-${uid}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, yenileSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'post_salutes' }, yenileSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'post_rsvps' }, yenileSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ride_requests' }, yenileSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'post_comments' }, (p) => {
+        const postId = ((p.new as { post_id?: string }).post_id ?? (p.old as { post_id?: string }).post_id) || undefined;
+        if (postId) yorumlariYukle(postId);
+        else yenileSoon();
+      })
+      .subscribe();
+    return () => {
+      if (yenileZamanlayici.current) clearTimeout(yenileZamanlayici.current);
+      db.removeChannel(kanal);
+    };
+  }, [uid, yenile, yorumlariYukle]);
+
   const deger = useMemo<Baglam>(
     () => ({
       gonderiler,
       yukleniyor,
       yenile,
+      dahaVar,
+      dahaYukleniyor,
+      dahaYukle,
+      gonderiGetir,
       ekle,
       selamDegistir,
       geliyorumDegistir,
@@ -494,9 +653,23 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       konumNokta,
       konumGps,
     }),
-    [gonderiler, yukleniyor, yenile, ekle, selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekler, canli, istekGonderFn, istekGeriAlFn],
+    [gonderiler, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, gonderiGetir, ekle, selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekler, canli, istekGonderFn, istekGeriAlFn, gonderiSil, gonderiSikayet, konumum, konumNokta, konumGps],
   );
-  return <AkisBaglami.Provider value={deger}>{children}</AkisBaglami.Provider>;
+  const eylemler = useMemo<Eylemler>(
+    () => ({ selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekGeriAl: istekGeriAlFn, gonderiSil, gonderiSikayet }),
+    [selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekGeriAlFn, gonderiSil, gonderiSikayet],
+  );
+  return (
+    <AkisBaglami.Provider value={deger}>
+      <AkisEylemBaglami.Provider value={eylemler}>{children}</AkisEylemBaglami.Provider>
+    </AkisBaglami.Provider>
+  );
+}
+
+export function useAkisEylemleri(): Eylemler {
+  const b = useContext(AkisEylemBaglami);
+  if (!b) throw new Error('AkisSaglayici eksik');
+  return b;
 }
 
 export function useAkis(): Baglam {

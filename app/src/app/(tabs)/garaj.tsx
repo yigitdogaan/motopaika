@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAltMenuBosluk } from '@/components/alt-menu';
 import { EkranUstu } from '@/components/ekran-ustu';
@@ -102,7 +102,7 @@ function DemoGaraj() {
   ];
 
   return (
-    <View style={[styles.ekran, { backgroundColor: c.bg }]}>
+    <KeyboardAvoidingView behavior="padding" style={[styles.ekran, { backgroundColor: c.bg }]}>
       <EkranUstu
         baslik="Profil ve Garaj"
         onYukseklik={setUstD}
@@ -192,7 +192,7 @@ function DemoGaraj() {
 
         <Dugme etiket="Çıkış yap" ikon="cikis" tur="kontur" onPress={cikisYap} style={styles.cikis} />
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

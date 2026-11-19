@@ -12,6 +12,7 @@ import { Dugme, Hap } from '@/components/yol-ui';
 import { gonderiKategorileri, type KategoriId } from '@/demo/akis';
 import { MAKS_FOTO, useAkis } from '@/lib/akis';
 import { mevcutKonum, yerAdindanKonum } from '@/lib/konum';
+import { UYARI_TURLERI, type UyariTuru } from '@/lib/uyari';
 import { suz } from '@/lib/moderasyon/uygula';
 import { gunEtiketi, planliZamanYazi } from '@/lib/zaman';
 import { radius, spacing, useTheme } from '@/theme';
@@ -61,6 +62,7 @@ export default function YeniGonderi() {
 
   const [anonim, setAnonim] = useState(false);
   const [kategori, setKategori] = useState<KategoriId | null>(null);
+  const [uyariTuru, setUyariTuru] = useState<UyariTuru | null>(null);
   const [konum, setKonum] = useState('');
   const [metin, setMetin] = useState('');
   const [fotoUriler, setFotoUriler] = useState<string[]>([]);
@@ -74,6 +76,7 @@ export default function YeniGonderi() {
   const [haritaAcik, setHaritaAcik] = useState(false);
 
   const surus = kategori === 'surus';
+  const yolUyarisi = kategori === 'uyari';
   const baslangic = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() + gun);
@@ -83,7 +86,7 @@ export default function YeniGonderi() {
   // Planlı sürüş: konum şart, saat en az 10 dk sonrası.
   const zamanGecerli = baslangic.getTime() > Date.now() + 10 * 60_000;
   const planliEksik = surus && planli && (!konum.trim() || !zamanGecerli);
-  const hazir = !!kategori && metin.trim().length > 0 && !planliEksik;
+  const hazir = !!kategori && metin.trim().length > 0 && !planliEksik && (!yolUyarisi || !!uyariTuru);
 
   const zamanUygula = (z: { gun: number; saat: number; dakika: number }) => {
     setGun(Math.min(7, z.gun));
@@ -129,6 +132,7 @@ export default function YeniGonderi() {
       metin: temiz,
       surusTuru: surus ? (planli ? 'planli' : 'anlik') : undefined,
       baslangic: surus ? (planli ? baslangic.toISOString() : new Date().toISOString()) : undefined,
+      uyariTuru: yolUyarisi ? (uyariTuru ?? undefined) : undefined,
       fotoUriler, enlem: n?.lat, boylam: n?.lng, sehir: n?.sehir });
     setMesgul(false);
     router.back();
@@ -182,6 +186,20 @@ export default function YeniGonderi() {
         ) : (
           <Text style={[styles.altYazi, { color: c.textMuted }]}>Gönderinin türünü seç.</Text>
         )}
+
+        {yolUyarisi ? (
+          <>
+            <Text style={[styles.etiket, { color: c.textMuted }]}>UYARI TÜRÜ</Text>
+            <View style={styles.uyariSatiri}>
+              {UYARI_TURLERI.map((t) => (
+                <Hap key={t.id} etiket={t.ad} secili={uyariTuru === t.id} onPress={() => setUyariTuru(t.id)} style={styles.uyariHap} />
+              ))}
+            </View>
+            <Text style={[styles.altYazi, { color: c.textMuted }]}>
+              {uyariTuru ? 'Konum eklersen uyarı haritada bu simgeyle görünür.' : 'Uyarının türünü seç.'}
+            </Text>
+          </>
+        ) : null}
 
         {surus ? (
           <>
@@ -248,7 +266,7 @@ export default function YeniGonderi() {
           <TextInput
             value={metin}
             onChangeText={setMetin}
-            placeholder="Yol durumu, buluşma planı, sorun ya da sadece iç dökme..."
+            placeholder="Yol durumu, buluşma planı, sorun ya da sadece sohbet..."
             placeholderTextColor={c.textMuted}
             style={[styles.metin, { color: c.text }]}
             multiline
@@ -288,7 +306,7 @@ export default function YeniGonderi() {
         <Dugme etiket={mesgul ? 'Paylaşılıyor...' : 'Paylaş'} ikon="gonder" onPress={paylas} pasif={!hazir || mesgul} />
         {!hazir ? (
           <Text style={[styles.ipucu, { color: c.textMuted }]}>
-            {planliEksik ? 'Planlı sürüş için konum yaz ve ileri bir saat seç.' : 'Kategori seç ve bir şeyler yaz.'}
+            {planliEksik ? 'Planlı sürüş için konum yaz ve ileri bir saat seç.' : yolUyarisi && !uyariTuru ? 'Uyarının türünü seç.' : 'Kategori seç ve bir şeyler yaz.'}
           </Text>
         ) : null}
       </View>
@@ -319,6 +337,8 @@ const styles = StyleSheet.create({
   altYazi: { fontSize: 13 },
   etiket: { fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginTop: spacing.sm },
   hapler: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  uyariSatiri: { flexDirection: 'row', gap: spacing.sm },
+  uyariHap: { flex: 1, paddingHorizontal: spacing.sm },
   konumSatiri: { flexDirection: 'row', gap: spacing.sm },
   girdiKap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, borderRadius: radius.md, borderWidth: 1, paddingHorizontal: spacing.md },
   girdi: { flex: 1, fontSize: 15, paddingVertical: 0 },

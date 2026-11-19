@@ -4,6 +4,27 @@ import type { AkisGonderisi } from './akis';
 /** Kapsam: tüm gönderiler, yalnız anonim paylaşımlar ("Anonim Duvar") ya da konuma yakın olanlar. Kategoriyle birlikte seçilebilir. */
 export type Kapsam = 'hepsi' | 'anonim' | 'yakin';
 export type Siralama = 'yeni' | 'selam';
+/** Zaman aralığı: akışta yalnız bu süre içinde paylaşılanlar görünür. Varsayılan son 7 gün. */
+export type Zaman = 'gun' | 'hafta' | 'ay' | 'hepsi';
+export const ZAMANLAR: { id: Zaman; ad: string; gun: number | null }[] = [
+  { id: 'gun', ad: 'Son 24 saat', gun: 1 },
+  { id: 'hafta', ad: 'Son 7 gün', gun: 7 },
+  { id: 'ay', ad: 'Son 30 gün', gun: 30 },
+  { id: 'hepsi', ad: 'Tümü', gun: null },
+];
+const GUN_MS = 24 * 3600 * 1000;
+
+/**
+ * Gönderi seçili zaman aralığında mı? Tarihi bilinmeyenler ve henüz başlamamış planlı sürüşler
+ * (7 günden önce paylaşılmış olsa da) her zaman görünür.
+ */
+export function zamanIcinde(g: Pick<AkisGonderisi, 'olusturma' | 'baslangic'>, zaman: Zaman, simdi = Date.now()): boolean {
+  const gun = ZAMANLAR.find((z) => z.id === zaman)?.gun;
+  if (gun == null) return true;
+  if (g.baslangic && new Date(g.baslangic).getTime() >= simdi) return true;
+  if (!g.olusturma) return true;
+  return new Date(g.olusturma).getTime() >= simdi - gun * GUN_MS;
+}
 
 /** "Yakınımdakiler"de seçilebilen mesafeler (km); null = sınırsız. */
 export const MESAFELER: (number | null)[] = [5, 10, 25, 50, 100, null];
@@ -52,14 +73,15 @@ export type FiltreSecimi = {
   /** null = tüm şehirler. */
   sehir: string | null;
   siralama: Siralama;
+  zaman: Zaman;
 };
 
 /** Hiçbir filtre seçili değilken kullanılan başlangıç değerleri. */
-export const VARSAYILAN_FILTRE: FiltreSecimi = { kategori: null, kapsam: 'hepsi', ara: '', maksKm: 50, sehir: null, siralama: 'yeni' };
+export const VARSAYILAN_FILTRE: FiltreSecimi = { kategori: null, kapsam: 'hepsi', ara: '', maksKm: 50, sehir: null, siralama: 'yeni', zaman: 'hafta' };
 
 /** Akış listesini kategori, kapsam, mesafe, şehir ve aramaya göre süzer; sıralamayı uygular. Girdiyi değiştirmez. */
-export function akisiSuz(gonderiler: AkisGonderisi[], s: FiltreSecimi): AkisGonderisi[] {
-  let l = gonderiler;
+export function akisiSuz(gonderiler: AkisGonderisi[], s: FiltreSecimi, simdi = Date.now()): AkisGonderisi[] {
+  let l = gonderiler.filter((g) => zamanIcinde(g, s.zaman, simdi));
   if (s.kategori) l = l.filter((g) => g.kategori === s.kategori);
   if (s.kapsam === 'anonim') l = l.filter((g) => g.anonim);
   else if (s.kapsam === 'yakin') {
@@ -84,6 +106,6 @@ export function bitenleriSona<T>(liste: T[], pasif: (g: T) => boolean): T[] {
 }
 
 /** "Filtrele" düğmesindeki rozet: varsayılandan farklı seçilen panel ayarlarının sayısı (kategori çipleri ve arama sayılmaz). */
-export function panelFiltreSayisi(s: Pick<FiltreSecimi, 'kapsam' | 'sehir' | 'siralama'>): number {
-  return (s.kapsam !== 'hepsi' ? 1 : 0) + (s.sehir ? 1 : 0) + (s.siralama !== 'yeni' ? 1 : 0);
+export function panelFiltreSayisi(s: Pick<FiltreSecimi, 'kapsam' | 'sehir' | 'siralama' | 'zaman'>): number {
+  return (s.kapsam !== 'hepsi' ? 1 : 0) + (s.sehir ? 1 : 0) + (s.siralama !== 'yeni' ? 1 : 0) + (s.zaman !== VARSAYILAN_FILTRE.zaman ? 1 : 0);
 }

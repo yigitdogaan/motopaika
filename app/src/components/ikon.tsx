@@ -46,6 +46,11 @@ const IKONLAR = {
   garaj: { ios: 'wrench.and.screwdriver.fill', android: 'build' },
   cikis: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   ayarlar: { ios: 'gearshape.fill', android: 'settings' },
+  polis: { ios: 'shield.fill', android: 'local_police' },
+  kaza: { ios: 'exclamationmark.triangle.fill', android: 'warning' },
+  yolCalismasi: { ios: 'hammer.fill', android: 'construction' },
+  kupa: { ios: 'trophy.fill', android: 'emoji_events' },
+  hava: { ios: 'cloud.rain.fill', android: 'rainy' },
 } as const;
 
 // `dolu={false}` istenince iOS'ta kullanılan çizgi (içi boş) sürümler.

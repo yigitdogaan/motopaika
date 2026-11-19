@@ -10,6 +10,7 @@ import { IskeletListe } from '@/components/iskelet';
 import { Hap } from '@/components/yol-ui';
 import { ZaferIsareti } from '@/components/zafer-isareti';
 import { SISTEM_TURLERI, useBildirim, type Bildirim, type BildirimTuru } from '@/lib/bildirim';
+import { geriBildirimlerim, geriBildirimVer } from '@/lib/surus';
 import { istekYanitla, odaIdBul, sahipIstekleri } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/theme';
@@ -20,10 +21,18 @@ const IKON: Record<BildirimTuru, IkonAdi> = {
   ride_declined: 'kapat',
   salute: 'el', // gösterimde zafer işareti kullanılır
   comment: 'yorumDolu',
+  comment_reply: 'yorumDolu',
+  follow_post: 'korna',
+  new_follower: 'kisi',
   warning: 'uyari',
   post_removed: 'sil',
   account_suspended: 'uyari',
   account_banned: 'uyari',
+  ride_cancelled: 'kapat',
+  ride_reminder: 'zil',
+  ride_feedback: 'tik',
+  new_ride: 'korna',
+  ride_weather: 'hava',
 };
 
 const gunBasi = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -51,6 +60,33 @@ export default function Bildirimler() {
   // Sürüş sahibi olarak hâlâ bekleyen istekler ("gönderi:kullanıcı") ve bu ekranda verilen yanıtlar.
   const [bekleyen, setBekleyen] = useState<Set<string> | null>(supabase ? null : new Set());
   const [yanit, setYanit] = useState<Record<string, 'accepted' | 'declined'>>({});
+
+  // Sürüş sonrası geri bildirim: gönderi kimliği → verilen yanıt (true: iyiydi).
+  const [geriBildirim, setGeriBildirim] = useState<Record<string, boolean>>({});
+  const geriPostlari = useMemo(
+    () => [...new Set(bildirimler.filter((b) => b.tur === 'ride_feedback' && b.postId).map((b) => b.postId!))],
+    [bildirimler],
+  );
+  const geriImza = geriPostlari.join(',');
+  useEffect(() => {
+    if (!supabase || !geriPostlari.length) return;
+    let iptal = false;
+    geriBildirimlerim(geriPostlari).then((h) => {
+      if (!iptal) setGeriBildirim((o) => ({ ...o, ...h }));
+    });
+    return () => {
+      iptal = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geriImza]);
+  const geriVer = async (b: Bildirim, iyi: boolean) => {
+    if (!b.postId) return;
+    if (await geriBildirimVer(b.postId, iyi)) {
+      setGeriBildirim((o) => ({ ...o, [b.postId!]: iyi }));
+      okunduYap(b.id);
+      if (!iyi) Alert.alert('Geri bildirimin alındı', 'Ciddi bir sorun yaşadıysan sürücüyü profilinden şikâyet edebilirsin.');
+    } else Alert.alert('İşlem yapılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
+  };
 
   const istekPostlari = useMemo(
     () => [...new Set(bildirimler.filter((b) => b.tur === 'ride_request' && b.postId).map((b) => b.postId!))],
@@ -81,8 +117,10 @@ export default function Bildirimler() {
 
   const ac = async (b: Bildirim) => {
     okunduYap(b.id);
-    if (SISTEM_TURLERI.includes(b.tur) || !b.postId) return;
-    if ((b.tur === 'ride_request' || b.tur === 'ride_accepted') && supabase) {
+    if (SISTEM_TURLERI.includes(b.tur)) return;
+    if (b.tur === 'new_follower') return b.aktorId ? profileGit(b.aktorId) : undefined;
+    if (!b.postId) return;
+    if ((b.tur === 'ride_request' || b.tur === 'ride_accepted' || b.tur === 'ride_reminder') && supabase) {
       const oda = await odaIdBul(b.postId);
       if (oda) return router.push({ pathname: '/sohbet/[id]', params: { id: oda } } as unknown as Href);
     }
@@ -191,6 +229,20 @@ export default function Bildirimler() {
                 ) : null}
                 <Text style={[styles.zaman, { color: b.okundu ? c.textMuted : c.primary }]}>{b.zaman}</Text>
 
+                {b.tur === 'ride_feedback' && b.postId ? (
+                  geriBildirim[b.postId] !== undefined ? (
+                    <Text style={[styles.durum, { color: c.success }]}>Teşekkürler, geri bildirimin alındı</Text>
+                  ) : (
+                    <View style={styles.eylemler}>
+                      <Pressable onPress={() => geriVer(b, true)} accessibilityRole="button" accessibilityLabel="Sürüş iyiydi" style={[styles.eylem, { backgroundColor: c.primary }]}>
+                        <Text style={[styles.eylemYazi, { color: c.onPrimary }]}>İyiydi</Text>
+                      </Pressable>
+                      <Pressable onPress={() => geriVer(b, false)} accessibilityRole="button" accessibilityLabel="Sürüşte sorun oldu" style={[styles.eylem, { borderColor: c.border, borderWidth: 1 }]}>
+                        <Text style={[styles.eylemYazi, { color: c.text }]}>Sorun oldu</Text>
+                      </Pressable>
+                    </View>
+                  )
+                ) : null}
                 {bekliyor ? (
                   <View style={styles.eylemler}>
                     <Pressable onPress={() => yanitla(b, true)} accessibilityRole="button" accessibilityLabel={`${b.aktorAd} isteğini kabul et`} style={[styles.eylem, { backgroundColor: c.primary }]}>
@@ -220,11 +272,11 @@ const styles = StyleSheet.create({
   ekran: { flex: 1 },
   ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
   geri: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '180deg' }] },
-  baslik: { flex: 1, fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  hepsi: { fontSize: 12.5, fontWeight: '800' },
+  baslik: { flex: 1, fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  hepsi: { fontSize: 12.5, fontWeight: '700' },
   filtreler: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   liste: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  bolum: { fontSize: 11, fontWeight: '800', letterSpacing: 1.5, marginTop: spacing.md, marginBottom: spacing.xs },
+  bolum: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginTop: spacing.md, marginBottom: spacing.xs },
   bosKap: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl, paddingHorizontal: spacing.xl },
   bos: { textAlign: 'center', fontSize: 15, lineHeight: 21 },
   satir: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1 },
@@ -238,7 +290,7 @@ const styles = StyleSheet.create({
   zaman: { fontSize: 12, fontWeight: '600' },
   eylemler: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   eylem: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.full },
-  eylemYazi: { fontSize: 13, fontWeight: '800' },
-  durum: { fontSize: 12.5, fontWeight: '800', marginTop: 4 },
-  nokta: { width: 10, height: 10, borderRadius: 5, marginTop: 6 },
+  eylemYazi: { fontSize: 13, fontWeight: '700' },
+  durum: { fontSize: 12.5, fontWeight: '700', marginTop: 4 },
+  nokta: { width: 10, height: 10, borderRadius: 5, marginTop: spacing.sm },
 });

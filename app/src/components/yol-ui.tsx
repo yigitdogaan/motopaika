@@ -65,9 +65,10 @@ export function Hap({
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: secili }}
-      style={[
+      style={({ pressed }) => [
         styles.hap,
         secili ? { backgroundColor: vurgu, borderColor: vurgu } : { backgroundColor: c.surface, borderColor: renk ? `${renk}88` : c.border },
+        pressed && { transform: [{ scale: 0.95 }] },
         style,
       ]}>
       {ikon ? <Ikon ad={ikon} boyut={14} renk={secili ? c.onPrimary : c.textMuted} /> : null}
@@ -86,11 +87,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     borderRadius: radius.md,
   },
-  dugmeYazi: { fontSize: 15, fontWeight: '800', letterSpacing: 0.3 },
+  dugmeYazi: { fontSize: 15, fontWeight: '700', letterSpacing: 0.3 },
   hap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: 9,
     borderRadius: radius.full,

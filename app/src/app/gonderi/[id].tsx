@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GonderiKarti } from '@/components/gonderi-karti';
@@ -13,8 +14,23 @@ export default function GonderiDetay() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { gonderiler } = useAkis();
+  const { gonderiler, istekler, gonderiGetir } = useAkis();
   const g = gonderiler.find((x) => x.id === id);
+  // Bildirimden açılan eski bir gönderi akış sayfasında yüklü olmayabilir: tek başına getirilir.
+  const [araniyor, setAraniyor] = useState(false);
+  useEffect(() => {
+    if (!id || g) return;
+    let iptal = false;
+    setAraniyor(true);
+    gonderiGetir(id)
+      .catch(() => false)
+      .finally(() => {
+        if (!iptal) setAraniyor(false);
+      });
+    return () => {
+      iptal = true;
+    };
+  }, [id, g, gonderiGetir]);
 
   return (
     <KeyboardAvoidingView style={[styles.ekran, { backgroundColor: c.bg }]} behavior="padding">
@@ -29,7 +45,9 @@ export default function GonderiDetay() {
       </View>
       <ScrollView contentContainerStyle={[styles.icerik, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl }]} keyboardShouldPersistTaps="handled">
         {g ? (
-          <GonderiKarti g={g} detay />
+          <GonderiKarti g={g} detay istek={istekler[g.id]} />
+        ) : araniyor ? (
+          <ActivityIndicator color={c.primary} style={{ marginTop: spacing.xl }} />
         ) : (
           <Text style={[styles.bos, { color: c.textMuted }]}>Bu gönderi artık yok ya da görüntülenemiyor.</Text>
         )}

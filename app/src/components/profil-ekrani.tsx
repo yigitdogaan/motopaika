@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Easing, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Alert, Animated, Easing, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { useAltMenuBosluk } from '@/components/alt-menu';
 import { Ikon, type IkonAdi } from '@/components/ikon';
@@ -21,6 +21,8 @@ import {
   engelle,
   engelliMi,
   profilSikayet,
+  takipDegistir,
+  takipOzeti,
   gonderileriGetir,
   gonderiSil,
   motorEkleDb,
@@ -34,6 +36,9 @@ import {
   type GonderiOzeti,
   type Profil,
 } from '@/lib/profil';
+import { surusOzeti, type SurusOzeti } from '@/lib/surus';
+import { useLigSirasi } from '@/lib/lig';
+import { SiraRozeti } from '@/components/sira-rozeti';
 import { radius, spacing, useTheme } from '@/theme';
 
 type Sekme = 'garaj' | 'gonderiler';
@@ -42,11 +47,11 @@ function Yuz({ uri, ad, boyut }: { uri?: string; ad: string; boyut: number }) {
   const c = useTheme();
   const [bozuk, setBozuk] = useState(false);
   return (
-    <View style={{ width: boyut, height: boyut, borderRadius: boyut / 2, borderWidth: 3, borderColor: c.primary, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+    <View style={{ width: boyut, height: boyut, borderRadius: boyut / 2, borderWidth: 2, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {uri && !bozuk ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => setBozuk(true)} />
       ) : (
-        <Text style={{ fontSize: boyut * 0.4, fontWeight: '900', color: c.primary }}>{ad.charAt(0).toLocaleUpperCase('tr')}</Text>
+        <Text style={{ fontSize: boyut * 0.4, fontWeight: '900', color: c.text }}>{ad.charAt(0).toLocaleUpperCase('tr')}</Text>
       )}
     </View>
   );
@@ -58,33 +63,42 @@ function Yuz({ uri, ad, boyut }: { uri?: string; ad: string; boyut: number }) {
  */
 type TamamlaAdim = { id: string; ad: string; ikon: IkonAdi; tamam: boolean; onPress: () => void };
 
-/** Kendi profilinde: eksik adımları gösteren kart. Hepsi bitince görünmez. */
+/** Kendi profilinde: tek satırlık ilerleme şeridi; dokununca eksik adımlar açılır. Hepsi bitince görünmez. */
 function TamamlaKarti({ adimlar }: { adimlar: TamamlaAdim[] }) {
   const c = useTheme();
+  const [acik, setAcik] = useState(false);
   const biten = adimlar.filter((a) => a.tamam).length;
   if (biten === adimlar.length) return null;
   return (
     <View style={[styles.tamamla, { backgroundColor: c.surface, borderColor: c.primary }]}>
-      <View style={styles.tamamlaUst}>
-        <Text style={[styles.tamamlaBaslik, { color: c.text }]}>Profilini tamamla</Text>
-        <Text style={[styles.tamamlaSayi, { color: c.primary }]}>{biten}/{adimlar.length}</Text>
-      </View>
-      <View style={[styles.cubuk, { backgroundColor: c.surfaceAlt }]}>
-        <View style={[styles.cubukDolu, { backgroundColor: c.primary, width: `${(biten / adimlar.length) * 100}%` }]} />
-      </View>
-      {adimlar.map((a) => (
-        <Pressable
-          key={a.id}
-          onPress={a.onPress}
-          disabled={a.tamam}
-          accessibilityRole="button"
-          accessibilityLabel={a.tamam ? `${a.ad}, tamamlandı` : a.ad}
-          style={styles.tamamlaSatir}>
-          <Ikon ad={a.tamam ? 'tik' : a.ikon} boyut={18} renk={a.tamam ? c.success : c.primary} />
-          <Text style={[styles.tamamlaYazi, { color: a.tamam ? c.textMuted : c.text }, a.tamam && { textDecorationLine: 'line-through' }]}>{a.ad}</Text>
-          {!a.tamam ? <Ikon ad="ileri" boyut={12} renk={c.textMuted} /> : null}
-        </Pressable>
-      ))}
+      <Pressable
+        onPress={() => setAcik((a) => !a)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: acik }}
+        accessibilityLabel={`Profilini tamamla, ${biten} / ${adimlar.length}. ${acik ? 'Gizle' : 'Eksik adımları göster'}`}
+        style={styles.tamamlaUst}>
+        <Text style={[styles.tamamlaBaslik, { color: c.text }]}>Profil {biten}/{adimlar.length}</Text>
+        <View style={[styles.cubuk, { backgroundColor: c.surfaceAlt, flex: 1 }]}>
+          <View style={[styles.cubukDolu, { backgroundColor: c.primary, width: `${(biten / adimlar.length) * 100}%` }]} />
+        </View>
+        <Text style={[styles.tamamlaSayi, { color: c.primary }]}>{acik ? 'Gizle' : 'Tamamla'}</Text>
+        <Ikon ad="ileri" boyut={12} renk={c.primary} />
+      </Pressable>
+      {acik
+        ? adimlar.map((a) => (
+            <Pressable
+              key={a.id}
+              onPress={a.onPress}
+              disabled={a.tamam}
+              accessibilityRole="button"
+              accessibilityLabel={a.tamam ? `${a.ad}, tamamlandı` : a.ad}
+              style={styles.tamamlaSatir}>
+              <Ikon ad={a.tamam ? 'tik' : a.ikon} boyut={18} renk={a.tamam ? c.success : c.primary} />
+              <Text style={[styles.tamamlaYazi, { color: a.tamam ? c.textMuted : c.text }, a.tamam && { textDecorationLine: 'line-through' }]}>{a.ad}</Text>
+              {!a.tamam ? <Ikon ad="ileri" boyut={12} renk={c.textMuted} /> : null}
+            </Pressable>
+          ))
+        : null}
     </View>
   );
 }
@@ -93,6 +107,7 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
   const c = useTheme();
   const bosluk = useAltMenuBosluk();
   const { kullanici } = useOturum();
+  const ligSirasi = useLigSirasi(id);
   const router = useRouter();
   const benim = kullanici?.id === id;
 
@@ -103,7 +118,17 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
   const [seciliMotor, setSeciliMotor] = useState<string | null>(null);
   const [gonderiler, setGonderiler] = useState<GonderiOzeti[]>([]);
   const [engelli, setEngelli] = useState(false);
+  const [takipci, setTakipci] = useState<number | null>(null);
+  const [karsilikli, setKarsilikli] = useState(false);
+  const [ozet, setOzet] = useState<SurusOzeti | null>(null);
+  const [takip, setTakip] = useState<number | null>(null);
+  const [takipEdiyor, setTakipEdiyor] = useState(false);
+  const [takipMesgul, setTakipMesgul] = useState(false);
   const [sikayetAcik, setSikayetAcik] = useState(false);
+  const [menuAcik, setMenuAcik] = useState(false);
+  const [menuYeri, setMenuYeri] = useState({ top: 0, right: 16 });
+  const menuDugmesi = useRef<ComponentRef<typeof View>>(null);
+  const { width: ekranGenislik } = useWindowDimensions();
   const [bulunamadi, setBulunamadi] = useState(false);
   const [yuklemeHatasi, setYuklemeHatasi] = useState<string | null>(null);
   const [sekme, setSekme] = useState<Sekme>('garaj');
@@ -145,6 +170,14 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
       if (m) setMotorlar(m);
       if (g) setGonderiler(g);
       setListelerHazir(true);
+      const t = await takipOzeti(id).catch(() => null);
+      if (t) {
+        setTakipci(t.takipci);
+        setTakip(t.takip);
+        setTakipEdiyor(t.takipEdiyor);
+        setKarsilikli(t.karsilikli);
+      }
+      surusOzeti(id).then(setOzet).catch(() => {});
       if (kullanici && !benim) setEngelli(await engelliMi(kullanici.id, id).catch(() => false));
     } catch (e) {
       setYuklemeHatasi(e instanceof Error ? e.message : 'Bağlantı kurulamadı.');
@@ -250,6 +283,41 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
     router.push({ pathname: '/sohbet/[id]', params: { id: r.id, ad: profil?.ad } } as unknown as Href);
   };
 
+  const takipTikla = async () => {
+    if (!kullanici || takipMesgul) return;
+    const yeni = !takipEdiyor;
+    setTakipMesgul(true);
+    // Hemen yansıt, olmazsa geri al.
+    setTakipEdiyor(yeni);
+    setTakipci((n) => Math.max(0, (n ?? 0) + (yeni ? 1 : -1)));
+    const ok = await takipDegistir(kullanici.id, id, yeni);
+    if (!ok) {
+      setTakipEdiyor(!yeni);
+      setTakipci((n) => Math.max(0, (n ?? 0) + (yeni ? -1 : 1)));
+      Alert.alert(yeni ? 'Takip edilemedi' : 'Takip bırakılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
+    } else {
+      // Karşılıklı takip durumu (liste erişimi) değişmiş olabilir.
+      const t = await takipOzeti(id).catch(() => null);
+      if (t) setKarsilikli(t.karsilikli);
+    }
+    setTakipMesgul(false);
+  };
+
+  const menuyuAc = () => {
+    // Menüyü düğmenin hemen altına, sağ kenarına hizalı aç.
+    const ac = (top: number, right: number) => {
+      setMenuYeri({ top, right });
+      setMenuAcik(true);
+    };
+    const dugme = menuDugmesi.current;
+    if (!dugme || typeof dugme.measureInWindow !== 'function') return ac(280, spacing.lg);
+    try {
+      dugme.measureInWindow((x: number, y: number, w: number, h: number) => ac(y + h + 6, Math.max(spacing.sm, ekranGenislik - (x + w))));
+    } catch {
+      ac(280, spacing.lg);
+    }
+  };
+
   const engelDegistir = () => {
     if (!kullanici || !profil) return;
     const yeni = !engelli;
@@ -289,6 +357,7 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
   const gorunenRozetler = benim ? rozetler : rozetler.filter((r) => r.kazanildi);
   const tamamlaAdimlari: TamamlaAdim[] = [
     { id: 'foto', ad: 'Profil fotoğrafı ekle', ikon: 'foto', tamam: !!profil.avatarUrl, onPress: avatarDegistir },
+    { id: 'sehir', ad: 'Şehrini seç (şehrindeki sürüşleri görürsün)', ikon: 'konum', tamam: profil.sehirId != null, onPress: duzenlemeyiAc },
     { id: 'bio', ad: 'Kendini birkaç cümleyle anlat', ikon: 'kisi', tamam: !!profil.bio.trim(), onPress: duzenlemeyiAc },
     { id: 'motor', ad: 'İlk motorunu garajına ekle', ikon: 'motor', tamam: motorlar.length > 0, onPress: () => setSekme('garaj') },
     { id: 'gonderi', ad: 'İlk gönderini paylaş', ikon: 'korna', tamam: gonderiler.length > 0, onPress: () => router.push('/yeni-gonderi' as Href) },
@@ -296,6 +365,7 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
   const girdi = [styles.girdi, { color: c.text, backgroundColor: c.surfaceAlt, borderColor: c.border }];
 
   return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
     <ScrollView
       contentContainerStyle={[styles.icerik, { paddingTop: (ustBosluk ?? 0) + spacing.lg, paddingBottom: bosluk }]}
       keyboardShouldPersistTaps="handled"
@@ -316,37 +386,107 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
         />
       }>
       <View style={styles.profil}>
-        <Pressable onPress={benim ? avatarDegistir : undefined} disabled={!benim} accessibilityRole="button" accessibilityLabel="Profil fotoğrafını değiştir">
-          <Yuz uri={profil.avatarUrl} ad={profil.ad} boyut={96} />
-          {benim ? (
-            <View style={[styles.kamera, { backgroundColor: c.primary, borderColor: c.bg }]}>
-              <Ikon ad="foto" boyut={14} renk={c.onPrimary} />
-            </View>
-          ) : null}
-        </Pressable>
-        <Text style={[styles.ad, { color: c.text }]}>{profil.ad}</Text>
-        <Text style={[styles.kullanici, { color: c.textMuted }]}>
-          @{profil.kullaniciAdi}
-          {profil.sehir ? ` • ${profil.sehir}` : ''}
-        </Text>
-        <Text style={[styles.bio, { color: profil.bio ? c.text : c.textMuted }]}>
-          {profil.bio || (benim ? 'Kendini birkaç cümleyle anlat: Profili Düzenle.' : 'Bio eklenmemiş.')}
-        </Text>
+        <View style={styles.ustSatir}>
+          <View style={styles.bilgi}>
+            <Text style={[styles.ad, { color: c.text }]} numberOfLines={2}>{profil.ad}</Text>
+            <Text style={[styles.kullanici, { color: c.textMuted }]} numberOfLines={2}>
+              @{profil.kullaniciAdi}
+              {profil.sehir ? ` • ${profil.sehir}` : ''}
+            </Text>
+            {takipci !== null ? (
+              <View style={styles.takipSatir} accessible accessibilityLabel={`${takipci} takipçi, ${takip ?? 0} takip`}>
+                {([['takipci', takipci, 'takipçi'], ['takip', takip ?? 0, 'takip']] as const).map(([tur, sayi, ad]) => {
+                  const icerik = (
+                    <Text style={[styles.takipYazi, { color: c.textMuted }]}>
+                      <Text style={[styles.takipSayi, { color: c.text }]}>{sayi}</Text> {ad}
+                    </Text>
+                  );
+                  // Liste yalnız kendi profilinde ya da karşılıklı takipleşilen kişilerde açılır; aksi halde yalnız sayı görünür.
+                  return benim || karsilikli ? (
+                    <Pressable
+                      key={tur}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${sayi} ${ad}, listeyi aç`}
+                      onPress={() => router.push({ pathname: '/takip-listesi/[id]', params: { id, tur, ad: profil.ad } } as unknown as Href)}>
+                      {icerik}
+                    </Pressable>
+                  ) : (
+                    <View key={tur}>{icerik}</View>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+          <Pressable onPress={benim ? avatarDegistir : undefined} disabled={!benim} accessibilityRole="button" accessibilityLabel="Profil fotoğrafını değiştir">
+            <Yuz uri={profil.avatarUrl} ad={profil.ad} boyut={96} />
+            {ligSirasi ? (
+              <View style={{ position: 'absolute', top: -2, right: -2 }} pointerEvents="none">
+                <SiraRozeti sira={ligSirasi} boyut={28} />
+              </View>
+            ) : null}
+            {benim ? (
+              <View style={[styles.kamera, { backgroundColor: c.primary, borderColor: c.bg }]}>
+                <Ikon ad="foto" boyut={14} renk={c.onPrimary} />
+              </View>
+            ) : null}
+          </Pressable>
+        </View>
+        {profil.bio || benim ? (
+          <Text style={[styles.bio, { color: profil.bio ? c.text : c.textMuted }]}>
+            {profil.bio || 'Kendini birkaç cümleyle anlat: Profili Düzenle.'}
+          </Text>
+        ) : null}
         {benim ? (
           <Dugme etiket="Profili Düzenle" tur="kontur" onPress={duzenlemeyiAc} style={styles.duzenleDugme} />
         ) : (
           <View style={styles.dugmeSatir}>
-            {!engelli ? <Dugme etiket="Mesaj Gönder" ikon="mesaj" onPress={mesajGonder} style={styles.duzenleDugme} /> : null}
-            <Dugme etiket={engelli ? 'Engeli Kaldır' : 'Engelle'} tur="kontur" onPress={engelDegistir} style={styles.duzenleDugme} />
+            {engelli ? (
+              <Text style={[styles.engelYazi, { color: c.textMuted }]}>Bu sürücüyü engelledin.</Text>
+            ) : (
+              <>
+                {kullanici ? (
+                  <Dugme etiket={takipEdiyor ? 'Takiptesin' : 'Takip Et'} ikon={takipEdiyor ? 'tik' : 'arti'} tur={takipEdiyor ? 'kontur' : 'dolu'} onPress={takipTikla} pasif={takipMesgul} style={styles.yarimDugme} />
+                ) : null}
+                <Dugme etiket="Mesaj Gönder" ikon="mesaj" onPress={mesajGonder} style={styles.yarimDugme} />
+              </>
+            )}
+            {kullanici ? (
+              <View ref={menuDugmesi} collapsable={false}>
+                <Pressable
+                  onPress={menuyuAc}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Daha fazla: şikâyet et ve engelle"
+                  style={[styles.menuDugme, { borderColor: c.danger, backgroundColor: `${c.danger}22` }]}>
+                  <Ikon ad="uyari" boyut={22} renk={c.danger} />
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         )}
-        {!benim && kullanici ? (
-          <Pressable onPress={() => setSikayetAcik(true)} accessibilityRole="button" accessibilityLabel="Profili şikâyet et" style={styles.sikayetLink}>
-            <Ikon ad="uyari" boyut={14} renk={c.textMuted} />
-            <Text style={[styles.sikayetLinkYazi, { color: c.textMuted }]}>Bu profili şikâyet et</Text>
-          </Pressable>
-        ) : null}
       </View>
+      <Modal visible={menuAcik} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setMenuAcik(false)}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuAcik(false)} accessibilityLabel="Menüyü kapat">
+          <View style={[styles.menu, { top: menuYeri.top, right: menuYeri.right, backgroundColor: c.surface, borderColor: c.border }]}>
+            <Pressable
+              onPress={() => { setMenuAcik(false); setSikayetAcik(true); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.menuSatir, pressed && { backgroundColor: c.surfaceAlt }]}>
+              <Ikon ad="uyari" boyut={18} renk={c.text} />
+              <Text style={[styles.menuYazi, { color: c.text }]}>Profili şikâyet et</Text>
+            </Pressable>
+            <View style={[styles.menuAyrac, { backgroundColor: c.border }]} />
+            <Pressable
+              onPress={() => { setMenuAcik(false); engelDegistir(); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.menuSatir, pressed && { backgroundColor: c.surfaceAlt }]}>
+              <Ikon ad="kapat" boyut={18} renk={c.danger} />
+              <Text style={[styles.menuYazi, { color: c.danger }]}>{engelli ? 'Engeli kaldır' : 'Engelle'}</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
       {!benim && kullanici ? (
         <SikayetSayfasi
           gorunur={sikayetAcik}
@@ -368,6 +508,12 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
           </View>
         ))}
       </View>
+
+      {ozet && ozet.surus > 0 ? (
+        <Text style={[styles.surusOzeti, { color: c.textMuted }]}>
+          {ozet.surus} sürüşe katıldı{ozet.iyi > 0 ? ` • ${ozet.iyi} olumlu geri bildirim` : ''}
+        </Text>
+      ) : null}
 
       {listelerHazir && gorunenRozetler.length ? (
         <View style={styles.rozetBolum}>
@@ -525,8 +671,8 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
       />
 
 
-      <Modal visible={duzenle} animationType="slide" transparent onRequestClose={() => setDuzenle(false)}>
-        <View style={styles.perde}>
+      <Modal visible={duzenle} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={() => setDuzenle(false)}>
+        <KeyboardAvoidingView behavior="padding" style={styles.perde}>
           <View style={[styles.sayfa, { backgroundColor: c.bg, borderColor: c.border }]}>
             <View style={styles.sayfaUst}>
               <Text style={[styles.sayfaBaslik, { color: c.text }]}>Profili Düzenle</Text>
@@ -545,7 +691,7 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
             </Pressable>
             <Dugme etiket={kaydediyor ? 'Kaydediliyor...' : 'Kaydet'} onPress={kaydet} pasif={kaydediyor} />
           </View>
-        </View>
+        </KeyboardAvoidingView>
 
         <Modal visible={sehirAcik} animationType="fade" transparent onRequestClose={() => setSehirAcik(false)}>
           <Pressable style={styles.perde} onPress={() => setSehirAcik(false)}>
@@ -570,24 +716,36 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
         </Modal>
       </Modal>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   icerik: { padding: spacing.lg, paddingBottom: spacing.xxl + 40, gap: spacing.lg },
-  profil: { alignItems: 'center', gap: 6, paddingTop: spacing.sm },
+  profil: { alignItems: 'stretch', gap: spacing.sm, paddingTop: spacing.sm },
+  ustSatir: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  bilgi: { flex: 1, gap: 4 },
   kamera: { position: 'absolute', right: 0, bottom: 0, width: 30, height: 30, borderRadius: 15, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  ad: { fontSize: 24, fontWeight: '900', marginTop: spacing.sm },
+  ad: { fontSize: 24, fontWeight: '900' },
   kullanici: { fontSize: 14 },
-  bio: { fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: spacing.xs },
-  dugmeSatir: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
-  sikayetLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: spacing.sm, marginTop: spacing.xs },
-  sikayetLinkYazi: { fontSize: 13, fontWeight: '600' },
+  bio: { fontSize: 15, lineHeight: 22, textAlign: 'left', marginTop: spacing.xs },
+  dugmeSatir: { flexDirection: 'row', gap: spacing.sm },
+  yarimDugme: { flex: 1, marginTop: spacing.sm, minHeight: 44 },
+  takipSatir: { flexDirection: 'row', justifyContent: 'flex-start', gap: spacing.lg, marginTop: spacing.xs },
+  takipYazi: { fontSize: 14 },
+  takipSayi: { fontSize: 15, fontWeight: '900' },
+  menuDugme: { width: 44, height: 44, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+  engelYazi: { flex: 1, fontSize: 14, alignSelf: 'center', marginTop: spacing.sm },
+  menu: { position: 'absolute', minWidth: 210, borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden', elevation: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+  menuSatir: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  menuYazi: { fontSize: 15, fontWeight: '700' },
+  menuAyrac: { height: StyleSheet.hairlineWidth },
   duzenleDugme: { marginTop: spacing.sm, minHeight: 40, paddingHorizontal: spacing.xl },
+  surusOzeti: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   istatistikler: { flexDirection: 'row', borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.lg },
   istatistik: { flex: 1, alignItems: 'center', gap: 2 },
   deger: { fontSize: 24, fontWeight: '900' },
-  etiket: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  etiket: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   sekmeler: { flexDirection: 'row', gap: spacing.sm },
   yarim: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.sm },
   liste: { gap: spacing.md },
@@ -598,10 +756,10 @@ const styles = StyleSheet.create({
   motorAlt: { fontSize: 13.5 },
   motorLakap: { fontSize: 14, fontWeight: '700' },
   motorEylem: { gap: spacing.sm },
-  tamamla: { borderRadius: radius.lg, borderWidth: 1.5, padding: spacing.lg, gap: spacing.sm },
-  tamamlaUst: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  tamamlaBaslik: { fontSize: 16, fontWeight: '800' },
-  tamamlaSayi: { fontSize: 14, fontWeight: '800' },
+  tamamla: { borderRadius: radius.lg, borderWidth: 1.5, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.xs },
+  tamamlaUst: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
+  tamamlaBaslik: { fontSize: 14.5, fontWeight: '700' },
+  tamamlaSayi: { fontSize: 14, fontWeight: '700' },
   cubuk: { height: 6, borderRadius: 3, overflow: 'hidden' },
   cubukDolu: { height: 6, borderRadius: 3 },
   tamamlaSatir: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 40 },
@@ -610,17 +768,17 @@ const styles = StyleSheet.create({
   rozetSerit: { gap: spacing.sm },
   rozetOzet: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: spacing.md, borderRadius: radius.lg, borderWidth: 1 },
   rozetOzetYazi: { flex: 1, fontSize: 14, fontWeight: '700' },
-  rozetOzetLink: { fontSize: 13.5, fontWeight: '800' },
+  rozetOzetLink: { fontSize: 13.5, fontWeight: '700' },
   rozetKart: { width: 168, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1.5, gap: 4 },
   rozetAd: { fontSize: 14, fontWeight: '900' },
   rozetAlt: { fontSize: 12, lineHeight: 16 },
   sil: { minHeight: 36, paddingHorizontal: spacing.md },
   ekleIc: { position: 'absolute', top: spacing.md, left: 0, right: 0 },
   ekleKart: { padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: spacing.md },
-  ekleBaslik: { fontSize: 16, fontWeight: '800' },
+  ekleBaslik: { fontSize: 16, fontWeight: '700' },
   ekleSatir: { flexDirection: 'row', gap: spacing.sm },
   girdi: { flex: 1, minHeight: 46, borderRadius: radius.md, borderWidth: 1, paddingHorizontal: spacing.md, fontSize: 15 },
-  gonderi: { padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
+  gonderi: { padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: spacing.sm },
   gonderiMeta: { fontSize: 12.5, fontWeight: '600' },
   gonderiMetin: { fontSize: 15, lineHeight: 21 },
   gonderiAlt: { flexDirection: 'row', justifyContent: 'space-between' },

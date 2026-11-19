@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import { ActivityIndicator, Animated, Easing, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { EkranUstu } from '@/components/ekran-ustu';
 import { Ikon } from '@/components/ikon';
@@ -9,7 +10,6 @@ import { AkisFiltrePaneli } from '@/components/akis-filtre-paneli';
 import { IlkIpucu } from '@/components/ilk-ipucu';
 import { BosDurum } from '@/components/bos-durum';
 import { IskeletKart } from '@/components/iskelet';
-import { KonumAlani } from '@/components/konum-alani';
 import { YonetimBanneri } from '@/components/yonetim-banneri';
 import { GonderiKarti } from '@/components/gonderi-karti';
 import { Hap } from '@/components/yol-ui';
@@ -17,7 +17,7 @@ import { gonderiKategorileri, type KategoriId } from '@/demo/akis';
 import { useAltMenuBosluk } from '@/components/alt-menu';
 import { Avatar } from '@/components/ui/avatar';
 import { pasifMi, useAkis } from '@/lib/akis';
-import { akisiSuz, bitenleriSona, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, type FiltreSecimi, type Kapsam, type Siralama } from '@/lib/akis-filtre';
+import { akisiSuz, bitenleriSona, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, ZAMANLAR, type FiltreSecimi, type Kapsam, type Siralama, type Zaman } from '@/lib/akis-filtre';
 import { hafifTitresim } from '@/lib/titresim';
 import { surucuAra, type SurucuSonucu } from '@/lib/surucu-ara';
 import { radius, spacing, useTheme } from '@/theme';
@@ -55,7 +55,7 @@ export default function Akis() {
   const c = useTheme();
   const bosluk = useAltMenuBosluk();
   const [ust, setUst] = useState(150);
-  const { gonderiler, yukleniyor, yenile } = useAkis();
+  const { gonderiler, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, istekler } = useAkis();
   const [kategori, setKategori] = useState<KategoriId | null>(null);
   const [kapsam, setKapsam] = useState<Kapsam>('hepsi');
   const [panelAcik, setPanelAcik] = useState(false);
@@ -78,6 +78,7 @@ export default function Akis() {
   const [maksKm, setMaksKm] = useState<number | null>(VARSAYILAN_FILTRE.maksKm);
   const [sehir, setSehir] = useState<string | null>(null);
   const [siralama, setSiralama] = useState<Siralama>('yeni');
+  const [zaman, setZaman] = useState<Zaman>(VARSAYILAN_FILTRE.zaman);
   const [suruculer, setSuruculer] = useState<SurucuSonucu[]>([]);
   const router = useRouter();
 
@@ -106,12 +107,15 @@ export default function Akis() {
     if (sehir && !sehirler.some((x) => x.sehir === sehir)) setSehir(null);
   }, [sehir, sehirler]);
 
-  const secim: FiltreSecimi = { kategori, kapsam, ara, maksKm, sehir, siralama };
+  const secim: FiltreSecimi = { kategori, kapsam, ara, maksKm, sehir, siralama, zaman };
+  const zamanAdi = ZAMANLAR.find((z) => z.id === zaman)?.ad ?? '';
   // Süresi dolan sürüşler listenin sonuna iner: yeni içeriği aşağı itmesin.
   const liste = useMemo(
-    () => bitenleriSona(akisiSuz(gonderiler, { kategori, kapsam, ara, maksKm, sehir, siralama }), pasifMi),
-    [kategori, kapsam, ara, maksKm, sehir, siralama, gonderiler],
+    () => bitenleriSona(akisiSuz(gonderiler, { kategori, kapsam, ara, maksKm, sehir, siralama, zaman }), pasifMi),
+    [kategori, kapsam, ara, maksKm, sehir, siralama, zaman, gonderiler],
   );
+  // Seçili zaman aralığının dışında kalan (daha eski) gönderi var mı? Listenin sonunda "daha eskileri göster" çıkar.
+  const eskiVar = useMemo(() => zaman !== 'hepsi' && gonderiler.some((g) => !zamanIcinde(g, zaman)), [gonderiler, zaman]);
   const suzulu = kategori !== null || kapsam !== 'hepsi' || !!sehir || !!ara.trim();
   const panelSayisi = panelFiltreSayisi(secim);
   const panelDegis = (y: Partial<FiltreSecimi>) => {
@@ -119,6 +123,7 @@ export default function Akis() {
     if (y.maksKm !== undefined) setMaksKm(y.maksKm);
     if (y.sehir !== undefined) setSehir(y.sehir);
     if (y.siralama !== undefined) setSiralama(y.siralama);
+    if (y.zaman !== undefined) setZaman(y.zaman);
   };
   const yenileDokun = async () => {
     setYenileniyor(true);
@@ -134,7 +139,7 @@ export default function Akis() {
   };
 
   return (
-    <View style={[styles.ekran, { backgroundColor: c.bg }]}>
+    <KeyboardAvoidingView behavior="padding" style={[styles.ekran, { backgroundColor: c.bg }]}>
       <EkranUstu
         baslik="Akış"
         onYukseklik={setUst}
@@ -143,15 +148,17 @@ export default function Akis() {
             onPress={() => araDegistir(!araAcik)}
             accessibilityRole="button"
             accessibilityLabel={araAcik ? 'Aramayı kapat' : 'Ara'}
-            style={[styles.araDugme, { backgroundColor: c.surface, borderColor: araAcik || ara ? c.primary : c.border }]}>
-            <Ikon ad="ara" boyut={20} renk={araAcik || ara ? c.primary : c.text} />
+            style={[styles.araDugme, { backgroundColor: c.surface, borderColor: araAcik || ara || panelSayisi ? c.primary : c.border }]}>
+            <Ikon ad="ara" boyut={20} renk={araAcik || ara || panelSayisi ? c.primary : c.text} />
+            {panelSayisi && !araAcik ? (
+              <View style={[styles.filtreRozet, styles.filtreRozetKose, { backgroundColor: c.primary }]}>
+                <Text style={[styles.filtreRozetYazi, { color: c.onPrimary }]}>{panelSayisi}</Text>
+              </View>
+            ) : null}
           </Pressable>
         }
         alt={
           <View style={[styles.filtreler, { borderBottomColor: c.border }]}>
-            <View style={styles.konumSatiri2}>
-              <KonumAlani />
-            </View>
             <Animated.View
               style={{ height: anim.interpolate({ inputRange: [0, 1], outputRange: [0, 48] }), opacity: anim, overflow: 'hidden' }}
               pointerEvents={araAcik ? 'auto' : 'none'}>
@@ -161,7 +168,7 @@ export default function Akis() {
                   ref={girdi}
                   value={ara}
                   onChangeText={setAra}
-                  placeholder="Gönderi, kişi, motor veya yer ara..."
+                  placeholder="Ara veya filtrele..."
                   placeholderTextColor={c.textMuted}
                   returnKeyType="search"
                   autoCorrect={false}
@@ -173,6 +180,20 @@ export default function Akis() {
                     <Ikon ad="kapat" boyut={14} renk={c.textMuted} />
                   </Pressable>
                 ) : null}
+                <View style={[styles.araAyrac, { backgroundColor: c.border }]} />
+                <Pressable
+                  onPress={() => setPanelAcik(true)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={panelSayisi ? `Filtre, ${panelSayisi} ayar seçili` : 'Filtre'}
+                  style={styles.araFiltre}>
+                  <Ikon ad="filtre" boyut={18} renk={panelSayisi ? c.primary : c.text} />
+                  {panelSayisi ? (
+                    <View style={[styles.filtreRozet, styles.filtreRozetKose, { backgroundColor: c.primary, top: -7, right: -9 }]}>
+                      <Text style={[styles.filtreRozetYazi, { color: c.onPrimary }]}>{panelSayisi}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
               </View>
             </Animated.View>
             <View style={styles.cipSatiri}>
@@ -188,6 +209,7 @@ export default function Akis() {
                 {kapsam !== 'hepsi' ? <Etiket yazi={kapsamYazisi(kapsam, maksKm)} onKaldir={() => setKapsam('hepsi')} /> : null}
                 {sehir ? <Etiket yazi={sehir} onKaldir={() => setSehir(null)} /> : null}
                 {siralama !== 'yeni' ? <Etiket yazi="En çok selam" onKaldir={() => setSiralama('yeni')} /> : null}
+                {zaman !== VARSAYILAN_FILTRE.zaman ? <Etiket yazi={zamanAdi} onKaldir={() => setZaman(VARSAYILAN_FILTRE.zaman)} /> : null}
               </ScrollView>
             ) : null}
           </View>
@@ -222,8 +244,31 @@ export default function Akis() {
             ) : null}
           </View>
         }
-        renderItem={({ item }) => <GonderiKarti g={item} />}
+        renderItem={({ item }) => <GonderiKarti g={item} istek={istekler[item.id]} />}
+        // Ekrandan uzak kartları üretme/tutma: ilk açılış ve kaydırma hafifler.
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        updateCellsBatchingPeriod={60}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        // Sona yaklaşınca bir sonraki sayfa yüklenir; yalnız seçili zaman aralığı henüz dolmamışken ya da "Tümü" seçiliyken.
+        onEndReached={() => {
+          if (dahaVar && !dahaYukleniyor && (zaman === 'hepsi' || !eskiVar)) dahaYukle();
+        }}
+        onEndReachedThreshold={0.6}
+        ListFooterComponent={
+          dahaYukleniyor ? (
+            <View style={styles.eskiDugme}>
+              <ActivityIndicator size="small" color={c.primary} />
+            </View>
+          ) : eskiVar && liste.length > 0 ? (
+            <Pressable onPress={() => setZaman('hepsi')} accessibilityRole="button" hitSlop={8} style={styles.eskiDugme}>
+              <Text style={[styles.bosDugme, { color: c.primary }]}>{`${zamanAdi} dışındaki eski gönderileri göster ›`}</Text>
+            </Pressable>
+          ) : undefined
+        }
         contentContainerStyle={[styles.icerik, { paddingTop: ust + spacing.sm, paddingBottom: bosluk }]}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={yenileDokun} tintColor="transparent" colors={['transparent']} progressViewOffset={ust} />}
         ListEmptyComponent={
           yukleniyor && gonderiler.length === 0 ? (
@@ -242,7 +287,7 @@ export default function Akis() {
                   ? 'Yakınındakiler için konum gerekli. Konum iznini aç ya da Konumum alanından bir yer seç.'
                   : kapsam === 'yakin' && maksKm != null
                     ? `${maksKm} km çevrende gönderi yok. Mesafeyi artırmayı dene.`
-                    : ara.trim() ? 'Aramaya uyan gönderi yok.' : suzulu ? 'Bu filtrede gönderi yok.' : 'Henüz gönderi yok. İlk gönderiyi sen paylaş!'}
+                    : ara.trim() ? 'Aramaya uyan gönderi yok.' : suzulu ? 'Bu filtrede gönderi yok.' : eskiVar ? `${zamanAdi} içinde gönderi yok.` : 'Henüz gönderi yok. İlk gönderiyi sen paylaş!'}
               </Text>
               {suzulu ? (
                 <Pressable
@@ -257,6 +302,11 @@ export default function Akis() {
                   <Text style={[styles.bosDugme, { color: c.primary }]}>Filtreleri temizle</Text>
                 </Pressable>
               ) : null}
+              {eskiVar ? (
+                <Pressable onPress={() => setZaman('hepsi')} accessibilityRole="button" hitSlop={8}>
+                  <Text style={[styles.bosDugme, { color: c.primary }]}>Daha eski gönderileri göster</Text>
+                </Pressable>
+              ) : null}
             </View>
             )
           )
@@ -269,19 +319,14 @@ export default function Akis() {
         </View>
       ) : null}
       <Pressable
-              onPress={() => setPanelAcik(true)}
-              accessibilityRole="button"
-              accessibilityLabel={panelSayisi ? `Filtre, ${panelSayisi} ayar seçili` : 'Filtre'}
-              style={[styles.filtreDugme, styles.yuzenFiltre, { bottom: bosluk - 6,  backgroundColor: c.surface, borderColor: panelSayisi ? c.primary : c.border }]}>
-              <Ikon ad="filtre" boyut={22} renk={panelSayisi ? c.primary : c.text} />
-              {panelSayisi ? (
-                <View style={[styles.filtreRozet, styles.filtreRozetKose, { backgroundColor: c.primary }]}>
-                  <Text style={[styles.filtreRozetYazi, { color: c.onPrimary }]}>{panelSayisi}</Text>
-                </View>
-              ) : null}
-            </Pressable>
+        onPress={() => router.push('/lig' as Href)}
+        accessibilityRole="button"
+        accessibilityLabel="Lig"
+        style={[styles.filtreDugme, styles.yuzenFiltre, { bottom: bosluk - 6, backgroundColor: c.surface, borderColor: c.primary }]}>
+        <Ikon ad="kupa" boyut={22} renk={c.primary} />
+      </Pressable>
       <AkisFiltrePaneli gorunur={panelAcik} onKapat={() => setPanelAcik(false)} secim={secim} onDegis={panelDegis} sehirler={sehirler} sonucSayisi={liste.length} />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -289,32 +334,34 @@ const styles = StyleSheet.create({
   ekran: { flex: 1 },
   filtreler: { paddingVertical: spacing.md },
   araKap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 40, marginHorizontal: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1 },
+  araAyrac: { width: StyleSheet.hairlineWidth, height: 20 },
+  araFiltre: { paddingHorizontal: spacing.xs, justifyContent: 'center' },
   araGirdi: { flex: 1, fontSize: 14, paddingVertical: 0 },
-  konumSatiri2: { alignItems: 'center', marginTop: -spacing.sm, marginBottom: spacing.md },
   araDugme: { width: 42, height: 42, borderRadius: radius.full, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   cipSatiri: { flexDirection: 'row', alignItems: 'center' },
   cipKaydirma: { flex: 1 },
-  filtreDugme: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 9, marginHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1 },
+  filtreDugme: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 9, marginHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1 },
   yuzenFiltre: { position: 'absolute', right: 23, marginHorizontal: 0, width: 46, height: 46, paddingHorizontal: 0, paddingVertical: 0, justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
   filtreYazi: { fontSize: 14, fontWeight: '700' },
   filtreRozet: { minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   filtreRozetKose: { position: 'absolute', top: -4, right: -4 },
-  filtreRozetYazi: { fontSize: 11, fontWeight: '800' },
-  etiket: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.full, borderWidth: 1 },
+  filtreRozetYazi: { fontSize: 11, fontWeight: '700' },
+  etiket: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1 },
   etiketYazi: { fontSize: 13, fontWeight: '700' },
   iskeletler: { gap: spacing.md },
   bosAlan: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl },
-  bosDugme: { fontSize: 15, fontWeight: '800' },
+  bosDugme: { fontSize: 15, fontWeight: '700' },
+  eskiDugme: { alignItems: 'center', paddingVertical: spacing.lg },
   yenileniyor: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.full, borderWidth: 1, zIndex: 20 },
   yenileniyorYazi: { fontSize: 13.5, fontWeight: '700' },
   filtreSerit: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   altSerit: { marginTop: spacing.sm },
   baslikAlani: { gap: spacing.md },
   suruculer: { gap: spacing.sm },
-  bolumBaslik: { fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
+  bolumBaslik: { fontSize: 12, fontWeight: '700', letterSpacing: 1.5 },
   surucuSerit: { gap: spacing.sm },
   surucu: { width: 104, alignItems: 'center', gap: 4, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1 },
-  surucuAd: { fontSize: 13, fontWeight: '800', maxWidth: 88 },
+  surucuAd: { fontSize: 13, fontWeight: '700', maxWidth: 88 },
   surucuKullanici: { fontSize: 11.5, maxWidth: 88 },
   icerik: { padding: spacing.lg, paddingBottom: spacing.xxl + 24, gap: spacing.md },
   bos: { textAlign: 'center', fontSize: 15, lineHeight: 22 },

@@ -60,7 +60,7 @@ export function SikayetSayfasi({ gorunur, baslik, nedenler, onGonder, engelle, o
   const kapat = () => onKapat(bitti);
 
   return (
-    <Modal visible={gorunur} transparent animationType="slide" onRequestClose={kapat}>
+    <Modal visible={gorunur} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={kapat}>
       <KeyboardAvoidingView behavior="padding" style={styles.kap}>
         <Pressable style={styles.perde} onPress={kapat} accessibilityLabel="Kapat" />
         <View style={[styles.sayfa, { backgroundColor: c.surface, borderColor: c.border }]}>
