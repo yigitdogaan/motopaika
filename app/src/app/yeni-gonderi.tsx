@@ -233,9 +233,9 @@ export default function YeniGonderi() {
         {yolcu ? (
           <>
             <Text style={[styles.etiket, { color: c.textMuted }]}>İLAN TÜRÜ</Text>
-            <View style={styles.hapler}>
-              <Hap etiket="Yolcu arıyorum" ikon="motor" secili={yolcuTuru === 'al'} onPress={() => setYolcuTuru('al')} />
-              <Hap etiket="Yolcu olmak istiyorum" ikon="el" secili={yolcuTuru === 'ol'} onPress={() => setYolcuTuru('ol')} />
+            <View style={styles.uyariSatiri}>
+              <Hap etiket="Yolcu arıyorum" secili={yolcuTuru === 'al'} onPress={() => setYolcuTuru('al')} style={styles.uyariHap} />
+              <Hap etiket="Yolcu olmak istiyorum" secili={yolcuTuru === 'ol'} onPress={() => setYolcuTuru('ol')} style={styles.uyariHap} />
             </View>
             <Text style={[styles.altYazi, { color: c.textMuted }]}>
               {yolcuTuru === 'al'
