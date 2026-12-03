@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
-import { useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Cikis, Sayac } from '@/components/hareket';
 import { Ikon } from '@/components/ikon';
 import { rozetKonumu, SiraRozeti } from '@/components/sira-rozeti';
 import { YolSeridi } from '@/components/yol-seridi';
@@ -54,10 +55,11 @@ export default function Lig() {
     setBen(b);
   }, [donem]);
 
-  useEffect(() => {
-    setListe(null);
-    yukle();
-  }, [yukle]);
+  useFocusEffect(
+    useCallback(() => {
+      yukle();
+    }, [yukle]),
+  );
 
   const git = (id: string) => router.push({ pathname: '/profil/[id]', params: { id } } as unknown as Href);
   const yenile = async () => {
@@ -69,6 +71,8 @@ export default function Lig() {
     }
   };
   const ilk3 = (liste ?? []).slice(0, 3);
+  // İlk paylaşım yapılana kadar sıralama yerine davet gösterilir.
+  const davet = !!kullanici && ben?.paylasti === false;
   const ben10da = !!ben?.sira && ben.sira <= 10;
 
   return (
@@ -82,6 +86,26 @@ export default function Lig() {
       </View>
 
       <YolSeridi adet={11} style={styles.seridi} />
+      {davet ? (
+        <ScrollView contentContainerStyle={[styles.icerik, { paddingTop: spacing.xl, paddingBottom: insets.bottom + spacing.xl }]}>
+          <View style={[styles.davet, { backgroundColor: c.surface, borderColor: c.primary }]}>
+            <View style={[styles.davetIkon, { backgroundColor: c.surfaceAlt }]}>
+              <Ikon ad="kupa" boyut={34} renk={c.primary} />
+            </View>
+            <Text style={[styles.davetBaslik, { color: c.text }]}>Lig, ilk paylaşımınla açılır</Text>
+            <Text style={[styles.davetMetin, { color: c.textMuted }]}>
+              Önce topluluğa katkı ver: bir gönderi, yol uyarısı ya da sürüş paylaş. Sonra puanların sıralamaya girer ve ilk 10'u görürsün.
+            </Text>
+            <Pressable
+              onPress={() => router.push('/yeni-gonderi' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel="İlk gönderini paylaş"
+              style={({ pressed }) => [styles.davetDugme, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
+              <Text style={[styles.davetDugmeYazi, { color: c.onPrimary }]}>İlk gönderini paylaş</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      ) : (
       <ScrollView
         contentContainerStyle={[styles.icerik, { paddingTop: spacing.md, paddingBottom: insets.bottom + spacing.xl }]}
         refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={yenile} tintColor={c.primary} />}>
@@ -108,7 +132,7 @@ export default function Lig() {
                 <Text style={[styles.benimBaslik, { color: c.textMuted }]}>SENİN DURUMUN</Text>
                 <View style={styles.benimSatir}>
                   <View style={styles.benimKutu}>
-                    <Text style={[styles.benimSayi, { color: c.text }]}>{ben.puan}</Text>
+                    <Sayac metin={String(ben.puan)} boyut={28} style={[styles.benimSayi, { color: c.text }]} />
                     <Text style={[styles.benimEtiket, { color: c.textMuted }]}>puan</Text>
                   </View>
                   <View style={styles.benimKutu}>
@@ -150,11 +174,13 @@ export default function Lig() {
             <View style={styles.podyum}>
               {[ilk3[1], ilk3[0], ilk3[2]].map((k, i) =>
                 k ? (
-                  <Pressable key={k.id} onPress={() => git(k.id)} accessibilityRole="button" accessibilityLabel={`${k.sira}. sıra, ${k.ad}, ${k.puan} puan`} style={[styles.podyumKisi, i === 1 && { marginBottom: spacing.md }]}>
+                  <Cikis key={k.id} gecikme={i === 1 ? 260 : i === 0 ? 120 : 0} style={{ flex: 1 }}>
+                  <Pressable onPress={() => git(k.id)} accessibilityRole="button" accessibilityLabel={`${k.sira}. sıra, ${k.ad}, ${k.puan} puan`} style={[styles.podyumKisi, i === 1 && { marginBottom: spacing.md }]}>
                     <Yuz k={k} boyut={i === 1 ? 84 : 68} />
                     <Text style={[styles.podyumAd, { color: c.text }]} numberOfLines={1}>{k.ad}</Text>
                     <Text style={[styles.podyumPuan, { color: c.primary }]}>{k.puan} puan</Text>
                   </Pressable>
+                  </Cikis>
                 ) : (
                   <View key={`bos${i}`} style={styles.podyumKisi} />
                 ),
@@ -204,6 +230,7 @@ export default function Lig() {
           </View>
         ) : null}
       </ScrollView>
+      )}
     </View>
   );
 }
@@ -224,6 +251,12 @@ const styles = StyleSheet.create({
   benimKutu: { gap: 0 },
   benimSayi: { fontSize: 28, fontWeight: '900' },
   benimEtiket: { fontSize: 12, fontWeight: '700' },
+  davet: { borderWidth: 1.5, borderRadius: radius.lg, padding: spacing.xl, alignItems: 'center', gap: spacing.md },
+  davetIkon: { width: 72, height: 72, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  davetBaslik: { fontSize: 19, fontWeight: '800', textAlign: 'center' },
+  davetMetin: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  davetDugme: { alignSelf: 'stretch', borderRadius: radius.full, paddingVertical: 14, alignItems: 'center', marginTop: spacing.sm },
+  davetDugmeYazi: { fontSize: 15, fontWeight: '800' },
   benimNot: { fontSize: 13.5, lineHeight: 19 },
   podyum: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: spacing.md, paddingVertical: spacing.md },
   podyumKisi: { flex: 1, alignItems: 'center', gap: 4 },

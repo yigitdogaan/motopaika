@@ -1,3 +1,4 @@
+import { listeAnimasyonu } from '@/components/hareket';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { useOturum } from './oturum';
@@ -5,7 +6,7 @@ import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
 
-export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather';
+export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed';
 export type Bildirim = {
   id: string;
   tur: BildirimTuru;
@@ -17,6 +18,8 @@ export type Bildirim = {
   aktorAvatar?: string;
   /** İlgili gönderinin ilk satırı. */
   gonderiOzeti?: string;
+  /** Yolcu ilanı bildirimlerinde ilanın türü; metin ve geri bildirim ifadesi buna göre değişir. */
+  ilanTuru?: IlanTuru;
   metin: string;
   /** Yönetim bildirimlerinde yetkilinin yazdığı neden. */
   govde?: string;
@@ -33,6 +36,8 @@ type Baglam = {
   /** Listeyi sunucudan yeniden çeker (aşağı çekip yenile). */
   yenile: () => Promise<void>;
   okunduYap: (id: string) => void;
+  /** Birden çok bildirimi tek istekte okundu yapar (ekranda görüntülenenler için). */
+  okunduYapCok: (idler: string[]) => void;
   hepsiniOkunduYap: () => void;
   sil: (id: string) => void;
 };
@@ -41,7 +46,20 @@ const BildirimBaglami = createContext<Baglam | null>(null);
 
 export const SISTEM_TURLERI: BildirimTuru[] = ['warning', 'post_removed', 'account_suspended', 'account_banned'];
 
-function metinYap(tur: BildirimTuru, ad: string): string {
+/** Yolcu ilanı türü: 'al' = ilan sahibi motorcu (yolcu arıyor), 'ol' = ilan sahibi yolcu (motorcu arıyor). */
+export type IlanTuru = 'al' | 'ol';
+
+function metinYap(tur: BildirimTuru, ad: string, ilan?: IlanTuru | null): string {
+  if (ilan) {
+    switch (tur) {
+      // İstek gelen ilan 'al' ise isteyen yolcu olmak, 'ol' ise sürücü olmak istiyor.
+      case 'ride_request': return ilan === 'al' ? `${ad} yolcu olmak istiyor` : `${ad} sürücün olmak istiyor`;
+      case 'ride_accepted': return ilan === 'al' ? `${ad} seni yolcu olarak kabul etti` : `${ad} sürücü olma teklifini kabul etti`;
+      case 'ride_declined': return `${ad} isteğini kabul etmedi`;
+      case 'ride_reminder': return `${ad}: yolculuğun 1 saat içinde başlıyor`;
+      case 'ride_feedback': return `${ad} ile yaptığın yolculuk nasıldı?`;
+    }
+  }
   switch (tur) {
     case 'warning': return 'Roteri Ekibi sana bir uyarı gönderdi';
     case 'post_removed': return 'Roteri Ekibi gönderini kaldırdı';
@@ -60,6 +78,10 @@ function metinYap(tur: BildirimTuru, ad: string): string {
     case 'ride_feedback': return `${ad} ile yaptığın sürüş nasıldı?`;
     case 'new_ride': return `${ad} şehrinde yeni bir sürüş açtı`;
     case 'ride_weather': return `${ad}: sürüşünün saatinde hava bozabilir`;
+    case 'staff_urgent': return 'Acil şikâyet inceleme bekliyor';
+    case 'staff_overdue': return '24 saati aşan şikâyet bekliyor';
+    case 'staff_digest': return 'Bekleyen şikâyetler var';
+    case 'report_reviewed': return 'Şikâyetin incelendi';
   }
 }
 
@@ -80,6 +102,7 @@ type Satir = {
   actor: { username: string; display_name: string | null; avatar_path: string | null } | null;
   post: { body: string } | null;
   body: string | null;
+  ilan_turu?: IlanTuru | null;
 };
 
 /** Bildirimler: Supabase Realtime ile anında düşer; çan simgesindeki kırmızı sayı okunmamış sayısıdır. */
@@ -93,7 +116,7 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
     if (!supabase) return;
     const { data } = await supabase
       .from('notifications')
-      .select('id, type, post_id, actor_id, body, read_at, created_at, actor:profiles!notifications_actor_id_fkey(username, display_name, avatar_path), post:posts(body)')
+      .select('id, type, post_id, actor_id, body, ilan_turu, read_at, created_at, actor:profiles!notifications_actor_id_fkey(username, display_name, avatar_path), post:posts(body)')
       .order('created_at', { ascending: false })
       .limit(50);
     setYukleniyor(false);
@@ -101,7 +124,7 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
       ((data ?? []) as unknown as Satir[]).map((r) => {
         const sistem = SISTEM_TURLERI.includes(r.type);
         // Sürüş iptali ve hatırlatmasında kişi yok; satırın başındaki kalın ad yerine konu yazılır.
-        const ad = sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? 'Sürüş' : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
+        const ad = sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? (r.ilan_turu ? 'Yolcu ilanı' : 'Sürüş') : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
         return {
           id: r.id,
           tur: r.type,
@@ -111,7 +134,8 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
           aktorKullanici: r.actor?.username,
           aktorAvatar: avatarAdresi(r.actor?.avatar_path),
           gonderiOzeti: r.post?.body ? r.post.body.split('\n')[0].slice(0, 90) : undefined,
-          metin: metinYap(r.type, ad),
+          metin: metinYap(r.type, ad, r.ilan_turu),
+          ilanTuru: r.ilan_turu ?? undefined,
           govde: r.body ?? undefined,
           zaman: zamanYazi(r.created_at),
           olusturma: r.created_at,
@@ -150,6 +174,13 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
     [],
   );
 
+  const okunduYapCok = useCallback((idler: string[]) => {
+    if (!idler.length) return;
+    const kume = new Set(idler);
+    setBildirimler((o) => o.map((b) => (kume.has(b.id) ? { ...b, okundu: true } : b)));
+    supabase?.from('notifications').update({ read_at: new Date().toISOString() }).in('id', idler).is('read_at', null).then(() => {});
+  }, []);
+
   const hepsiniOkunduYap = useCallback(() => {
     setBildirimler((o) => o.map((b) => ({ ...b, okundu: true })));
     if (supabase && uid) {
@@ -158,12 +189,13 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
   }, [uid]);
 
   const sil = useCallback((id: string) => {
+    listeAnimasyonu();
     setBildirimler((o) => o.filter((b) => b.id !== id));
     supabase?.from('notifications').delete().eq('id', id).then(() => {});
   }, []);
 
   const okunmamis = bildirimler.filter((b) => !b.okundu).length;
-  const deger = useMemo<Baglam>(() => ({ bildirimler, okunmamis, yukleniyor, yenile: yukle, okunduYap, hepsiniOkunduYap, sil }), [bildirimler, okunmamis, yukleniyor, yukle, okunduYap, hepsiniOkunduYap, sil]);
+  const deger = useMemo<Baglam>(() => ({ bildirimler, okunmamis, yukleniyor, yenile: yukle, okunduYap, okunduYapCok, hepsiniOkunduYap, sil }), [bildirimler, okunmamis, yukleniyor, yukle, okunduYap, okunduYapCok, hepsiniOkunduYap, sil]);
   return <BildirimBaglami.Provider value={deger}>{children}</BildirimBaglami.Provider>;
 }
 

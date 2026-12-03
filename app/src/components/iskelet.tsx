@@ -1,23 +1,45 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { radius, spacing, useTheme } from '@/theme';
+import { useHareketAzalt } from '@/components/hareket';
+import { radius, spacing, useTema, useTheme } from '@/theme';
 
 /** Yavaşça beliren/sönen yer tutucu blok: içerik gelene kadar boş ekran yerine gösterilir. */
 export function IskeletBlok({ style }: { style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
-  const a = useRef(new Animated.Value(0.45)).current;
+  const { koyu } = useTema();
+  const azalt = useHareketAzalt();
+  const [w, setW] = useState(0);
+  const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    if (!w || azalt) return;
     const d = Animated.loop(
       Animated.sequence([
-        Animated.timing(a, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
-        Animated.timing(a, { toValue: 0.45, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+        Animated.timing(x, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.delay(250),
+        Animated.timing(x, { toValue: 0, duration: 0, useNativeDriver: true }),
       ]),
     );
     d.start();
     return () => d.stop();
-  }, [a]);
-  return <Animated.View style={[{ backgroundColor: c.surfaceAlt, opacity: a, borderRadius: radius.sm }, style]} />;
+  }, [w, azalt, x]);
+  return (
+    <View style={[{ backgroundColor: c.surfaceAlt, borderRadius: radius.sm, overflow: 'hidden' }, style]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {w > 0 && !azalt ? (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            width: w * 0.5,
+            backgroundColor: koyu ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.65)',
+            transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.5, w] }) }],
+          }}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 /** Gönderi kartının iskeleti: avatar, iki satır başlık ve üç satır metin. */

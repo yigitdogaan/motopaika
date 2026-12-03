@@ -22,4 +22,4 @@ export const EYLEM_AD: Record<string, string> = {
   'announcement.delete': 'Duyuru silindi',
 };
 export const eylemAd = (e: string) => EYLEM_AD[e] ?? e;
-export const SEBEPLER = ['Spam / reklam', 'Hakaret / nefret söylemi', 'Dolandırıcılık', 'Uygunsuz içerik', 'Tehlikeli / yanıltıcı bilgi', 'Kişisel veri paylaşımı', 'Diğer'];
+export const SEBEPLER = ['Spam / reklam', 'Hakaret / nefret söylemi', 'Dolandırıcılık', 'Çocuk güvenliği', 'Uygunsuz içerik', 'Tehlikeli / yanıltıcı bilgi', 'Kişisel veri paylaşımı', 'Diğer'];

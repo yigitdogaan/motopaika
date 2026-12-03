@@ -1,3 +1,5 @@
+import { KartGirisi, MotorYol } from '@/components/hareket';
+import { LigIpucu, useLigIpucu } from '@/components/lig-ipucu';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Image } from 'expo-image';
@@ -24,7 +26,7 @@ import { radius, spacing, useTheme } from '@/theme';
 
 // Üst çipler yalnız kategoriler (kısa adlarıyla, kendi renkleriyle): hepsi tek satıra sığar.
 // Anonim Duvar, Yakınımdakiler, şehir ve sıralama "Filtre" panelinde toplanır.
-const KATEGORI_CIPLERI = (['surus', 'geyik', 'uyari', 'teknik'] as KategoriId[]).map((id) => {
+const KATEGORI_CIPLERI = (['surus', 'yolcu', 'geyik', 'uyari', 'teknik'] as KategoriId[]).map((id) => {
   const k = gonderiKategorileri.find((x) => x.id === id)!;
   return { id, ad: k.kisa, renk: k.renk };
 });
@@ -60,6 +62,7 @@ export default function Akis() {
   const [kapsam, setKapsam] = useState<Kapsam>('hepsi');
   const [panelAcik, setPanelAcik] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
+  const ligIpucu = useLigIpucu();
   const [ara, setAra] = useState('');
   const [araAcik, setAraAcik] = useState(false);
   const anim = useRef(new Animated.Value(0)).current;
@@ -244,7 +247,11 @@ export default function Akis() {
             ) : null}
           </View>
         }
-        renderItem={({ item }) => <GonderiKarti g={item} istek={istekler[item.id]} />}
+        renderItem={({ item, index }) => (
+          <KartGirisi id={`akis:${item.id}`} index={index}>
+            <GonderiKarti g={item} istek={istekler[item.id]} />
+          </KartGirisi>
+        )}
         // Ekrandan uzak kartları üretme/tutma: ilk açılış ve kaydırma hafifler.
         initialNumToRender={5}
         maxToRenderPerBatch={5}
@@ -314,12 +321,16 @@ export default function Akis() {
       />
       {yenileniyor ? (
         <View style={[styles.yenileniyor, { top: ust + spacing.sm, backgroundColor: c.surface, borderColor: c.border }]} pointerEvents="none">
-          <ActivityIndicator size="small" color={c.primary} />
+          <MotorYol />
           <Text style={[styles.yenileniyorYazi, { color: c.text }]}>Yenileniyor...</Text>
         </View>
       ) : null}
+      <LigIpucu gorunur={ligIpucu.gorunur} kapat={ligIpucu.kapat} alt={bosluk - 6 + 46 + 8} />
       <Pressable
-        onPress={() => router.push('/lig' as Href)}
+        onPress={() => {
+          ligIpucu.kapat();
+          router.push('/lig' as Href);
+        }}
         accessibilityRole="button"
         accessibilityLabel="Lig"
         style={[styles.filtreDugme, styles.yuzenFiltre, { bottom: bosluk - 6, backgroundColor: c.surface, borderColor: c.primary }]}>

@@ -1,5 +1,5 @@
 // Demo içerik (EXPO_PUBLIC_SUPABASE_URL yokken). Bulut veritabanı bağlanınca Supabase'den gelecek.
-export type KategoriId = 'uyari' | 'surus' | 'geyik' | 'teknik';
+export type KategoriId = 'uyari' | 'surus' | 'geyik' | 'teknik' | 'yolcu';
 
 /** Her kategorinin vurgu rengi (koyu temada parlak). Yalnız etiket, şerit ve seçili hapta kullanılır. */
 export const kategoriRenkleri: Record<KategoriId, string> = {
@@ -7,16 +7,18 @@ export const kategoriRenkleri: Record<KategoriId, string> = {
   surus: '#FFB800', // marka sarısı
   geyik: '#A78BFA', // mor
   teknik: '#38BDF8', // mavi
+  yolcu: '#34D399', // yeşil
 };
 
 export const gonderiKategorileri: { id: KategoriId; ad: string; kisa: string; renk: string; aciklama: string }[] = [
   { id: 'uyari', ad: 'Yol / Trafik Uyarısı', kisa: 'Uyarı', renk: kategoriRenkleri.uyari, aciklama: 'Yoldaki tehlike, kaza, radar, yol çalışması gibi herkesin bilmesi gereken durumlar.' },
   { id: 'surus', ad: 'Sürüş Arkadaşı', kisa: 'Sürüş', renk: kategoriRenkleri.surus, aciklama: 'Birlikte sürmek için buluşma kur; haritada görünür, katılmak isteyenler sana istek gönderir.' },
   { id: 'geyik', ad: 'Sohbet', kisa: 'Sohbet', renk: kategoriRenkleri.geyik, aciklama: 'Muhabbet, paylaşım, derdini anlatma. Motor üzerine rahat sohbet.' },
+  { id: 'yolcu', ad: 'Yolcu', kisa: 'Yolcu', renk: kategoriRenkleri.yolcu, aciklama: 'Motorun arkasında yolcu almak ya da bir sürüşte yolcu olmak için ilan aç; istek gelince onaylarsan sohbet açılır.' },
   { id: 'teknik', ad: 'Teknik Soru', kisa: 'Teknik', renk: kategoriRenkleri.teknik, aciklama: 'Bakım, arıza, aksesuar gibi motoruna dair sorular; toplulukta deneyimli sürücüler yanıtlar.' },
 ];
 
-export type Yorum = { yazar: string; metin: string };
+export type Yorum = { yazar: string; metin: string; /** Yazarın profil kimliği; varsa isme dokununca profile gidilir. */ yazarId?: string };
 
 export type Gonderi = {
   id: string;

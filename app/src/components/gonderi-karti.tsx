@@ -7,16 +7,19 @@ import { suz } from '@/lib/moderasyon/uygula';
 import { GONDERI_NEDENLERI } from '@/lib/moderasyon/sikayet-nedenleri';
 import { SikayetSayfasi } from '@/components/sikayet-sayfasi';
 import { useOturum } from '@/lib/oturum';
-import { uyariBilgisi } from '@/lib/uyari';
+import { uyariBilgisi, uyariPasifMi } from '@/lib/uyari';
 import { useLigSirasi } from '@/lib/lig';
 import { SiraRozeti } from '@/components/sira-rozeti';
 import { engelle } from '@/lib/profil';
 import { Ikon } from '@/components/ikon';
+import { Sayac, TikCizimi, Yaylan } from '@/components/hareket';
 import { FotoGalerisi } from '@/components/foto-galerisi';
 import { OnayKutusu } from '@/components/onay-kutusu';
+import { SelamVerenler } from '@/components/selam-verenler';
+import { supabase } from '@/lib/supabase';
 import { ZaferIsareti } from '@/components/zafer-isareti';
 import { gonderiKategorileri } from '@/demo/akis';
-import { pasifMi, useAkisEylemleri, type AkisGonderisi } from '@/lib/akis';
+import { bulusmaMi, pasifMi, useAkisEylemleri, type AkisGonderisi } from '@/lib/akis';
 import type { IstekDurumu } from '@/lib/sohbet';
 import { basariTitresimi, hafifTitresim } from '@/lib/titresim';
 import { planliZamanYazi } from '@/lib/zaman';
@@ -67,6 +70,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
   const { kullanici } = useOturum();
   const ligSirasi = useLigSirasi(g.anonim ? null : g.yazarId);
   const [sikayetAcik, setSikayetAcik] = useState(false);
+  const [selamListesiAcik, setSelamListesiAcik] = useState(false);
   const [yorumAcik, setYorumAcik] = useState(detay);
   const [yorum, setYorum] = useState('');
   const router = useRouter();
@@ -95,9 +99,21 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
     if (g.yazarId) router.push({ pathname: '/profil/[id]', params: { id: g.yazarId } } as unknown as Href);
   };
   const kategori = gonderiKategorileri.find((k) => k.id === g.kategori);
-  const bulusma = g.kategori === 'surus';
+  const bulusma = bulusmaMi(g.kategori);
+  const yolcuIlani = g.kategori === 'yolcu';
+  const vurgu = yolcuIlani ? (kategori?.renk ?? c.primary) : c.primary;
   const pasif = pasifMi(g);
+  const eslesmis = yolcuIlani && !!g.yolcuEslesti && istek !== 'accepted';
   const renk = pasif ? c.textMuted : (kategori?.renk ?? c.border);
+  // Uyarı ve sürüş gönderilerinde konum şeridi: dokununca harita sekmesi açılır, pin seçilir.
+  const haritadaGoster = (g.kategori === 'uyari' || g.kategori === 'surus' || (g.kategori === 'yolcu' && !g.yolcuEslesti)) && g.enlem != null && g.boylam != null && !pasif && !uyariPasifMi(g);
+  const haritayaGit = () => {
+    hafifTitresim();
+    router.navigate({
+      pathname: '/harita',
+      params: { pin: g.id, lat: String(g.enlem), lng: String(g.boylam), t: String(Date.now()) },
+    } as unknown as Href);
+  };
 
   // Süresi dolan sürüş akışta tek satıra iner; dokununca ayrıntı sayfasında tam kart görünür.
   if (pasif && !detay) {
@@ -109,7 +125,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
         style={({ pressed }) => [styles.biten, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.7 }]}>
         <Ikon ad="saat" boyut={15} renk={c.textMuted} />
         <Text style={[styles.bitenYazi, { color: c.textMuted }]} numberOfLines={1}>
-          <Text style={styles.bitenBaslik}>Sürüş sona erdi</Text>
+          <Text style={styles.bitenBaslik}>{g.kategori === 'yolcu' ? 'İlan sona erdi' : 'Sürüş sona erdi'}</Text>
           {`  ·  ${g.yazar}  ·  ${g.metin}`}
         </Text>
         <Ikon ad="ileri" boyut={12} renk={c.textMuted} />
@@ -152,7 +168,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
         <View style={styles.sagUst}>
           {kategori ? (
             <View style={[styles.etiket, { borderColor: renk, backgroundColor: `${renk}1F` }]}>
-              <Text style={[styles.etiketYazi, { color: renk }]}>{pasif ? 'SONA ERDİ' : (uyariBilgisi(g.uyariTuru)?.ad ?? kategori.kisa).toLocaleUpperCase('tr')}</Text>
+              <Text style={[styles.etiketYazi, { color: renk }]}>{pasif ? 'SONA ERDİ' : (yolcuIlani ? (g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor') : (uyariBilgisi(g.uyariTuru)?.ad ?? kategori.kisa)).toLocaleUpperCase('tr')}</Text>
             </View>
           ) : null}
         </View>
@@ -163,9 +179,23 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
         <View style={styles.konumSatiri}>
           <Ikon ad="saat" boyut={13} renk={c.primary} />
           <Text style={[styles.konum, { color: c.primary, fontWeight: '700' }]}>
-            {g.surusTuru === 'planli' && g.baslangic ? planliZamanYazi(g.baslangic) : 'Anlık sürüş'}
+            {g.surusTuru === 'planli' && g.baslangic ? planliZamanYazi(g.baslangic) : yolcuIlani ? 'Şimdi' : 'Anlık sürüş'}
           </Text>
         </View>
+      ) : null}
+      {haritadaGoster ? (
+        <Pressable
+          onPress={haritayaGit}
+          accessibilityRole="button"
+          accessibilityLabel={`Konum: ${g.konum}. Haritada göster`}
+          style={({ pressed }) => [styles.haritaSeridi, { borderColor: c.border }, pressed && { opacity: 0.6 }]}>
+          <Ikon ad="konum" boyut={14} renk={renk} />
+          <Text style={[styles.haritaYer, { color: c.text }]} numberOfLines={1}>
+            {g.konum}
+          </Text>
+          <Text style={[styles.haritaAlt, { color: c.textMuted }]}>Haritada</Text>
+          <Ikon ad="ileri" boyut={11} renk={c.textMuted} />
+        </Pressable>
       ) : null}
       {g.fotoUrlleri?.length ? (
         <FotoGalerisi adresler={g.fotoUrlleri} />
@@ -174,6 +204,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
       ) : null}
 
       <View style={styles.eylemler}>
+        <Yaylan olcek={0.9}>
         <Pressable
           onPress={() => {
             if (g.selamVerdi) hafifTitresim();
@@ -185,12 +216,29 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
           accessibilityState={{ selected: g.selamVerdi }}
           style={styles.eylemSade}>
           <SelamIsareti verdi={g.selamVerdi} renk={g.selamVerdi ? c.primary : c.textMuted} fon={c.surface} />
-          <Text style={[styles.sayi, { color: g.selamVerdi ? c.primary : c.textMuted }]}>{g.selam > 0 ? `Selam  ${g.selam}` : 'Selam'}</Text>
+          <Text style={[styles.sayi, { color: g.selamVerdi ? c.primary : c.textMuted }]}>Selam</Text>
         </Pressable>
+        </Yaylan>
+        {g.selam > 0 ? (
+          <Pressable
+            onPress={() => {
+              hafifTitresim();
+              setSelamListesiAcik(true);
+            }}
+            disabled={!supabase}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={`${g.selam} selam. Selam verenleri gör`}
+            style={styles.selamSayisi}>
+            <Sayac metin={String(g.selam)} boyut={14} style={[styles.sayi, { color: g.selamVerdi ? c.primary : c.textMuted }]} />
+          </Pressable>
+        ) : null}
 
 
+        <Yaylan olcek={0.9}>
         <Pressable
           onPress={() => {
+            hafifTitresim();
             if (!yorumAcik) yorumlariYukle(g.id);
             setYorumAcik((a) => !a);
           }}
@@ -199,29 +247,40 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
           accessibilityState={{ expanded: yorumAcik }}
           style={styles.eylemSade}>
           <Ikon ad="yorumDolu" boyut={18} renk={yorumAcik ? c.primary : c.textMuted} />
-          {g.yorumSayisi > 0 ? <Text style={[styles.sayi, { color: yorumAcik ? c.primary : c.textMuted }]}>{g.yorumSayisi}</Text> : null}
+          {g.yorumSayisi > 0 ? <Sayac metin={String(g.yorumSayisi)} boyut={14} style={[styles.sayi, { color: yorumAcik ? c.primary : c.textMuted }]} /> : null}
         </Pressable>
+        </Yaylan>
 
         {bulusma && !g.benim && istek !== 'pending' ? (
+          <Yaylan olcek={0.94} style={{ marginLeft: 'auto' }}>
           <Pressable
-            onPress={() => geliyorumDegistir(g.id)}
-            disabled={pasif}
+            onPress={() => {
+              hafifTitresim();
+              geliyorumDegistir(g.id);
+            }}
+            disabled={pasif || eslesmis}
             accessibilityRole="button"
             accessibilityState={{ selected: g.geliyorumDedi }}
-            style={[styles.eylem, { marginLeft: 'auto' }, pasif && { opacity: 0.45 }, g.geliyorumDedi ? { backgroundColor: c.primary, borderColor: c.primary } : { borderColor: c.primary }]}>
-            <Text style={[styles.eylemYazi, { color: g.geliyorumDedi ? c.onPrimary : c.primary }]}>
+            style={[styles.eylem, (pasif || eslesmis) && { opacity: 0.45 }, g.geliyorumDedi ? { backgroundColor: vurgu, borderColor: vurgu } : { borderColor: vurgu }]}>
+            {!pasif && istek !== 'declined' && (istek === 'accepted' || g.geliyorumDedi) ? <TikCizimi boyut={15} renk={g.geliyorumDedi ? c.onPrimary : vurgu} kalinlik={3.5} /> : null}
+            <Text style={[styles.eylemYazi, { color: g.geliyorumDedi ? c.onPrimary : vurgu }]}>
               {pasif
-                ? 'Sürüş sona erdi'
+                ? (yolcuIlani ? 'İlan sona erdi' : 'Sürüş sona erdi')
+                : eslesmis
+                ? 'Eşleşildi'
                 : istek === 'accepted'
-                ? 'Geliyorsun!'
+                ? (yolcuIlani ? 'Anlaştınız!' : 'Geliyorsun!')
                 : istek === 'declined'
                   ? 'İstek reddedildi'
                   : g.geliyorumDedi
-                    ? 'Geliyorsun!'
-                    : 'Ben de Geliyorum!'}
+                    ? (yolcuIlani ? 'Anlaştınız!' : 'Geliyorsun!')
+                    : yolcuIlani
+                      ? (g.yolcuTuru === 'al' ? 'Yolcu ol' : 'Yolcu al')
+                      : 'Ben de Geliyorum!'}
             </Text>
-            {(g.geliyorum ?? 0) > 0 ? <Text style={[styles.sayi, { color: g.geliyorumDedi ? c.onPrimary : c.textMuted }]}>{g.geliyorum ?? 0}</Text> : null}
+            {!yolcuIlani && (g.geliyorum ?? 0) > 0 ? <Sayac metin={String(g.geliyorum ?? 0)} boyut={14} style={[styles.sayi, { color: g.geliyorumDedi ? c.onPrimary : c.textMuted }]} /> : null}
           </Pressable>
+          </Yaylan>
         ) : null}
 
         {/* Sağ alt köşe: başkasının gönderisinde zaman, kendi gönderimde silme düğmesi. */}
@@ -244,7 +303,14 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
           {g.yorumlar.length ? (
             g.yorumlar.map((y, i) => (
               <Text key={i} style={[styles.yorumMetin, { color: c.text }]}>
-                <Text style={{ color: c.primary, fontWeight: '700' }}>{y.yazar}  </Text>
+                <Text
+                  onPress={y.yazarId ? () => router.push({ pathname: '/profil/[id]', params: { id: y.yazarId! } } as unknown as Href) : undefined}
+                  accessibilityRole={y.yazarId ? 'link' : undefined}
+                  accessibilityLabel={y.yazarId ? `${y.yazar} profilini aç` : undefined}
+                  style={{ color: c.primary, fontWeight: '700' }}>
+                  {y.yazar}
+                </Text>
+                {'  '}
                 {y.metin}
               </Text>
             ))
@@ -288,7 +354,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
       ) : null}
       {bulusma && !g.benim && istek === 'pending' ? (
         <View style={styles.istekKatman}>
-          <Text style={styles.istekKatmanYazi}>Katılım isteği gönderildi</Text>
+          <Text style={styles.istekKatmanYazi}>{yolcuIlani ? 'İstek gönderildi' : 'Katılım isteği gönderildi'}</Text>
           <Pressable
             onPress={() => istekGeriAl(g.id)}
             accessibilityRole="button"
@@ -309,6 +375,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
           if (gonderildi && detay) router.back();
         }}
       />
+      <SelamVerenler gorunur={selamListesiAcik} gonderiId={g.id} sayi={g.selam} onKapat={() => setSelamListesiAcik(false)} />
       <OnayKutusu
         gorunur={silAcik}
         ikon="sil"
@@ -342,8 +409,12 @@ const styles = StyleSheet.create({
   kimlik: { flex: 1, gap: 3 },
   sagUst: { alignItems: 'flex-end', gap: 4 },
   zaman: { fontSize: 12 },
+  selamSayisi: { marginLeft: -spacing.md, paddingVertical: 9, paddingHorizontal: spacing.sm },
   eylemSade: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 9, paddingRight: spacing.sm },
   ad: { fontSize: 16, fontWeight: '700' },
+  haritaSeridi: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.full, paddingVertical: 7, paddingHorizontal: spacing.md, alignSelf: 'flex-start', maxWidth: '100%' },
+  haritaYer: { fontSize: 13.5, fontWeight: '600', flexShrink: 1 },
+  haritaAlt: { fontSize: 12 },
   konumSatiri: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   konum: { fontSize: 13.5, flexShrink: 1 },
   etiket: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },

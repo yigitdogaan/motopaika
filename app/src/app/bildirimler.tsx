@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BosDurum } from '@/components/bos-durum';
@@ -9,9 +9,10 @@ import { Ikon, type IkonAdi } from '@/components/ikon';
 import { IskeletListe } from '@/components/iskelet';
 import { Hap } from '@/components/yol-ui';
 import { ZaferIsareti } from '@/components/zafer-isareti';
+import { Sallan, TikCizimi } from '@/components/hareket';
 import { SISTEM_TURLERI, useBildirim, type Bildirim, type BildirimTuru } from '@/lib/bildirim';
 import { geriBildirimlerim, geriBildirimVer } from '@/lib/surus';
-import { istekYanitla, odaIdBul, sahipIstekleri } from '@/lib/sohbet';
+import { istekYanitlaSonuc, odaIdBul, sahipIstekleri } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/theme';
 
@@ -33,6 +34,10 @@ const IKON: Record<BildirimTuru, IkonAdi> = {
   ride_feedback: 'tik',
   new_ride: 'korna',
   ride_weather: 'hava',
+  staff_urgent: 'kalkan',
+  staff_overdue: 'kalkan',
+  staff_digest: 'kalkan',
+  report_reviewed: 'tik',
 };
 
 const gunBasi = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -46,7 +51,34 @@ export default function Bildirimler() {
   const c = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { bildirimler, okunmamis, yukleniyor, yenile, okunduYap, hepsiniOkunduYap, sil } = useBildirim();
+  const { bildirimler, okunmamis, yukleniyor, yenile, okunduYap, okunduYapCok, hepsiniOkunduYap, sil } = useBildirim();
+  // Ekranda görünen bildirimler biriktirilir; ekrandan çıkınca (ya da uygulama arka plana gidince) tek seferde okundu yapılır.
+  // Böylece sen bakarken "yeni" vurgusu yerinde kalır, rozet sayısı ise çıkınca düşer.
+  const goruldu = useRef(new Set<string>());
+  const okunduCokRef = useRef(okunduYapCok);
+  okunduCokRef.current = okunduYapCok;
+  const gorulenleriIsle = useCallback(() => {
+    if (!goruldu.current.size) return;
+    okunduCokRef.current([...goruldu.current]);
+    goruldu.current.clear();
+  }, []);
+  useEffect(() => {
+    const abone = AppState.addEventListener('change', (d) => {
+      if (d !== 'active') gorulenleriIsle();
+    });
+    return () => {
+      abone.remove();
+      gorulenleriIsle();
+    };
+  }, [gorulenleriIsle]);
+  const gorunurlar = useRef(({ viewableItems }: { viewableItems: { item?: Bildirim | null; isViewable?: boolean }[] }) => {
+    for (const v of viewableItems) {
+      const b = v.item;
+      // Etkileşim bekleyen bildirimler (istek, geri bildirim) yine de görüntülendiğinde okunmuş sayılır; eylem düğmeleri yerinde kalır.
+      if (b && v.isViewable !== false && !b.okundu) goruldu.current.add(b.id);
+    }
+  }).current;
+  const gorunurlukAyari = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 500 }).current;
   const [yenileniyor, setYenileniyor] = useState(false);
   const cekYenile = async () => {
     setYenileniyor(true);
@@ -129,9 +161,12 @@ export default function Bildirimler() {
 
   const yanitla = async (b: Bildirim, kabul: boolean) => {
     if (!b.postId || !b.aktorId) return;
-    if (await istekYanitla(b.postId, b.aktorId, kabul)) {
+    const sonuc = await istekYanitlaSonuc(b.postId, b.aktorId, kabul);
+    if (sonuc === 'tamam') {
       setYanit((o) => ({ ...o, [b.id]: kabul ? 'accepted' : 'declined' }));
       okunduYap(b.id);
+    } else if (sonuc === 'yolcu_secildi') {
+      Alert.alert('Zaten bir kişiyi kabul ettin', 'Yolcu ilanında yalnızca bir kişi kabul edilebilir. Diğer istekleri reddedebilirsin.');
     } else Alert.alert('İşlem yapılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
   };
 
@@ -170,6 +205,8 @@ export default function Bildirimler() {
         sections={bolumler}
         keyExtractor={(b) => b.id}
         stickySectionHeadersEnabled={false}
+        onViewableItemsChanged={gorunurlar}
+        viewabilityConfig={gorunurlukAyari}
         refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={cekYenile} tintColor={c.primary} colors={[c.primary]} />}
         contentContainerStyle={[styles.liste, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl }]}
         ListEmptyComponent={
@@ -209,7 +246,15 @@ export default function Bildirimler() {
                   )}
                 </View>
                 <View style={[styles.rozet, { backgroundColor: rozetRenk(b.tur), borderColor: b.okundu ? c.bg : c.surface }]}>
-                  {b.tur === 'salute' ? <ZaferIsareti boyut={13} renk={c.onPrimary} /> : <Ikon ad={IKON[b.tur]} boyut={12} renk={c.onPrimary} />}
+                  {b.tur === 'salute' ? (
+                    <ZaferIsareti boyut={13} renk={c.onPrimary} />
+                  ) : b.tur === 'ride_accepted' || b.tur === 'report_reviewed' ? (
+                    <TikCizimi boyut={13} renk={c.onPrimary} kalinlik={3.5} />
+                  ) : b.tur === 'ride_weather' && !b.okundu ? (
+                    <Sallan><Ikon ad="hava" boyut={12} renk={c.onPrimary} /></Sallan>
+                  ) : (
+                    <Ikon ad={IKON[b.tur]} boyut={12} renk={c.onPrimary} />
+                  )}
                 </View>
               </Pressable>
 
@@ -234,10 +279,10 @@ export default function Bildirimler() {
                     <Text style={[styles.durum, { color: c.success }]}>Teşekkürler, geri bildirimin alındı</Text>
                   ) : (
                     <View style={styles.eylemler}>
-                      <Pressable onPress={() => geriVer(b, true)} accessibilityRole="button" accessibilityLabel="Sürüş iyiydi" style={[styles.eylem, { backgroundColor: c.primary }]}>
+                      <Pressable onPress={() => geriVer(b, true)} accessibilityRole="button" accessibilityLabel={b.ilanTuru ? 'Yolculuk iyiydi' : 'Sürüş iyiydi'} style={[styles.eylem, { backgroundColor: c.primary }]}>
                         <Text style={[styles.eylemYazi, { color: c.onPrimary }]}>İyiydi</Text>
                       </Pressable>
-                      <Pressable onPress={() => geriVer(b, false)} accessibilityRole="button" accessibilityLabel="Sürüşte sorun oldu" style={[styles.eylem, { borderColor: c.border, borderWidth: 1 }]}>
+                      <Pressable onPress={() => geriVer(b, false)} accessibilityRole="button" accessibilityLabel={b.ilanTuru ? 'Yolculukta sorun oldu' : 'Sürüşte sorun oldu'} style={[styles.eylem, { borderColor: c.border, borderWidth: 1 }]}>
                         <Text style={[styles.eylemYazi, { color: c.text }]}>Sorun oldu</Text>
                       </Pressable>
                     </View>

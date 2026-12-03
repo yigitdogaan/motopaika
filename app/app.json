@@ -51,7 +51,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Roteri, gönderilerine, profiline ve motorlarına fotoğraf eklemen için fotoğraf arşivine erişir.",
-          "cameraPermission": "Roteri, sohbette fotoğraf çekip göndermen için kamerayı kullanır.",
+          "cameraPermission": "Roteri, sohbette ve motorlarına fotoğraf çekip eklemen için kamerayı kullanır.",
           "microphonePermission": false
         }
       ],

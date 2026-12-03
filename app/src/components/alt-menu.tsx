@@ -1,16 +1,19 @@
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bulanik } from '@/components/bulanik';
 import { Ikon, type IkonAdi } from '@/components/ikon';
+import { SekmeYayi, Suzul, Yaylan } from '@/components/hareket';
 import { Rozet } from '@/components/rozet';
 import { demoSohbetler } from '@/demo/mesajlar';
 import { useAkis } from '@/lib/akis';
 import { olay } from '@/lib/analitik';
+import { hafifTitresim } from '@/lib/titresim';
 import { useBildirim } from '@/lib/bildirim';
 import { odalarim } from '@/lib/sohbet';
+import { useYetkili, useYonetimSayilari } from '@/lib/yonetim-takip';
 import { supabase } from '@/lib/supabase';
 import { radius, useTheme } from '@/theme';
 
@@ -30,6 +33,8 @@ const SAG: Dugme[] = [
   { rota: 'mesajlar', ikon: 'mesaj', etiket: 'Mesajlar' },
   { rota: 'garaj', ikon: 'kisi', etiket: 'Profil ve Garaj' },
 ];
+
+const YONETIM: Dugme = { rota: 'yonetim', ikon: 'kalkan', etiket: 'Yönetim' };
 
 const FAB = 60;
 const MENU_YUKSEKLIK = 64;
@@ -52,6 +57,24 @@ export function AltMenu() {
   const { yenile: bildirimleriYenile } = useBildirim();
   const [okunmamis, setOkunmamis] = useState(DEMO_OKUNMAMIS);
   const [uyandi, setUyandi] = useState(0);
+  const yetkili = useYetkili();
+  const { sayilar } = useYonetimSayilari(yetkili, yol);
+
+  // Yeni acil şikâyet gelince yönetim rozeti iki kez nabız atar.
+  const nabiz = useRef(new Animated.Value(1)).current;
+  const oncekiAcil = useRef<number | null>(null);
+  useEffect(() => {
+    const a = sayilar?.acil;
+    if (a == null) return;
+    if (oncekiAcil.current !== null && a > oncekiAcil.current) {
+      const at = () => Animated.sequence([
+        Animated.timing(nabiz, { toValue: 1.5, duration: 220, useNativeDriver: true }),
+        Animated.timing(nabiz, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]);
+      Animated.sequence([at(), at()]).start();
+    }
+    oncekiAcil.current = a;
+  }, [sayilar?.acil, nabiz]);
 
   // Uygulama arka plandan dönünce sayıyı yenile.
   useEffect(() => {
@@ -114,37 +137,51 @@ export function AltMenu() {
 
   const sekme = (d: Dugme) => {
     const secili = yol === `/${d.rota}`;
-    const rozet = d.rota === 'mesajlar' ? okunmamis : d.rozet;
+    const rozet = d.rota === 'mesajlar' ? okunmamis : d.rota === 'yonetim' ? (sayilar?.acik ?? 0) : d.rozet;
     return (
       <Pressable
         key={d.rota}
-        onPress={() => router.navigate(`/${d.rota}` as Href)}
+        onPress={() => {
+          if (!secili) hafifTitresim();
+          router.navigate(`/${d.rota}` as Href);
+        }}
         accessibilityRole="button"
         accessibilityLabel={rozet ? `${d.etiket}, ${rozet} okunmamış` : d.etiket}
         accessibilityState={{ selected: secili }}
         hitSlop={8}
         style={styles.sekme}>
-        <Ikon ad={d.ikon} boyut={26} renk={secili ? c.primary : c.textMuted} dolu={secili} />
-        {rozet ? <Rozet sayi={rozet} style={styles.rozet} /> : null}
+        <SekmeYayi secili={secili}>
+          <Ikon ad={d.ikon} boyut={26} renk={secili ? c.primary : c.textMuted} dolu={secili} />
+        </SekmeYayi>
+        {rozet ? (
+          <Animated.View style={[styles.rozet, d.rota === 'yonetim' && { transform: [{ scale: nabiz }] }]}>
+            <Rozet sayi={rozet} />
+          </Animated.View>
+        ) : null}
       </Pressable>
     );
   };
 
   return (
-    <View style={[styles.dis, { bottom: Math.max(insets.bottom, 12) + ALT_PAY }]} pointerEvents="box-none">
+    <Suzul style={[styles.dis, { bottom: Math.max(insets.bottom, 12) + ALT_PAY }]}>
       <View style={[styles.hap, { borderColor: c.border }]}>
         <Bulanik radius={MENU_YUKSEKLIK / 2} />
-        {[...SOL, ...SAG].map(sekme)}
+        {[...SOL, ...SAG, ...(yetkili ? [YONETIM] : [])].map(sekme)}
       </View>
 
-      <Pressable
-        onPress={() => router.push('/yeni-gonderi' as Href)}
-        accessibilityRole="button"
-        accessibilityLabel="Gönderi Paylaş"
-        style={({ pressed }) => [styles.fab, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
-        <Ikon ad="arti" boyut={30} renk={c.onPrimary} />
-      </Pressable>
-    </View>
+      <Yaylan olcek={0.88}>
+        <Pressable
+          onPress={() => {
+            hafifTitresim();
+            router.push('/yeni-gonderi' as Href);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Gönderi Paylaş"
+          style={({ pressed }) => [styles.fab, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
+          <Ikon ad="arti" boyut={30} renk={c.onPrimary} />
+        </Pressable>
+      </Yaylan>
+    </Suzul>
   );
 }
 

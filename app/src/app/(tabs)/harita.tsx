@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
@@ -8,12 +8,15 @@ import { useAltMenuBosluk } from '@/components/alt-menu';
 import { EkranUstu } from '@/components/ekran-ustu';
 import { Ikon } from '@/components/ikon';
 import { Dugme } from '@/components/yol-ui';
+import { HaritaFiltreDugmesi, HaritaFiltrePopup, type HaritaTuru } from '@/components/harita-filtre';
+import { YolcuIsareti } from '@/components/yolcu-isareti';
 import { kategoriRenkleri } from '@/demo/akis';
 import { demoBulusmalar, type Bulusma } from '@/demo/harita';
 import { pasifMi, useAkis } from '@/lib/akis';
 import { olay } from '@/lib/analitik';
 import { oylaPasifMi, uyariBilgisi, uyariOyla, uyariOyOzeti, uyariPasifMi, type UyariOyu } from '@/lib/uyari';
 import { planliZamanYazi } from '@/lib/zaman';
+import { anlikKoordinat } from '@/lib/konum';
 import { odaIdBul } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTema, useTheme } from '@/theme';
@@ -52,7 +55,12 @@ export default function Harita() {
   const { koyu } = useTema();
   const router = useRouter();
   const bosluk = useAltMenuBosluk();
+  // "Konumuma git": "+" düğmesinin üstünde, alttaki ipucu hapının da üstünde (kart açıkken gizlenir).
+  const konumumBottom = bosluk + 56;
   const [seciliId, setSeciliId] = useState<string | null>(null);
+  const haritaRef = useRef<MapView>(null);
+  // Akıştaki konum şeridinden gelinirse ilgili pine odaklan ve kartını aç.
+  const { pin, lat, lng, t } = useLocalSearchParams<{ pin?: string; lat?: string; lng?: string; t?: string }>();
   // Android'de pin dokunuşu haritanın onPress'ini de tetikleyebilir; pin dokunuşundan hemen sonraki harita dokunuşunu yok say.
   const pinZamani = useRef(0);
   // Dakikada bir yenile: 12 saati dolan buluşmalar haritadan kalksın.
@@ -62,8 +70,24 @@ export default function Harita() {
     return () => clearInterval(t);
   }, []);
   const { gonderiler, istekler, istekGonder, istekGeriAl, yukleniyor } = useAkis();
+  // Harita filtresi: boşken her tür görünür; seçilince yalnız seçilen türler.
+  const [filtre, setFiltre] = useState<HaritaTuru[]>([]);
+  const [filtreAcik, setFiltreAcik] = useState(false);
+  const gorunsun = (t: HaritaTuru) => filtre.length === 0 || filtre.includes(t);
+  useEffect(() => {
+    if (!pin) return;
+    setFiltre([]); // akıştan gelinen pin, filtre yüzünden gizli kalmasın
+    setSeciliId(pin);
+    const enlem = Number(lat);
+    const boylam = Number(lng);
+    if (!Number.isFinite(enlem) || !Number.isFinite(boylam)) return;
+    // Harita henüz hazır değilse (sekme ilk kez açılıyor) kısa bir gecikmeyle dene.
+    const git = () => haritaRef.current?.animateToRegion({ latitude: enlem - 0.004, longitude: boylam, latitudeDelta: 0.03, longitudeDelta: 0.03 }, 600);
+    const z = setTimeout(git, 250);
+    return () => clearTimeout(z);
+  }, [pin, lat, lng, t]);
   // Gerçek modda pinler, koordinatlı "Sürüş Arkadaşı" gönderilerinden üretilir.
-  const bulusmalar = useMemo<Bulusma[]>(
+  const tumBulusmalar = useMemo<Bulusma[]>(
     () =>
       supabase
         ? gonderiler
@@ -82,6 +106,7 @@ export default function Harita() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gonderiler, dakika],
   );
+  const bulusmalar = useMemo(() => (gorunsun('surus') ? tumBulusmalar : []), [tumBulusmalar, filtre]); // eslint-disable-line react-hooks/exhaustive-deps
   // Yol uyarıları: türüne göre simgeli pinler; her türün haritadaki ömrü dolunca ya da yeterince "geçti" oyu alınca kalkar.
   const uyariAdaylari = useMemo(
     () =>
@@ -91,6 +116,18 @@ export default function Harita() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gonderiler, dakika],
   );
+  // Yolcu ilanları: türüne göre kendi simgesiyle yeşil pin; bir kişi kabul edilince (eşleşince) ya da 12 saat dolunca kalkar.
+  const tumYolcular = useMemo(
+    () =>
+      supabase
+        ? gonderiler.filter((g) => g.kategori === 'yolcu' && !!g.yolcuTuru && g.enlem != null && g.boylam != null && !pasifMi(g) && !g.yolcuEslesti)
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gonderiler, dakika],
+  );
+  const yolcular = useMemo(() => (gorunsun('yolcu') ? tumYolcular : []), [tumYolcular, filtre]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seciliYolcu = yolcular.find((g) => g.id === seciliId);
+  const yolcuYer = (g: (typeof yolcular)[number]): Bulusma => ({ id: g.id, ad: g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor', yer: g.konum, zaman: g.zaman, motorcu: 0, enlem: g.enlem!, boylam: g.boylam!, sohbet: g.konum });
   const [oylar, setOylar] = useState<Record<string, UyariOyu>>({});
   const adayImza = uyariAdaylari.map((g) => g.id).join(',');
   useEffect(() => {
@@ -103,7 +140,8 @@ export default function Harita() {
       iptal = true;
     };
   }, [adayImza]);
-  const uyarilar = useMemo(() => uyariAdaylari.filter((g) => !oylaPasifMi(oylar[g.id])), [uyariAdaylari, oylar]);
+  const tumUyarilar = useMemo(() => uyariAdaylari.filter((g) => !oylaPasifMi(oylar[g.id])), [uyariAdaylari, oylar]);
+  const uyarilar = useMemo(() => (gorunsun('uyari') ? tumUyarilar : []), [tumUyarilar, filtre]); // eslint-disable-line react-hooks/exhaustive-deps
   const seciliUyari = uyarilar.find((g) => g.id === seciliId);
   const oyVer = async (postId: string, orada: boolean) => {
     const onceki = oylar[postId] ?? { orada: 0, gecti: 0, benim: null };
@@ -125,6 +163,11 @@ export default function Harita() {
     olay('uyari_oyu', false);
   };
   const secili = bulusmalar.find((b) => b.id === seciliId);
+  const konumumaGit = async () => {
+    const k = await anlikKoordinat();
+    if (!k) return Alert.alert('Konum alınamadı', 'Konum iznini açıp tekrar dene.');
+    haritaRef.current?.animateToRegion({ latitude: k.lat, longitude: k.lng, latitudeDelta: 0.04, longitudeDelta: 0.04 }, 600);
+  };
 
   const grubaGit = async (b: Bulusma) => {
     if (!supabase) return router.navigate('/mesajlar' as Href);
@@ -139,12 +182,27 @@ export default function Harita() {
 
   return (
     <View style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <EkranUstu baslik="Harita" onYukseklik={setUstYukseklik} />
+      <EkranUstu
+        baslik="Harita"
+        onYukseklik={setUstYukseklik}
+        sol={<HaritaFiltreDugmesi secili={filtre.length} onPress={() => setFiltreAcik(true)} />}
+      />
+      <HaritaFiltrePopup
+        gorunur={filtreAcik}
+        secili={filtre}
+        adetler={{ uyari: tumUyarilar.length, yolcu: tumYolcular.length, surus: tumBulusmalar.length }}
+        onDegistir={(t) => {
+          setSeciliId(null);
+          setFiltre((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
+        }}
+        onTemizle={() => setFiltre([])}
+        onKapat={() => setFiltreAcik(false)}
+      />
       <View pointerEvents="none" style={[styles.yuzenSayac, { top: ustYukseklik + spacing.sm }]}>
         <View style={[styles.canli, { borderColor: c.border, backgroundColor: c.surface }]}>
           {yukleniyor && gonderiler.length === 0 ? <ActivityIndicator size="small" color={c.primary} /> : <View style={[styles.nokta, { backgroundColor: c.success }]} />}
           <Text style={[styles.canliYazi, { color: c.text }]}>
-            {yukleniyor && gonderiler.length === 0 ? 'Sürüşler yükleniyor...' : `${bulusmalar.length} aktif sürüş${uyarilar.length ? ` • ${uyarilar.length} uyarı` : ''}`}
+            {yukleniyor && gonderiler.length === 0 ? 'Sürüşler yükleniyor...' : `${bulusmalar.length} aktif sürüş${yolcular.length ? ` • ${yolcular.length} yolcu` : ''}${uyarilar.length ? ` • ${uyarilar.length} uyarı` : ''}`}
           </Text>
         </View>
       </View>
@@ -152,11 +210,13 @@ export default function Harita() {
       <View style={styles.harita}>
         {HARITA_HAZIR ? (
         <MapView
+          ref={haritaRef}
           style={StyleSheet.absoluteFill}
           initialRegion={ISTANBUL}
           userInterfaceStyle={koyu ? 'dark' : 'light'}
           customMapStyle={koyu ? KOYU_STIL : undefined}
           showsUserLocation
+          showsMyLocationButton={false}
           showsCompass={false}
           toolbarEnabled={false}
           onPress={() => {
@@ -178,6 +238,26 @@ export default function Harita() {
                 accessibilityLabel={`${b.ad}, ${b.motorcu} motorcu`}>
                 <View style={[styles.pin, aktif ? { backgroundColor: c.bg, borderColor: c.primary } : { backgroundColor: c.primary, borderColor: c.bg }]}>
                   <Text style={[styles.pinSayi, { color: aktif ? c.primary : c.onPrimary }]}>{b.motorcu}</Text>
+                </View>
+              </Marker>
+            );
+          })}
+          {yolcular.map((g) => {
+            const aktif = g.id === seciliId;
+            const yesil = kategoriRenkleri.yolcu;
+            return (
+              <Marker
+                key={g.id}
+                coordinate={{ latitude: g.enlem!, longitude: g.boylam! }}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  pinZamani.current = Date.now();
+                  setSeciliId(g.id);
+                }}
+                anchor={{ x: 0.5, y: 0.5 }}
+                accessibilityLabel={g.yolcuTuru === 'ol' ? 'Yolculuk arayan' : 'Yolcu arayan motorcu'}>
+                <View style={[styles.uyariPin, { backgroundColor: aktif ? c.bg : yesil, borderColor: aktif ? yesil : c.bg }]}>
+                  <YolcuIsareti tur={g.yolcuTuru!} boyut={22} renk={aktif ? yesil : '#FFFFFF'} />
                 </View>
               </Marker>
             );
@@ -210,6 +290,13 @@ export default function Harita() {
               <Pressable key={g.id} onPress={() => setSeciliId(g.id)} accessibilityRole="button" accessibilityLabel={uyariBilgisi(g.uyariTuru)?.ad}
                 style={[styles.listeSatir, { backgroundColor: c.surface, borderColor: g.id === seciliId ? c.primary : c.border }]}>
                 <Text style={[styles.kartBaslik, { color: c.text }]}>{uyariBilgisi(g.uyariTuru)?.ad}</Text>
+                <Text style={[styles.alt, { color: c.textMuted }]}>{g.konum} • {g.zaman}</Text>
+              </Pressable>
+            ))}
+            {yolcular.map((g) => (
+              <Pressable key={g.id} onPress={() => setSeciliId(g.id)} accessibilityRole="button" accessibilityLabel={g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor'}
+                style={[styles.listeSatir, { backgroundColor: c.surface, borderColor: g.id === seciliId ? kategoriRenkleri.yolcu : c.border }]}>
+                <Text style={[styles.kartBaslik, { color: c.text }]}>{g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor'}</Text>
                 <Text style={[styles.alt, { color: c.textMuted }]}>{g.konum} • {g.zaman}</Text>
               </Pressable>
             ))}
@@ -276,6 +363,57 @@ export default function Harita() {
           </View>
         ) : null}
 
+        {HARITA_HAZIR && !secili && !seciliUyari && !seciliYolcu ? (
+          <Pressable
+            onPress={konumumaGit}
+            accessibilityRole="button"
+            accessibilityLabel="Konumuma git"
+            style={({ pressed }) => [styles.konumum, { backgroundColor: c.surface, borderColor: c.border, bottom: konumumBottom }, pressed && { opacity: 0.7 }]}>
+            <Ikon ad="gps" boyut={20} renk={c.primary} />
+          </Pressable>
+        ) : null}
+
+        {seciliYolcu ? (
+          <View style={[styles.kart, { backgroundColor: c.surface, borderColor: kategoriRenkleri.yolcu, bottom: bosluk }]}>
+            <View style={styles.kartUst}>
+              <View style={styles.kartYazi}>
+                <View style={styles.satir}>
+                  <YolcuIsareti tur={seciliYolcu.yolcuTuru!} boyut={20} renk={kategoriRenkleri.yolcu} />
+                  <Text style={[styles.kartBaslik, { color: c.text }]}>{seciliYolcu.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor'}</Text>
+                </View>
+                <Text style={[styles.alt, { color: c.text }]} numberOfLines={3}>{seciliYolcu.metin}</Text>
+                <View style={styles.satir}>
+                  <Ikon ad="konum" boyut={13} renk={kategoriRenkleri.yolcu} />
+                  <Text style={[styles.alt, { color: c.textMuted }]}>{seciliYolcu.konum}</Text>
+                </View>
+                <View style={styles.satir}>
+                  <Ikon ad="saat" boyut={13} renk={kategoriRenkleri.yolcu} />
+                  <Text style={[styles.alt, { color: c.textMuted }]}>
+                    {seciliYolcu.surusTuru === 'planli' && seciliYolcu.baslangic ? planliZamanYazi(seciliYolcu.baslangic) : seciliYolcu.zaman}
+                  </Text>
+                </View>
+              </View>
+              <Pressable onPress={() => setSeciliId(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kartı kapat">
+                <Ikon ad="kapat" boyut={18} renk={c.textMuted} />
+              </Pressable>
+            </View>
+            <View style={[styles.eylemler, styles.eylemlerDikey]}>
+              {seciliYolcu.benim ? (
+                <Dugme etiket="İlanı Aç" ikon="yorumDolu" onPress={() => router.push({ pathname: '/gonderi/[id]', params: { id: seciliYolcu.id } } as unknown as Href)} />
+              ) : istekler[seciliYolcu.id] === 'accepted' ? (
+                <Dugme etiket="Sohbete Git" ikon="mesaj" onPress={() => grubaGit(yolcuYer(seciliYolcu))} />
+              ) : istekler[seciliYolcu.id] === 'pending' ? (
+                <Dugme etiket="İstek gönderildi • Geri al" tur="kontur" onPress={() => istekGeriAl(seciliYolcu.id)} />
+              ) : istekler[seciliYolcu.id] === 'declined' ? (
+                <Dugme etiket="İstek reddedildi" tur="kontur" pasif onPress={() => {}} />
+              ) : (
+                <Dugme etiket={seciliYolcu.yolcuTuru === 'al' ? 'Yolcu ol' : 'Yolcu al'} ikon="el" onPress={() => istekGonder(seciliYolcu.id)} />
+              )}
+              <Dugme etiket="Konuma Git" ikon="gps" tur="kontur" onPress={() => konumaGit(yolcuYer(seciliYolcu))} />
+            </View>
+          </View>
+        ) : null}
+
         {secili ? (
           <View style={[styles.kart, { backgroundColor: c.surface, borderColor: c.primary, bottom: bosluk }]}>
             <View style={styles.kartUst}>
@@ -313,9 +451,9 @@ export default function Harita() {
               <Dugme etiket="Konuma Git" ikon="gps" tur="kontur" onPress={() => konumaGit(secili)} style={supabase ? undefined : styles.eylem} />
             </View>
           </View>
-        ) : seciliUyari ? null : (
+        ) : seciliUyari || seciliYolcu ? null : (
           <View style={[styles.ipucu, { backgroundColor: c.surface, borderColor: c.border, bottom: bosluk }]}>
-            <Text style={[styles.ipucuYazi, { color: c.textMuted }]}>{bulusmalar.length + uyarilar.length > 0 ? 'Bir pine dokun, detayını gör.' : 'Şu an haritada sürüş ya da uyarı yok.'}</Text>
+            <Text style={[styles.ipucuYazi, { color: c.textMuted }]}>{bulusmalar.length + uyarilar.length + yolcular.length > 0 ? 'Bir pine dokun, detayını gör.' : 'Şu an haritada sürüş, yolcu ilanı ya da uyarı yok.'}</Text>
           </View>
         )}
       </View>
@@ -346,6 +484,8 @@ const styles = StyleSheet.create({
   eylemlerDikey: { flexDirection: 'column' },
   eylem: { flex: 1 },
   listeSatir: { borderWidth: 1.5, borderRadius: radius.lg, padding: spacing.lg, gap: 4 },
+  // Sağ altta, alt menüdeki "+" düğmesinin hemen üstünde ("+" 60 px, sağ kenardan 16 px).
+  konumum: { position: 'absolute', right: 16 + 8, width: 44, height: 44, borderRadius: radius.full, borderWidth: 1, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   ipucu: { position: 'absolute', alignSelf: 'center', bottom: spacing.xxl + 4, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: radius.full, borderWidth: 1 },
   ipucuYazi: { fontSize: 13.5, fontWeight: '600' },
 });

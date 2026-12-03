@@ -1,3 +1,4 @@
+import { listeAnimasyonu } from '@/components/hareket';
 import { Alert } from 'react-native';
 import { moderasyonUyarisi } from './moderasyon/uygula';
 import { hizUyarisi, kisitUyarisi } from './yonetim';
@@ -14,6 +15,12 @@ import { avatarAdresi } from './profil';
 import { zamanYazi } from './zaman';
 import { istekGeriAl, istekGonder, type IstekDurumu } from './sohbet';
 import { supabase } from './supabase';
+
+/** Yolcu ilanı: 'al' = motorcu yolcu arıyor, 'ol' = yolcu olmak isteyen motorcu arıyor. */
+export type YolcuTuru = 'al' | 'ol';
+
+/** Buluşma gönderileri (sürüş ve yolcu ilanı): katılma isteği alır, kabulde sohbet odası açılır, 12 saat sonra biter. */
+export const bulusmaMi = (kategori: string): boolean => kategori === 'surus' || kategori === 'yolcu';
 
 export type AkisGonderisi = Gonderi & {
   selamVerdi: boolean;
@@ -34,6 +41,10 @@ export type AkisGonderisi = Gonderi & {
   baslangic?: string;
   /** Yol / trafik uyarısının türü (haritada simge olur). */
   uyariTuru?: UyariTuru;
+  /** Yolcu ilanının türü (yalnız 'yolcu' kategorisinde). */
+  yolcuTuru?: YolcuTuru;
+  /** Yolcu ilanında bir kişi kabul edilmiş (eşleşmiş): yeni istek alınmaz, haritadan kalkar. */
+  yolcuEslesti?: boolean;
 };
 
 /** Bir gönderiye eklenebilecek en çok fotoğraf sayısı (veritabanı kısıtıyla aynı). */
@@ -50,7 +61,7 @@ export const SURUS_OMRU_SAAT = 12;
 /** Başlangıcından 12 saat geçen sürüş gönderisi pasiftir: haritadan kalkar, katılma isteği alınmaz. */
 export function pasifMi(g: { kategori: string; olusturma?: string; baslangic?: string }): boolean {
   const t = g.baslangic ?? g.olusturma;
-  return g.kategori === 'surus' && !!t && Date.now() - new Date(t).getTime() > SURUS_OMRU_SAAT * 3600_000;
+  return bulusmaMi(g.kategori) && !!t && Date.now() - new Date(t).getTime() > SURUS_OMRU_SAAT * 3600_000;
 }
 
 export type YeniGonderi = {
@@ -62,6 +73,8 @@ export type YeniGonderi = {
   baslangic?: string;
   /** Yol / trafik uyarısı türü (yalnız 'uyari' kategorisinde). */
   uyariTuru?: UyariTuru;
+  /** Yolcu ilanı türü (yalnız 'yolcu' kategorisinde). */
+  yolcuTuru?: YolcuTuru;
   /** Telefondaki fotoğraf adresleri (yüklenir, en çok 4). */
   fotoUriler?: string[];
   enlem?: number;
@@ -135,6 +148,8 @@ type Satir = {
   ride_type: 'instant' | 'planned' | null;
   starts_at: string | null;
   warning_type: UyariTuru | null;
+  yolcu_turu?: YolcuTuru | null;
+  yolcu_eslesti?: boolean | null;
   author_id: string | null;
   author_avatar: string | null;
 };
@@ -182,6 +197,8 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     surusTuru: r.ride_type === 'planned' ? 'planli' : r.ride_type === 'instant' ? 'anlik' : undefined,
     baslangic: r.starts_at ?? undefined,
     uyariTuru: r.warning_type ?? undefined,
+    yolcuTuru: r.yolcu_turu ?? undefined,
+    yolcuEslesti: r.yolcu_eslesti ?? undefined,
     kategori: r.category,
     metin: r.body,
     gorsel: r.has_photo,
@@ -196,7 +213,7 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     // Koordinatı olmayan ya da konumun bilinmediği gönderiler "Yakınımdakiler"e girmez.
     mesafeKm: var_ && konum ? mesafeKm(konum, { lat: r.lat!, lng: r.lng! }) : 9999,
     selam: Number(r.salute_count),
-    geliyorum: r.category === 'surus' ? Number(r.rsvp_count) : undefined,
+    geliyorum: bulusmaMi(r.category) ? Number(r.rsvp_count) : undefined,
     yorumSayisi: Number(r.comment_count),
     yorumlar: [],
     selamVerdi: r.saluted,
@@ -243,7 +260,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         supabase
           .from('feed_posts')
           .select('*')
-          .eq('category', 'surus')
+          .in('category', ['surus', 'yolcu'])
           .or(`starts_at.gte.${sinir},and(starts_at.is.null,created_at.gte.${sinir})`)
           .order('created_at', { ascending: false })
           .limit(100),
@@ -383,6 +400,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         const { error } = await supabase.from('posts').delete().eq('id', id);
         if (error) return false;
       }
+      listeAnimasyonu();
       setGonderiler((o) => o.filter((g) => g.id !== id));
       return true;
     },
@@ -440,6 +458,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
           ride_type: g.surusTuru ? (g.surusTuru === 'planli' ? 'planned' : 'instant') : null,
           starts_at: g.baslangic ?? null,
           warning_type: g.kategori === 'uyari' ? (g.uyariTuru ?? null) : null,
+          yolcu_turu: g.kategori === 'yolcu' ? (g.yolcuTuru ?? null) : null,
           has_photo: yollar.length > 0,
           photo_path: yol,
           photo_paths: yollar,
@@ -460,6 +479,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         surusTuru: g.surusTuru,
         baslangic: g.baslangic,
         uyariTuru: g.uyariTuru,
+        yolcuTuru: g.yolcuTuru,
         kategori: g.kategori,
         metin: g.metin.trim(),
         gorsel: !!g.fotoUriler?.length,
@@ -470,7 +490,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         sehir: g.sehir,
         mesafeKm: 0,
         selam: 0,
-        geliyorum: g.kategori === 'surus' ? 0 : undefined,
+        geliyorum: bulusmaMi(g.kategori) ? 0 : undefined,
         yorumSayisi: 0,
         yorumlar: [],
         selamVerdi: false,
@@ -530,8 +550,8 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       if (supabase && uid) {
         const g = son.current.find((x) => x.id === id);
         if (g && pasifMi(g)) return;
-        // Sürüş gönderisinde "Ben de Geliyorum!" = katılma isteği (sahibi kabul eder).
-        if (g && g.kategori === 'surus' && !g.benim) {
+        // Sürüş ve yolcu ilanında "Ben de Geliyorum!" / "Yolcu ol" / "Yolcu al" = katılma isteği (sahibi kabul eder).
+        if (g && bulusmaMi(g.kategori) && !g.benim) {
           const d = istekRef.current[id];
           if (d === 'accepted' || d === 'declined') return;
           const bekliyor = d === 'pending';
@@ -571,11 +591,11 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     if (!supabase) return;
     const { data } = await supabase
       .from('post_comments')
-      .select('body, created_at, profiles(username, display_name)')
+      .select('body, created_at, author_id, profiles(username, display_name)')
       .eq('post_id', id)
       .order('created_at', { ascending: true });
-    const yorumlar = ((data ?? []) as unknown as { body: string; profiles: { username: string; display_name: string | null } | null }[]).map(
-      (y) => ({ yazar: y.profiles?.display_name ?? y.profiles?.username ?? 'Sürücü', metin: y.body }),
+    const yorumlar = ((data ?? []) as unknown as { body: string; author_id: string | null; profiles: { username: string; display_name: string | null } | null }[]).map(
+      (y) => ({ yazar: y.profiles?.display_name ?? y.profiles?.username ?? 'Sürücü', metin: y.body, yazarId: y.author_id ?? undefined }),
     );
     setGonderiler((o) => o.map((g) => (g.id === id ? { ...g, yorumlar, yorumSayisi: yorumlar.length } : g)));
   }, []);
@@ -592,7 +612,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       }
       setGonderiler((o) =>
         o.map((g) =>
-          g.id === id ? { ...g, yorumlar: [...g.yorumlar, { yazar: ben.ad, metin: t }], yorumSayisi: g.yorumSayisi + 1 } : g,
+          g.id === id ? { ...g, yorumlar: [...g.yorumlar, { yazar: ben.ad, metin: t, yazarId: uid }], yorumSayisi: g.yorumSayisi + 1 } : g,
         ),
       );
     },

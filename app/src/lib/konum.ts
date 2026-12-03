@@ -15,6 +15,18 @@ export async function konumBilgisi(lat: number, lng: number): Promise<Konum> {
   return { lat, lng, yer: yer || `${lat.toFixed(3)}, ${lng.toFixed(3)}`, sehir };
 }
 
+/** Yalnız koordinat (adres aramadan, hızlı): harita "konumuma git" düğmesi için. İzin yoksa null. */
+export async function anlikKoordinat(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return { lat: p.coords.latitude, lng: p.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
 /** Konum izni ister, mevcut konumu ve "İlçe, Şehir" adını döner. İzin yoksa null. */
 export async function mevcutKonum(): Promise<Konum | null> {
   try {

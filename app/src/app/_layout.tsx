@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { AcilisKatmani } from '@/components/acilis-ekrani';
+import { GuncellemeKapisi } from '@/components/guncelleme-kapisi';
 import { AkisSaglayici } from '@/lib/akis';
 import { BildirimSaglayici } from '@/lib/bildirim';
 import { LigSaglayici } from '@/lib/lig';
@@ -54,6 +55,7 @@ function Rotalar() {
         <Stack.Screen name="bildirimler" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="ayarlar" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="lig" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="yonetim-detay" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
       <Stack.Screen name="yasal/[tur]" options={{ animation: 'slide_from_right' }} />
       <Stack.Protected guard={!kullanici}>
@@ -76,6 +78,7 @@ function Kok() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={koyu ? 'light' : 'dark'} />
+      <GuncellemeKapisi />
       <OturumSaglayici>
         <AkisSaglayici>
           <BildirimSaglayici>

@@ -22,7 +22,7 @@ export type Oda = {
 export type OdaUye = { id: string; kullaniciAdi: string; ad: string; avatarUrl?: string; sehir: string | null; motor: string | null; sahip: boolean };
 export type IstekDurumu = 'pending' | 'accepted' | 'declined';
 export type SahipIstek = { kullaniciId: string; kullaniciAdi: string; ad: string; sehir: string | null; motorlar: string | null; durum: IstekDurumu };
-export type Mesaj = { id: string; yazarId: string; yazar: string; metin: string; zaman: string; tur: MesajTuru; fotoUrl?: string; enlem?: number; boylam?: number };
+export type Mesaj = { id: string; yazarId: string; yazar: string; metin: string; zaman: string; tur: MesajTuru; fotoUrl?: string; enlem?: number; boylam?: number; /** Gönderilirken geçici gösterilen mesaj. */ bekliyor?: boolean };
 
 type MesajSatir = {
   id: string; sender_id: string; body: string; created_at: string; kind: MesajTuru;
@@ -40,8 +40,11 @@ async function imzaliAdresler(yollar: string[]): Promise<Map<string, string>> {
 }
 
 const adi = (p: MesajSatir['profiles']) => p?.display_name ?? p?.username ?? 'Sürücü';
+/** Gönderen adları: canlı gelen mesajda profil için ek sorgu atmamak için bilinenler burada tutulur. */
+const adOnbellek = new Map<string, string>();
+export const bilinenAd = (kullaniciId: string): string | undefined => adOnbellek.get(kullaniciId);
 const donustur = (m: MesajSatir, adresler: Map<string, string>): Mesaj => ({
-  id: m.id, yazarId: m.sender_id, yazar: adi(m.profiles), metin: m.body, zaman: m.created_at,
+  id: m.id, yazarId: m.sender_id, yazar: ((): string => { const a = adi(m.profiles); if (m.profiles) adOnbellek.set(m.sender_id, a); return a; })(), metin: m.body, zaman: m.created_at,
   tur: m.kind ?? 'text', fotoUrl: m.media_path ? adresler.get(m.media_path) : undefined, enlem: m.lat ?? undefined, boylam: m.lng ?? undefined,
 });
 async function donusturHepsi(satirlar: MesajSatir[]): Promise<Mesaj[]> {
@@ -76,6 +79,7 @@ export async function dmAc(karsiId: string): Promise<{ id?: string; hata?: strin
 export async function odaUyeleri(odaId: string): Promise<OdaUye[]> {
   if (!supabase) return [];
   const { data } = await supabase.rpc('room_members', { p_room: odaId });
+  for (const u of (data ?? []) as { user_id: string; username: string; display_name: string | null }[]) adOnbellek.set(u.user_id, u.display_name ?? u.username);
   return (data ?? []).map((u: { user_id: string; username: string; display_name: string | null; avatar_path: string | null; city: string | null; role: string; motorcycle: string | null }) => ({
     id: u.user_id, kullaniciAdi: u.username, ad: u.display_name ?? u.username, avatarUrl: avatarAdresi(u.avatar_path),
     sehir: u.city, motor: u.motorcycle, sahip: u.role === 'owner',
@@ -119,10 +123,18 @@ export async function sahipIstekleri(postId: string): Promise<SahipIstek[]> {
     }));
 }
 
-export async function istekYanitla(postId: string, kullaniciId: string, kabul: boolean): Promise<boolean> {
-  if (!supabase) return false;
+export type IstekSonucu = 'tamam' | 'yolcu_secildi' | 'hata';
+
+/** İstek yanıtı; yolcu ilanında bir kişi zaten kabul edildiyse 'yolcu_secildi' döner. */
+export async function istekYanitlaSonuc(postId: string, kullaniciId: string, kabul: boolean): Promise<IstekSonucu> {
+  if (!supabase) return 'hata';
   const { error } = await supabase.rpc('answer_ride_request', { p_post: postId, p_user: kullaniciId, p_accept: kabul });
-  return !error;
+  if (!error) return 'tamam';
+  return /yolcu secildi/i.test(error.message ?? '') ? 'yolcu_secildi' : 'hata';
+}
+
+export async function istekYanitla(postId: string, kullaniciId: string, kabul: boolean): Promise<boolean> {
+  return (await istekYanitlaSonuc(postId, kullaniciId, kabul)) === 'tamam';
 }
 
 export async function mesajlariGetir(odaId: string): Promise<Mesaj[]> {
@@ -136,11 +148,19 @@ export async function mesajlariGetir(odaId: string): Promise<Mesaj[]> {
   return donusturHepsi((data ?? []) as unknown as MesajSatir[]);
 }
 
-export async function mesajGonder(odaId: string, kullaniciId: string, metin: string): Promise<boolean> {
-  if (!supabase) return false;
-  const { error } = await supabase.from('chat_messages').insert({ room_id: odaId, sender_id: kullaniciId, body: metin.trim() });
-  if (!moderasyonUyarisi(error)) hizUyarisi(error);
-  return !error;
+/** Mesajı ekler ve eklenen satırı aynı istekte geri alır (ekranda hemen göstermek için); başarısızsa null. */
+export async function mesajGonder(odaId: string, kullaniciId: string, metin: string): Promise<Mesaj | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert({ room_id: odaId, sender_id: kullaniciId, body: metin.trim() })
+    .select(MESAJ_ALANLARI)
+    .single();
+  if (error || !data) {
+    if (!moderasyonUyarisi(error)) hizUyarisi(error);
+    return null;
+  }
+  return donustur(data as unknown as MesajSatir, new Map());
 }
 
 /** Fotoğraf mesajı: chat-media deposuna yükler, sonra mesajı ekler. */
@@ -176,12 +196,16 @@ export function mesajlariDinle(odaId: string, yeni: (m: Mesaj) => void): () => v
   const kanal = db
     .channel(`oda-${odaId}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${odaId}` }, async (p) => {
-      const { data } = await db
-        .from('chat_messages')
-        .select(MESAJ_ALANLARI)
-        .eq('id', (p.new as { id: string }).id)
-        .single();
-      if (data) yeni((await donusturHepsi([data as unknown as MesajSatir]))[0]);
+      // Olayın taşıdığı satırdan doğrudan çizilir; yalnız gönderen adı bilinmiyorsa (bir kez) profil sorgulanır, fotoğrafta imzalı adres alınır.
+      const r = p.new as { id: string; sender_id: string; body: string | null; created_at: string; kind: MesajTuru | null; media_path: string | null; lat: number | null; lng: number | null };
+      let ad = adOnbellek.get(r.sender_id);
+      if (!ad) {
+        const { data: pr } = await db.from('profiles').select('username, display_name').eq('id', r.sender_id).maybeSingle();
+        ad = adi(pr as MesajSatir['profiles']);
+        adOnbellek.set(r.sender_id, ad);
+      }
+      const adresler = r.media_path ? await imzaliAdresler([r.media_path]) : new Map<string, string>();
+      yeni(donustur({ ...r, body: r.body ?? '', kind: r.kind ?? 'text', profiles: { username: ad, display_name: ad } }, adresler));
     })
     .subscribe();
   return () => {

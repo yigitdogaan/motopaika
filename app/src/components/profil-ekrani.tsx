@@ -14,7 +14,7 @@ import { PROFIL_NEDENLERI } from '@/lib/moderasyon/sikayet-nedenleri';
 import { Dugme, Hap } from '@/components/yol-ui';
 import { kategoriRenkleri, type KategoriId } from '@/demo/akis';
 import { useOturum } from '@/lib/oturum';
-import { kmCoz, kmYazi, rozetleriHesapla } from '@/lib/rozetler';
+import { kmCoz, kmYazi } from '@/lib/rozetler';
 import { dmAc } from '@/lib/sohbet';
 import {
   avatarYukle,
@@ -112,7 +112,6 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
   const benim = kullanici?.id === id;
 
   const [profil, setProfil] = useState<Profil | null>(null);
-  const [rozetAcik, setRozetAcik] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
   const [motorlar, setMotorlar] = useState<GarajMotor[]>([]);
   const [seciliMotor, setSeciliMotor] = useState<string | null>(null);
@@ -243,6 +242,13 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
     setMotorlar(await motorlariGetir(id));
   };
 
+  // Kartın sağ üstündeki "⋯": tek menüde düzenle ve sil.
+  const motorMenusu = (m: GarajMotor) =>
+    Alert.alert(`${m.marka} ${m.model}`, undefined, [
+      { text: 'Düzenle', onPress: () => motorDuzenle(m) },
+      { text: 'Sil', style: 'destructive', onPress: () => motorSil(m) },
+      { text: 'Vazgeç', style: 'cancel' },
+    ]);
   const motorDuzenle = (m: GarajMotor) => {
     setDuzenlenenMotor(m.id);
     setMarka(m.marka);
@@ -352,9 +358,6 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
     { deger: listelerHazir ? String(gonderiler.length) : '–', etiket: 'Gönderi' },
     { deger: listelerHazir ? String(gonderiler.filter((g) => g.kategori === 'surus').length) : '–', etiket: 'Buluşma' },
   ];
-  const rozetler = rozetleriHesapla({ selam, gonderi: gonderiler.length, bulusma: gonderiler.filter((g) => g.kategori === 'surus').length, motor: motorlar.length });
-  // Başkasının profilinde yalnız kazanılanlar; kendi profilinde kazanılmayanlar da ilerlemeyle görünür.
-  const gorunenRozetler = benim ? rozetler : rozetler.filter((r) => r.kazanildi);
   const tamamlaAdimlari: TamamlaAdim[] = [
     { id: 'foto', ad: 'Profil fotoğrafı ekle', ikon: 'foto', tamam: !!profil.avatarUrl, onPress: avatarDegistir },
     { id: 'sehir', ad: 'Şehrini seç (şehrindeki sürüşleri görürsün)', ikon: 'konum', tamam: profil.sehirId != null, onPress: duzenlemeyiAc },
@@ -515,36 +518,6 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
         </Text>
       ) : null}
 
-      {listelerHazir && gorunenRozetler.length ? (
-        <View style={styles.rozetBolum}>
-          <Pressable
-            onPress={() => setRozetAcik((a) => !a)}
-            accessibilityRole="button"
-            accessibilityLabel={rozetAcik ? 'Rozetleri gizle' : 'Rozetleri göster'}
-            style={[styles.rozetOzet, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <Ikon ad="yildiz" boyut={16} renk={c.primary} />
-            <Text style={[styles.rozetOzetYazi, { color: c.text }]} numberOfLines={1}>
-              {rozetler.filter((r) => r.kazanildi).length} / {rozetler.length} rozet kazanıldı
-            </Text>
-            <Text style={[styles.rozetOzetLink, { color: c.primary }]}>{rozetAcik ? 'Gizle' : 'Göster'}</Text>
-          </Pressable>
-          {rozetAcik ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rozetSerit}>
-            {gorunenRozetler.map((r) => (
-              <View
-                key={r.id}
-                accessible
-                accessibilityLabel={`${r.ad}: ${r.kazanildi ? 'kazanıldı' : `${r.ilerleme.mevcut} / ${r.ilerleme.hedef}`}. ${r.aciklama}`}
-                style={[styles.rozetKart, { backgroundColor: c.surface, borderColor: r.kazanildi ? c.primary : c.border, opacity: r.kazanildi ? 1 : 0.55 }]}>
-                <Text style={[styles.rozetAd, { color: r.kazanildi ? c.primary : c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{r.ad}</Text>
-                <Text style={[styles.rozetAlt, { color: c.textMuted }]} numberOfLines={2}>
-                  {r.kazanildi ? r.aciklama : `${r.ilerleme.mevcut}/${r.ilerleme.hedef} · ${r.aciklama}`}
-                </Text>
-              </View>
-            ))}
-          </ScrollView> : null}
-        </View>
-      ) : null}
-
       <View style={styles.sekmeler}>
         <Hap style={styles.yarim} etiket={benim ? 'Garajım' : 'Garaj'} ikon="garaj" secili={sekme === 'garaj'} onPress={() => setSekme('garaj')} />
         <Hap style={styles.yarim} etiket={benim ? 'Gönderilerim' : 'Gönderiler'} ikon="korna" secili={sekme === 'gonderiler'} onPress={() => setSekme('gonderiler')} />
@@ -561,50 +534,69 @@ export function ProfilEkrani({ id, ustBosluk }: { id: string; ustBosluk?: number
               onEylem={benim ? () => ekleDegistir(true) : undefined}
             />
           ) : null}
-          {motorlar.map((m, i) => (
-            <Pressable
-              key={m.id}
-              onPress={() => setSeciliMotor(m.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`${m.marka} ${m.model} fotoğrafları`}
-              style={[styles.motor, { backgroundColor: c.surface, borderColor: i === 0 ? c.primary : c.border }]}>
-              <View style={[styles.motorIkon, { backgroundColor: i === 0 ? c.primary : c.surfaceAlt, overflow: 'hidden' }]}>
-                {m.fotolar[0] ? (
-                  <Image source={{ uri: m.fotolar[0].url }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          {motorlar.map((m, i) => {
+            const ana = i === 0;
+            const kapak = m.fotolar[0]?.url;
+            const km = kmYazi(m.km);
+            return (
+              <Pressable
+                key={m.id}
+                onPress={() => setSeciliMotor(m.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`${m.marka} ${m.model} fotoğrafları`}
+                style={[styles.vitrin, { backgroundColor: c.surface, borderColor: ana ? c.primary : c.border }]}>
+                {kapak ? (
+                  <Image source={{ uri: kapak }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 ) : (
-                  <Ikon ad="motor" boyut={30} renk={i === 0 ? c.onPrimary : c.primary} />
+                  <View style={styles.vitrinBos}>
+                    <Ikon ad="motor" boyut={56} renk={c.border} />
+                  </View>
                 )}
-              </View>
-              <View style={styles.motorYazi}>
-                <Text style={[styles.motorAd, { color: c.text }]} numberOfLines={1}>
-                  {m.marka} {m.model}
-                </Text>
-                {m.lakap ? <Text style={[styles.motorLakap, { color: c.primary }]} numberOfLines={1}>“{m.lakap}”</Text> : null}
-                <Text style={[styles.motorAlt, { color: c.textMuted }]}>
-                  {[m.yil ?? 'Yıl belirtilmedi', kmYazi(m.km)].filter(Boolean).join('  •  ')}
-                  {m.fotolar.length ? `  •  ${m.fotolar.length} fotoğraf` : benim ? '  •  Fotoğraf ekle ›' : ''}
-                </Text>
-              </View>
-              {benim ? (
-                <View style={styles.motorEylem}>
-                  <Dugme etiket="Düzenle" tur="kontur" onPress={() => motorDuzenle(m)} style={styles.sil} />
-                  <Dugme etiket="Sil" tur="kontur" onPress={() => motorSil(m)} style={styles.sil} />
+                {/* Yazının okunması için alta doğru koyulaşan perde (iki katman). */}
+                <View pointerEvents="none" style={styles.perdeOrta} />
+                <View pointerEvents="none" style={styles.perdeAlt} />
+                {ana ? (
+                  <View style={[styles.vitrinEtiket, { backgroundColor: c.primary }]}>
+                    <Text style={[styles.vitrinEtiketYazi, { color: c.onPrimary }]}>ANA MOTOR</Text>
+                  </View>
+                ) : null}
+                {benim ? (
+                  <Pressable onPress={() => motorMenusu(m)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${m.marka} ${m.model} seçenekleri`} style={styles.vitrinMenu}>
+                    <Text style={styles.vitrinMenuYazi}>⋯</Text>
+                  </Pressable>
+                ) : null}
+                <View pointerEvents="none" style={styles.vitrinAlt}>
+                  <Text style={styles.vitrinAd} numberOfLines={1}>
+                    {m.marka} {m.model}
+                  </Text>
+                  {m.lakap ? (
+                    <Text style={[styles.vitrinLakap, { color: c.primary }]} numberOfLines={1}>
+                      “{m.lakap}”
+                    </Text>
+                  ) : null}
+                  <View style={styles.cipSatiri}>
+                    {m.yil ? <Text style={styles.cip}>{m.yil}</Text> : null}
+                    {km ? <Text style={styles.cip}>{km}</Text> : null}
+                    {m.fotolar.length ? <Text style={styles.cip}>{m.fotolar.length} fotoğraf</Text> : benim ? <Text style={[styles.cip, { color: c.primary }]}>Fotoğraf ekle ›</Text> : null}
+                  </View>
                 </View>
-              ) : null}
-            </Pressable>
-          ))}
+              </Pressable>
+            );
+          })}
 
           {benim ? (
             <View>
-              <Dugme
-                etiket={ekleAcik ? 'Kapat' : 'Garaja motor ekle'}
-                ikon={ekleAcik ? 'kapat' : 'arti'}
-                tur={ekleAcik ? 'kontur' : 'dolu'}
+              <Pressable
                 onPress={() => {
                   if (ekleAcik) motorFormunuTemizle();
                   ekleDegistir(!ekleAcik);
                 }}
-              />
+                accessibilityRole="button"
+                accessibilityLabel={ekleAcik ? 'Motor ekleme formunu kapat' : 'Garaja motor ekle'}
+                style={[styles.motorEkleKutu, { borderColor: ekleAcik ? c.border : c.primary }]}>
+                <Ikon ad={ekleAcik ? 'kapat' : 'arti'} boyut={18} renk={c.primary} />
+                <Text style={[styles.motorEkleYazi, { color: c.primary }]}>{ekleAcik ? 'Kapat' : 'Motor ekle'}</Text>
+              </Pressable>
               <Animated.View
                 style={{
                   height: ekleAnim.interpolate({ inputRange: [0, 1], outputRange: [0, ekleYukseklik] }),
@@ -756,6 +748,21 @@ const styles = StyleSheet.create({
   motorAlt: { fontSize: 13.5 },
   motorLakap: { fontSize: 14, fontWeight: '700' },
   motorEylem: { gap: spacing.sm },
+  vitrin: { height: 200, borderRadius: radius.lg, borderWidth: 1.5, overflow: 'hidden', justifyContent: 'flex-end' },
+  vitrinBos: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  perdeOrta: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 120, backgroundColor: 'rgba(0,0,0,0.30)' },
+  perdeAlt: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 80, backgroundColor: 'rgba(0,0,0,0.45)' },
+  vitrinEtiket: { position: 'absolute', left: spacing.md, top: spacing.md, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 3 },
+  vitrinEtiketYazi: { fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  vitrinMenu: { position: 'absolute', right: spacing.md, top: spacing.md, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  vitrinMenuYazi: { color: '#fff', fontSize: 20, fontWeight: '900', marginTop: -6 },
+  vitrinAlt: { padding: spacing.lg, gap: 3 },
+  vitrinAd: { color: '#fff', fontSize: 20, fontWeight: '900' },
+  vitrinLakap: { fontSize: 14, fontWeight: '700' },
+  cipSatiri: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  cip: { color: '#fff', fontSize: 12, fontWeight: '600', backgroundColor: 'rgba(255,255,255,0.16)', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 99, overflow: 'hidden' },
+  motorEkleKutu: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, height: 64, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed' },
+  motorEkleYazi: { fontSize: 15, fontWeight: '800' },
   tamamla: { borderRadius: radius.lg, borderWidth: 1.5, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.xs },
   tamamlaUst: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
   tamamlaBaslik: { fontSize: 14.5, fontWeight: '700' },

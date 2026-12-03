@@ -51,6 +51,8 @@ const IKONLAR = {
   yolCalismasi: { ios: 'hammer.fill', android: 'construction' },
   kupa: { ios: 'trophy.fill', android: 'emoji_events' },
   hava: { ios: 'cloud.rain.fill', android: 'rainy' },
+  kalkan: { ios: 'checkmark.shield.fill', android: 'verified_user' },
+  geri: { ios: 'arrow.uturn.backward', android: 'undo' },
 } as const;
 
 // `dolu={false}` istenince iOS'ta kullanılan çizgi (içi boş) sürümler.
@@ -60,6 +62,7 @@ const CIZGI = {
   mesaj: 'message',
   kisi: 'person',
   harita: 'map',
+  kalkan: 'checkmark.shield',
 } as const satisfies Partial<Record<keyof typeof IKONLAR, SFSymbol>>;
 
 export type IkonAdi = keyof typeof IKONLAR;

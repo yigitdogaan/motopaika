@@ -14,7 +14,7 @@ import { suz } from '@/lib/moderasyon/uygula';
 import { kisitUyarisi } from '@/lib/yonetim';
 import { useOturum } from '@/lib/oturum';
 import {
-  fotoMesajiGonder, istekYanitla, konumMesajiGonder, mesajGonder, mesajlariDinle, mesajlariGetir, odaBilgisi, odaUyeleri, okunduYap,
+  bilinenAd, fotoMesajiGonder, istekYanitlaSonuc, konumMesajiGonder, mesajGonder, mesajlariDinle, mesajlariGetir, odaBilgisi, odaUyeleri, okunduYap,
   sahipIstekleri, yaziyorKanali, type Mesaj, type OdaUye, type SahipIstek,
 } from '@/lib/sohbet';
 import { radius, spacing, useTema, useTheme } from '@/theme';
@@ -141,15 +141,20 @@ export default function Sohbet() {
 
   // Yeni istek anında listeye düşsün; üye listesi de yenilensin (kabul sonrası).
   useEffect(() => {
+    // Açılışta yukarıdaki efekt zaten yükler; burada yalnız sonradan gelen yeni isteklerde yenilenir.
+    if (!canli.istek) return;
     if (sahip && postId) istekleriYukle(postId);
     if (id) odaUyeleri(id).then(setUyeler);
   }, [canli.istek, sahip, postId, id, istekleriYukle]);
 
   const yanitla = async (k: SahipIstek, kabul: boolean) => {
     if (!postId) return;
-    if (await istekYanitla(postId, k.kullaniciId, kabul)) {
+    const sonuc = await istekYanitlaSonuc(postId, k.kullaniciId, kabul);
+    if (sonuc === 'tamam') {
       istekleriYukle(postId);
       if (id) odaUyeleri(id).then(setUyeler);
+    } else if (sonuc === 'yolcu_secildi') {
+      Alert.alert('Zaten bir kişiyi kabul ettin', 'Yolcu ilanında yalnızca bir kişi kabul edilebilir. Diğer istekleri reddedebilirsin.');
     }
   };
 
@@ -177,7 +182,14 @@ export default function Sohbet() {
     setMetin('');
     sonSinyal.current = 0;
     yaziyorRef.current?.bildir(false);
-    if (!(await mesajGonder(id, ben, t))) {
+    // Mesaj hemen (soluk) görünür; sunucu onaylayınca gerçek satırla değişir, olmazsa kalkar ve metin geri gelir.
+    const gecici = `gecici-${Date.now()}`;
+    setMesajlar((o) => [{ id: gecici, yazarId: ben, yazar: bilinenAd(ben) ?? 'Ben', metin: t, zaman: new Date().toISOString(), tur: 'text', bekliyor: true }, ...o]);
+    const gercek = await mesajGonder(id, ben, t);
+    if (gercek) {
+      setMesajlar((o) => (o.some((x) => x.id === gercek.id) ? o.filter((x) => x.id !== gecici) : o.map((x) => (x.id === gecici ? gercek : x))));
+    } else {
+      setMesajlar((o) => o.filter((x) => x.id !== gecici));
       setMetin(t);
       await kisitUyarisi();
     }
@@ -318,6 +330,7 @@ export default function Sohbet() {
                   styles.balon,
                   m.tur === 'text' ? null : styles.medyaBalon,
                   benim ? { backgroundColor: c.primary } : { backgroundColor: c.surface, borderColor: c.border, borderWidth: 1 },
+                  m.bekliyor ? { opacity: 0.6 } : null,
                 ]}>
                 {!benim && tur === 'grup' ? (
                   <Pressable onPress={() => profileGit(gonderenId)} accessibilityRole="button" accessibilityLabel={`${m.yazar} profilini aç`}>

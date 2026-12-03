@@ -10,7 +10,7 @@ import { KonumHaritasi } from '@/components/konum-haritasi';
 import { SaatCarki } from '@/components/saat-carki';
 import { Dugme, Hap } from '@/components/yol-ui';
 import { gonderiKategorileri, type KategoriId } from '@/demo/akis';
-import { MAKS_FOTO, useAkis } from '@/lib/akis';
+import { MAKS_FOTO, useAkis, type YolcuTuru } from '@/lib/akis';
 import { mevcutKonum, yerAdindanKonum } from '@/lib/konum';
 import { UYARI_TURLERI, type UyariTuru } from '@/lib/uyari';
 import { suz } from '@/lib/moderasyon/uygula';
@@ -63,6 +63,7 @@ export default function YeniGonderi() {
   const [anonim, setAnonim] = useState(false);
   const [kategori, setKategori] = useState<KategoriId | null>(null);
   const [uyariTuru, setUyariTuru] = useState<UyariTuru | null>(null);
+  const [yolcuTuru, setYolcuTuru] = useState<YolcuTuru | null>(null);
   const [konum, setKonum] = useState('');
   const [metin, setMetin] = useState('');
   const [fotoUriler, setFotoUriler] = useState<string[]>([]);
@@ -76,6 +77,9 @@ export default function YeniGonderi() {
   const [haritaAcik, setHaritaAcik] = useState(false);
 
   const surus = kategori === 'surus';
+  const yolcu = kategori === 'yolcu';
+  // Sürüş ve yolcu ilanları zamanlıdır (anlık ya da planlı) ve anonim olamaz.
+  const zamanli = surus || yolcu;
   const yolUyarisi = kategori === 'uyari';
   const baslangic = useMemo(() => {
     const d = new Date();
@@ -85,8 +89,11 @@ export default function YeniGonderi() {
   }, [gun, saat, dakika]);
   // Planlı sürüş: konum şart, saat en az 10 dk sonrası.
   const zamanGecerli = baslangic.getTime() > Date.now() + 10 * 60_000;
-  const planliEksik = surus && planli && (!konum.trim() || !zamanGecerli);
-  const hazir = !!kategori && metin.trim().length > 0 && !planliEksik && (!yolUyarisi || !!uyariTuru);
+  const planliEksik = zamanli && planli && (!konum.trim() || !zamanGecerli);
+  // Uyarı ve sürüş paylaşımlarında konum (pin) zorunlu: harita ve akıştaki konum şeridi buna dayanır.
+  const konumZorunlu = surus || yolUyarisi || yolcu;
+  const konumEksik = konumZorunlu && !nokta;
+  const hazir = !!kategori && metin.trim().length > 0 && !planliEksik && !konumEksik && (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru);
 
   const zamanUygula = (z: { gun: number; saat: number; dakika: number }) => {
     setGun(Math.min(7, z.gun));
@@ -119,19 +126,20 @@ export default function YeniGonderi() {
 
   const paylas = async () => {
     if (!kategori || !hazir || mesgul) return;
-    const baglam = anonim && !surus ? 'notDuvari' : 'forum';
+    const baglam = anonim && !zamanli ? 'notDuvari' : 'forum';
     const temiz = suz(metin, baglam);
     if (temiz === null) return;
     setMesgul(true);
     // Elle yazılan yer için koordinat bul: buluşma pini haritada görünsün.
     const n = nokta ?? (konum.trim() ? await yerAdindanKonum(konum.trim()) : null);
     await ekle({
-      anonim: anonim && !surus,
+      anonim: anonim && !zamanli,
       kategori,
       konum,
       metin: temiz,
-      surusTuru: surus ? (planli ? 'planli' : 'anlik') : undefined,
-      baslangic: surus ? (planli ? baslangic.toISOString() : new Date().toISOString()) : undefined,
+      surusTuru: zamanli ? (planli ? 'planli' : 'anlik') : undefined,
+      baslangic: zamanli ? (planli ? baslangic.toISOString() : new Date().toISOString()) : undefined,
+      yolcuTuru: yolcu ? (yolcuTuru ?? undefined) : undefined,
       uyariTuru: yolUyarisi ? (uyariTuru ?? undefined) : undefined,
       fotoUriler, enlem: n?.lat, boylam: n?.lng, sehir: n?.sehir });
     setMesgul(false);
@@ -150,8 +158,8 @@ export default function YeniGonderi() {
       </View>
 
       <ScrollView contentContainerStyle={styles.icerik} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
-        {surus ? (
-          <Text style={[styles.altYazi, { color: c.textMuted }]}>Sürüş paylaşımları anonim olamaz: adın ve motorun görünür.</Text>
+        {zamanli ? (
+          <Text style={[styles.altYazi, { color: c.textMuted }]}>{yolcu ? 'Yolcu ilanları anonim olamaz: adın görünür.' : 'Sürüş paylaşımları anonim olamaz: adın ve motorun görünür.'}</Text>
         ) : (
         <View style={[styles.anonim, { backgroundColor: c.surface, borderColor: anonim ? c.primary : c.border }]}>
           <View style={[styles.anonimIkon, { backgroundColor: anonim ? c.primary : c.surfaceAlt }]}>
@@ -174,10 +182,31 @@ export default function YeniGonderi() {
         )}
 
         <Text style={[styles.etiket, { color: c.textMuted }]}>KATEGORİ</Text>
-        <View style={styles.hapler}>
-          {gonderiKategorileri.map((k) => (
-            <Hap key={k.id} etiket={k.ad} renk={k.renk} secili={kategori === k.id} onPress={() => setKategori(k.id)} />
-          ))}
+        <View style={[styles.segment, { backgroundColor: c.surface, borderColor: c.border }]}>
+          {[...gonderiKategorileri].sort((a, b) => (a.id === 'geyik' ? -1 : b.id === 'geyik' ? 1 : 0)).map((k) => {
+            const secili = kategori === k.id;
+            return (
+              <Pressable
+                key={k.id}
+                onPress={() => setKategori(k.id)}
+                accessibilityRole="button"
+                accessibilityLabel={k.ad}
+                accessibilityState={{ selected: secili }}
+                style={[
+                  styles.segmentHucre,
+                  secili && { backgroundColor: k.renk + '2E', borderColor: k.renk },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[styles.segmentYazi, { color: secili ? k.renk : c.textMuted }]}
+                >
+                  {k.kisa}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
         {kategori ? (
           <Text style={[styles.altYazi, { color: c.textMuted }]}>
@@ -201,15 +230,33 @@ export default function YeniGonderi() {
           </>
         ) : null}
 
-        {surus ? (
+        {yolcu ? (
           <>
-            <Text style={[styles.etiket, { color: c.textMuted }]}>SÜRÜŞ TÜRÜ</Text>
+            <Text style={[styles.etiket, { color: c.textMuted }]}>İLAN TÜRÜ</Text>
             <View style={styles.hapler}>
-              <Hap etiket="Anlık Sürüş" ikon="gps" secili={!planli} onPress={() => setPlanli(false)} />
-              <Hap etiket="Planlı Sürüş" ikon="saat" secili={planli} onPress={() => setPlanli(true)} />
+              <Hap etiket="Yolcu arıyorum" ikon="motor" secili={yolcuTuru === 'al'} onPress={() => setYolcuTuru('al')} />
+              <Hap etiket="Yolcu olmak istiyorum" ikon="el" secili={yolcuTuru === 'ol'} onPress={() => setYolcuTuru('ol')} />
             </View>
             <Text style={[styles.altYazi, { color: c.textMuted }]}>
-              {planli ? 'İleri bir saatte, belirlediğin konumda buluşma kur.' : 'Şimdi çıkıyorsun: buluşma hemen haritada görünür.'}
+              {yolcuTuru === 'al'
+                ? 'Motorunda yolcu almak istiyorsun. İstek gelince profile bakıp onaylarsın.'
+                : yolcuTuru === 'ol'
+                  ? 'Bir motorcunun arkasında yolcu olmak istiyorsun. İlana yanıt veren motorcular sana yazar.'
+                  : 'İlanın türünü seç.'}
+            </Text>
+            <Text style={[styles.altYazi, { color: c.textMuted }]}>Buluşmayı halka açık bir yerde yap, kask kullan. Ücret karşılığı taşıma yapılmaz; ilanlar gönüllüdür.</Text>
+          </>
+        ) : null}
+
+        {zamanli ? (
+          <>
+            <Text style={[styles.etiket, { color: c.textMuted }]}>{yolcu ? 'ZAMAN' : 'SÜRÜŞ TÜRÜ'}</Text>
+            <View style={styles.hapler}>
+              <Hap etiket={yolcu ? 'Şimdi' : 'Anlık Sürüş'} ikon="gps" secili={!planli} onPress={() => setPlanli(false)} />
+              <Hap etiket={yolcu ? 'İleri bir saat' : 'Planlı Sürüş'} ikon="saat" secili={planli} onPress={() => setPlanli(true)} />
+            </View>
+            <Text style={[styles.altYazi, { color: c.textMuted }]}>
+              {yolcu ? (planli ? 'İleri bir saat ve buluşma konumu seç.' : 'Şimdi çıkıyorsun: ilan hemen akışta görünür.') : planli ? 'İleri bir saatte, belirlediğin konumda buluşma kur.' : 'Şimdi çıkıyorsun: buluşma hemen haritada görünür.'}
             </Text>
             {planli ? (
               <>
@@ -237,7 +284,7 @@ export default function YeniGonderi() {
           </>
         ) : null}
 
-        <Text style={[styles.etiket, { color: c.textMuted }]}>KONUM</Text>
+        <Text style={[styles.etiket, { color: c.textMuted }]}>{konumZorunlu ? 'KONUM (ZORUNLU)' : 'KONUM'}</Text>
         <View style={styles.konumSatiri}>
           <Pressable
             onPress={() => setHaritaAcik(true)}
@@ -306,7 +353,7 @@ export default function YeniGonderi() {
         <Dugme etiket={mesgul ? 'Paylaşılıyor...' : 'Paylaş'} ikon="gonder" onPress={paylas} pasif={!hazir || mesgul} />
         {!hazir ? (
           <Text style={[styles.ipucu, { color: c.textMuted }]}>
-            {planliEksik ? 'Planlı sürüş için konum yaz ve ileri bir saat seç.' : yolUyarisi && !uyariTuru ? 'Uyarının türünü seç.' : 'Kategori seç ve bir şeyler yaz.'}
+            {konumEksik ? (yolUyarisi ? 'Uyarı için haritadan konum pinle.' : yolcu ? 'Yolcu ilanı için buluşma konumunu pinle.' : 'Sürüş için haritadan konum pinle.') : planliEksik ? 'Planlı sürüş için ileri bir saat seç.' : yolUyarisi && !uyariTuru ? 'Uyarının türünü seç.' : yolcu && !yolcuTuru ? 'İlan türünü seç.' : 'Kategori seç ve bir şeyler yaz.'}
           </Text>
         ) : null}
       </View>
@@ -336,9 +383,12 @@ const styles = StyleSheet.create({
   anonimBaslik: { fontSize: 16, fontWeight: '800' },
   altYazi: { fontSize: 13 },
   etiket: { fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginTop: spacing.sm },
+  segment: { flexDirection: 'row', gap: spacing.xs, padding: 4, borderRadius: radius.lg, borderWidth: 1 },
+  segmentHucre: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1.5, borderColor: 'transparent', paddingHorizontal: 2 },
+  segmentYazi: { fontSize: 14, fontWeight: '800', textAlign: 'center' },
   hapler: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   uyariSatiri: { flexDirection: 'row', gap: spacing.sm },
-  uyariHap: { flex: 1, paddingHorizontal: spacing.sm },
+  uyariHap: { flex: 1, paddingHorizontal: spacing.sm, justifyContent: 'center' },
   konumSatiri: { flexDirection: 'row', gap: spacing.sm },
   girdiKap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, borderRadius: radius.md, borderWidth: 1, paddingHorizontal: spacing.md },
   girdi: { flex: 1, fontSize: 15, paddingVertical: 0 },

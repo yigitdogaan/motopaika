@@ -34,7 +34,7 @@ const SAYFALAR: Sayfa[] = [
     ikon: 'harita',
     baslik: 'Harita ve garaj',
     metin: 'Aktif sürüşleri haritada gör, kendi motorlarını garajına ekle.',
-    maddeler: ['Harita sekmesinde aktif sürüş pinleri', 'Profil ve Garaj: motorların, rozetlerin', 'Mesajlar: sürüş arkadaşlarınla yazış'],
+    maddeler: ['Harita sekmesinde aktif sürüş pinleri', 'Profil ve Garaj: motorların ve gönderilerin', 'Mesajlar: sürüş arkadaşlarınla yazış'],
   },
 ];
 
@@ -45,6 +45,13 @@ export default function Karsilama() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  // Sayfa alanının gerçek yüksekliği ölçülür; içerik buna göre ölçeklenir ve alanın ortasına oturur (düğme içerikten kopmaz).
+  const [listeH, setListeH] = useState(0);
+  const olc = listeH === 0 ? { ikon: 44, kap: 96, bosluk: spacing.lg, baslik: 28, metin: 16, serit: true } : listeH < 470 ? { ikon: 30, kap: 66, bosluk: spacing.sm, baslik: 22, metin: 14.5, serit: false } : listeH < 600 ? { ikon: 36, kap: 78, bosluk: spacing.md, baslik: 25, metin: 15, serit: false } : { ikon: 44, kap: 96, bosluk: spacing.lg, baslik: 28, metin: 16, serit: true };
+  const sayfaStil = [styles.sayfa, { width, height: listeH || undefined, gap: olc.bosluk }];
+  const ikonKapStil = [styles.ikonKap, { width: olc.kap, height: olc.kap, borderRadius: olc.kap / 2, backgroundColor: c.surface, borderColor: c.primary }];
+  const baslikStil = [styles.baslik, { color: c.text, fontFamily: fontSerif, fontSize: olc.baslik }];
+  const metinStil = [styles.metin, { color: c.textMuted, fontSize: olc.metin, lineHeight: olc.metin * 1.45 }];
   const { tamamla } = useKarsilama();
   const { kullanici } = useOturum();
   // Şehir adımı (isteğe bağlı): seçilen şehir hemen profile yazılır.
@@ -100,13 +107,13 @@ export default function Karsilama() {
   const bildirimIste = async () => setBildirimIzni((await pushAc()) ? 'tamam' : 'red');
 
   const IzinSayfasi = () => (
-        <View style={[styles.sayfa, { width }]}>
-          <YolSeridi adet={7} style={styles.seridi} />
-          <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.primary }]}>
-            <Ikon ad="konum" boyut={44} renk={c.primary} />
+        <View style={sayfaStil}>
+          {olc.serit ? <YolSeridi adet={7} style={styles.seridi} /> : null}
+          <View style={ikonKapStil}>
+            <Ikon ad="konum" boyut={olc.ikon} renk={c.primary} />
           </View>
-          <Text style={[styles.baslik, { color: c.text, fontFamily: fontSerif }]}>Son bir adım</Text>
-          <Text style={[styles.metin, { color: c.textMuted }]}>İzinler isteğe bağlı. Sonradan Ayarlar'dan değiştirebilirsin.</Text>
+          <Text style={baslikStil}>Son bir adım</Text>
+          <Text style={metinStil}>İzinler isteğe bağlı. Sonradan Ayarlar'dan değiştirebilirsin.</Text>
           <View style={styles.maddeler}>
             <IzinSatiri
               ikon="konum"
@@ -127,13 +134,13 @@ export default function Karsilama() {
   );
 
   const sehirSayfasi = () => (
-    <View style={[styles.sayfa, { width }]}>
-          <YolSeridi adet={7} style={styles.seridi} />
-      <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.primary }]}>
-        <Ikon ad="konum" boyut={44} renk={c.primary} />
+    <View style={sayfaStil}>
+          {olc.serit ? <YolSeridi adet={7} style={styles.seridi} /> : null}
+      <View style={ikonKapStil}>
+        <Ikon ad="konum" boyut={olc.ikon} renk={c.primary} />
       </View>
-      <Text style={[styles.baslik, { color: c.text, fontFamily: fontSerif }]}>Şehrin neresi?</Text>
-      <Text style={[styles.metin, { color: c.textMuted }]}>İstersen şehrini seç; şehrindeki sürüşleri ve duyuruları öne çıkarırız. Boş geçebilirsin.</Text>
+      <Text style={baslikStil}>Şehrin neresi?</Text>
+      <Text style={metinStil}>İstersen şehrini seç; şehrindeki sürüşleri ve duyuruları öne çıkarırız. Boş geçebilirsin.</Text>
       <View style={styles.maddeler}>
         <TextInput
           value={sehirAra}
@@ -165,7 +172,7 @@ export default function Karsilama() {
   return (
     <KeyboardAvoidingView
       behavior="padding"
-      style={[styles.kap, { backgroundColor: c.bg, paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg }]}>
+      style={[styles.kap, { backgroundColor: c.bg, paddingTop: insets.top + spacing.md, paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.xl }]}>
       <View style={styles.ust}>
         {!son ? (
           <Pressable onPress={bitir} hitSlop={12} accessibilityRole="button" accessibilityLabel="Turu atla">
@@ -181,6 +188,7 @@ export default function Karsilama() {
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={kaydi}
         style={styles.sayfalar}
+        onLayout={(e) => setListeH(Math.round(e.nativeEvent.layout.height))}
         extraData={[konumIzni, bildirimIzni]}
         data={[...SAYFALAR.map((_, i) => i), SAYFALAR.length, SAYFALAR.length + 1]}
         keyboardShouldPersistTaps="handled"
@@ -191,13 +199,13 @@ export default function Karsilama() {
           if (item === SAYFALAR.length) return sehirSayfasi();
           if (!s) return <IzinSayfasi />;
           return (
-            <View style={[styles.sayfa, { width }]}>
-          <YolSeridi adet={7} style={styles.seridi} />
-              <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.primary }]}>
-                {s.ikon === 'selam' ? <ZaferIsareti boyut={44} renk={c.primary} fon={c.surface} dolu /> : <Ikon ad={s.ikon} boyut={44} renk={c.primary} />}
+            <View style={sayfaStil}>
+          {olc.serit ? <YolSeridi adet={7} style={styles.seridi} /> : null}
+              <View style={ikonKapStil}>
+                {s.ikon === 'selam' ? <ZaferIsareti boyut={olc.ikon} renk={c.primary} fon={c.surface} dolu /> : <Ikon ad={s.ikon} boyut={olc.ikon} renk={c.primary} />}
               </View>
-              <Text style={[styles.baslik, { color: c.text, fontFamily: fontSerif }]}>{s.baslik}</Text>
-              <Text style={[styles.metin, { color: c.textMuted }]}>{s.metin}</Text>
+              <Text style={baslikStil}>{s.baslik}</Text>
+              <Text style={metinStil}>{s.metin}</Text>
               <View style={styles.maddeler}>
                 {s.maddeler.map((m) => (
                   <View key={m} style={[styles.madde, { backgroundColor: c.surface, borderColor: c.border }]}>
@@ -249,7 +257,7 @@ const styles = StyleSheet.create({
   ust: { height: 32, alignItems: 'flex-end', paddingHorizontal: spacing.xl, justifyContent: 'center' },
   atla: { fontSize: 15, fontWeight: '700' },
   sayfalar: { flex: 1 },
-  sayfa: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, gap: spacing.lg },
+  sayfa: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
   seridi: { width: 170, alignSelf: 'center' },
   ikonKap: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   baslik: { fontSize: 28, fontWeight: '800', textAlign: 'center' },
@@ -266,7 +274,7 @@ const styles = StyleSheet.create({
   sehirHaplar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
   sehirHap: { paddingHorizontal: spacing.lg, paddingVertical: 9, borderRadius: radius.full, borderWidth: 1.5 },
   sehirHapYazi: { fontSize: 14.5, fontWeight: '700' },
-  noktalar: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: spacing.lg },
+  noktalar: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: spacing.sm, paddingBottom: spacing.lg },
   nokta: { height: 8, borderRadius: 4 },
   alt: { paddingHorizontal: spacing.xl },
 });

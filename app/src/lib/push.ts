@@ -68,6 +68,7 @@ type PushVeri = { tur?: string; postId?: string | null; odaId?: string | null; a
 export function pushHedef(veri: PushVeri | null | undefined): string {
   if (veri?.odaId) return `/sohbet/${veri.odaId}`;
   if (veri?.postId && (veri.tur === 'salute' || veri.tur === 'comment' || veri.tur === 'comment_reply' || veri.tur === 'follow_post')) return `/gonderi/${veri.postId}`;
+  if (veri?.tur === 'staff_urgent' || veri?.tur === 'staff_overdue' || veri?.tur === 'staff_digest') return '/yonetim';
   if (veri?.tur === 'new_follower' && veri.aktorId) return `/profil/${veri.aktorId}`;
   return '/bildirimler';
 }
