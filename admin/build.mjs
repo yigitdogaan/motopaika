@@ -25,7 +25,7 @@ const opts = {
   format: 'esm', target: 'es2022', jsx: 'automatic', define, loader: { '.css': 'css' }, logLevel: 'info',
 };
 copyFileSync('index.html', 'dist/index.html');
-for (const f of ['favicon.svg', 'favicon-48.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'manifest.webmanifest']) if (existsSync(f)) copyFileSync(f, `dist/${f}`);
+for (const f of ['favicon.svg', 'favicon-48.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'manifest.webmanifest']) if (existsSync(f)) copyFileSync(f, `dist/${f}`);
 
 if (serve) {
   const ctx = await context(opts);
