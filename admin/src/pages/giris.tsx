@@ -13,22 +13,25 @@ export function Giris({ yetkisiz }: { yetkisiz?: boolean }) {
   };
   if (yetkisiz) {
     return (
-      <div className="giris"><div className="kart col">
-        <h2>Yetkin yok</h2>
-        <p className="muted" style={{ margin: 0 }}>Bu hesap yönetim paneli için yetkilendirilmemiş. Bir süper yönetici seni “Yetkililer” bölümünden eklemeli.</p>
-        <button className="btn" onClick={cikisYap}>Çıkış yap</button>
+      <div className="giris"><div className="giris-kutu">
+        <div className="giris-ikon"><Logo yukseklik={22} /></div>
+        <h1>Yetkin yok</h1>
+        <p className="muted">Bu hesap yönetim paneli için yetkilendirilmemiş. Bir süper yönetici seni “Yetkililer” bölümünden eklemeli.</p>
+        <button className="btn buyuk" onClick={cikisYap}>Başka hesapla gir</button>
       </div></div>
     );
   }
   return (
     <div className="giris">
-      <form className="kart col" onSubmit={gonder}>
-        <div className="col" style={{ gap: 6 }}><Logo yukseklik={26} /><div><h2>Yönetim</h2><div className="muted sm">Yalnız yetkili hesaplar</div></div></div>
+      <form className="giris-kutu" onSubmit={gonder}>
+        <div className="giris-ikon"><Logo yukseklik={22} /></div>
+        <h1>Yönetim</h1>
+        <p className="muted">Yalnız yetkili hesaplar. Bir kez giriş yap, çıkış yapana kadar açık kalır.</p>
         {DEMO && <div className="duyuru warning sm">Demo modu: .env tanımlı değil. Herhangi bir e-posta/şifreyle girebilirsin.</div>}
-        <label className="alan">E-posta<input className="girdi" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required={!DEMO} autoFocus /></label>
-        <label className="alan">Şifre<input className="girdi" type="password" autoComplete="current-password" value={sifre} onChange={(e) => setSifre(e.target.value)} required={!DEMO} /></label>
+        <label className="alan">E-posta<input className="girdi buyuk" type="email" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required={!DEMO} autoFocus /></label>
+        <label className="alan">Şifre<input className="girdi buyuk" type="password" autoComplete="current-password" value={sifre} onChange={(e) => setSifre(e.target.value)} required={!DEMO} /></label>
         {hata && <div className="hata-kutu">{hata}</div>}
-        <button className="btn birincil" disabled={mesgul}>{mesgul ? 'Giriş yapılıyor…' : 'Giriş yap'}</button>
+        <button className="btn birincil buyuk" disabled={mesgul}>{mesgul ? 'Giriş yapılıyor…' : 'Giriş yap'}</button>
       </form>
     </div>
   );

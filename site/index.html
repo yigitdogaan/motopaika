@@ -1,472 +1,600 @@
 <!doctype html>
-<html lang="tr"><head>
+<html lang="tr">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#121212">
+<title>Roteri · Motorcuların uygulaması</title>
+<meta name="description" content="Roteri, Türkiye'deki motorcuları buluşturan ücretsiz uygulama. Sürüş kur, artçı bul, yol uyarılarını gör, teknik soru sor, haftalık ligde yarış. App Store ve Google Play'de.">
+<meta name="theme-color" content="#0B0B0C">
 <meta name="color-scheme" content="dark">
-<title>Roteri · Motorcuların topluluğu</title>
-<meta name="description" content="Roteri: Türkiye'nin motosiklet topluluğu. Birlikte sürüş kur, haritada aktif sürüşleri gör, motorunu garajında sergile.">
-<link rel="canonical" href="https://roteri.app/">
-<meta property="og:title" content="Roteri · Motorcuların topluluğu">
-<meta property="og:description" content="Birlikte sürüş kur, haritada aktif sürüşleri gör, motorunu garajında sergile.">
+<meta name="apple-itunes-app" content="app-id=6834788440">
+<meta property="og:title" content="Roteri · Motorcuların uygulaması">
+<meta property="og:description" content="Sürüş kur, artçı bul, yol uyarılarını gör. Ücretsiz, App Store ve Google Play'de.">
 <meta property="og:url" content="https://roteri.app/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="tr_TR">
+<meta property="og:image" content="https://roteri.app/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://roteri.app/">
+<link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap&subset=latin-ext" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"MobileApplication","name":"Roteri","operatingSystem":"iOS, Android","applicationCategory":"SocialNetworkingApplication","inLanguage":"tr","url":"https://roteri.app/","offers":{"@type":"Offer","price":"0","priceCurrency":"TRY"},"downloadUrl":["https://apps.apple.com/tr/app/roteri-motorsiklet-platformu/id6834788440","https://play.google.com/store/apps/details?id=app.roteri.mobil"]}
+</script>
 <style>
-:root{color-scheme:dark;
-  --bg:#121212;--bg2:#181818;--card:#1E1E1E;--line:#2C2C2C;--text:#F4F1EA;--mute:#A09B90;
-  --y:#FFB800;--y-ink:#1A1400;--uyari:#FF5A36;--teknik:#38BDF8;--geyik:#A78BFA;
-  --phone:#0B0B0B;--shadow:0 30px 80px -30px rgba(0,0,0,.8);
-  --serif:'Fraunces',Georgia,serif;--sans:'Inter',system-ui,sans-serif}
+:root{
+  --bg:#0B0B0C;--s1:#131315;--s2:#1A1A1D;--s3:#222226;--line:#2A2A2F;
+  --tx:#F4F2EE;--mut:#A3A09A;--dim:#6E6B66;
+  --y:#FFB800;--y2:#FFD25E;--g:#2FD08A;--r:#FF5B4F;--b:#5B8CFF;
+  --disp:"Bricolage Grotesque",Inter,system-ui,sans-serif;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --rad:22px;--w:1200px;
+}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;background:var(--bg)}
-body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--tx);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1160px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-left))}
-section{padding:96px 0;position:relative}
-h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.1;letter-spacing:-.02em}
-h1{font-size:clamp(2.6rem,6.4vw,5rem)}
-h2{font-size:clamp(2rem,4.2vw,3.2rem);margin-bottom:16px}
-h3{font-size:1.3rem;margin-bottom:8px}
-.eyebrow{display:inline-block;font-size:.78rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--y);margin-bottom:14px}
-.lead{color:var(--mute);font-size:1.12rem;max-width:62ch}
+::selection{background:var(--y);color:#111}
+.wrap{max-width:var(--w);margin:0 auto;padding:0 24px}
+.disp{font-family:var(--disp);letter-spacing:-.03em;line-height:1.02;font-weight:800}
 .y{color:var(--y)}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 24px;border-radius:999px;font-weight:600;font-size:.98rem;border:1px solid var(--line);transition:.2s;cursor:pointer;background:transparent;color:var(--text);font-family:inherit}
-.btn.pri{background:var(--y);color:var(--y-ink);border-color:var(--y)}
-.btn:hover{transform:translateY(-2px)}
-.btn.pri:hover{box-shadow:0 10px 30px -8px var(--y)}
-nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(18,18,18,.82);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;align-items:center;justify-content:space-between;height:66px;gap:16px}
-.logo{display:flex;align-items:center}
-.logo svg{height:20px;width:auto;fill:var(--text);display:block}.logo svg .r1{fill:var(--y)}
-.links{display:flex;gap:24px;font-size:.92rem;color:var(--mute)}
-.links a:hover{color:var(--text)}
-@media(max-width:980px){.links{display:none}}
-.hero{padding:70px 0 40px;overflow:hidden}
-.hero::before{content:"";position:absolute;width:720px;height:720px;right:-200px;top:-140px;background:radial-gradient(circle,rgba(255,184,0,.26),transparent 65%);pointer-events:none}
-.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
-@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
-.hero p.lead{margin:22px 0 32px}
-.cta-row{display:flex;gap:12px;flex-wrap:wrap}
-.stats{display:flex;gap:34px;margin-top:44px;flex-wrap:wrap}
-.stats b{font-family:var(--serif);font-size:2rem;display:block;color:var(--y)}
-.stats span{font-size:.85rem;color:var(--mute)}
-/* telefon + ekran maketleri */
-.phone{width:270px;aspect-ratio:9/18.5;background:var(--phone);border-radius:38px;padding:9px;box-shadow:var(--shadow);border:1px solid #333;position:relative;flex:none}
-.phone::before{content:"";position:absolute;top:16px;left:50%;transform:translateX(-50%);width:70px;height:18px;border-radius:12px;background:#000;z-index:5}
-.scr{width:100%;height:100%;border-radius:30px;background:#121212;color:#F4F1EA;overflow:hidden;padding:40px 11px 10px;display:flex;flex-direction:column;gap:8px;font-size:10.5px;line-height:1.4;position:relative;font-family:var(--sans)}
-.top{display:flex;justify-content:space-between;align-items:center;height:30px;flex:none}
-.top .lg svg{height:11px;width:auto;fill:#F4F1EA;display:block}.top .lg svg .r1{fill:#FFB800}
-.top .lg{text-align:center;line-height:1}.top .lg small{display:block;font-size:6px;letter-spacing:.2em;color:#8d887d;margin-top:3px}
-.ib{width:26px;height:26px;border-radius:50%;border:1px solid #333;display:grid;place-items:center;background:#181818;flex:none}
-.ib svg{width:13px;height:13px;stroke:#F4F1EA;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.ttl{font-family:var(--serif);font-weight:700;font-size:16px;text-align:center;flex:none}
-.chips{display:flex;gap:5px;flex-wrap:nowrap;overflow:hidden;flex:none}
-.chips.c{justify-content:center}
-.chip{padding:4px 9px;border-radius:99px;font-size:9px;font-weight:600;border:1px solid #333;white-space:nowrap;color:#c8c3b8}
-.chip.on{background:#FFB800;color:#1A1400;border-color:#FFB800}
-.chip.cu{border-color:#FF5A3688}.chip.cy{border-color:#FFB80088}.chip.cg{border-color:#A78BFA88}.chip.ct{border-color:#38BDF888}
-.pc{background:#1E1E1E;border-radius:14px;padding:9px 10px;border:1px solid #2C2C2C;border-left:3px solid var(--c,#444);flex:none}
-.pc .who{display:flex;gap:7px;align-items:center;margin-bottom:5px}
-.pc .nm{font-weight:700;font-size:10.5px;display:block;line-height:1.2}
-.av{width:22px;height:22px;border-radius:50%;background:#333;display:grid;place-items:center;font-size:9px;font-weight:700;color:#FFB800;flex:none}
-.av.lg2{width:30px;height:30px;font-size:12px}
-.pc small,.mut{color:#8d887d;font-size:8.5px;display:block}
-.pc .who .tag{margin:0 0 0 auto}
-.tag{display:inline-block;font-size:8px;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:99px;border:1px solid currentColor;flex:none}
-.tag.u{background:#FF5A3622;color:#FF5A36}.tag.s{background:#FFB80022;color:#FFB800}.tag.g{background:#A78BFA22;color:#A78BFA}.tag.t{background:#38BDF822;color:#38BDF8}
-.acts{display:flex;gap:5px;margin-top:7px;align-items:center}
-.ab{border:1px solid #333;border-radius:99px;padding:3px 9px;font-size:9px;font-weight:600;color:#c8c3b8;background:#181818}
-.pbtn{background:#FFB800;color:#1A1400;text-align:center;padding:7px;border-radius:99px;font-weight:800;font-size:10px;flex:none}
-.pbtn.o{background:transparent;border:1px solid #444;color:#ddd;font-weight:600}
-.exp{display:flex;gap:6px;align-items:center;background:#181818;border:1px solid #2a2a2a;border-radius:12px;padding:8px 10px;color:#8d887d;font-size:9px;flex:none}
-.exp b{color:#aaa7a0}
-.tabw{margin-top:auto;display:flex;gap:8px;align-items:center;position:relative;flex:none}
-.tabbar{flex:1;display:flex;justify-content:space-around;align-items:center;height:42px;border-radius:99px;background:#1b1b1b;border:1px solid #2C2C2C}
-.tabbar svg{width:16px;height:16px;stroke:#8d887d;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tabbar svg.on{stroke:#FFB800}
-.fab{width:42px;height:42px;border-radius:50%;background:#FFB800;display:grid;place-items:center;flex:none}
-.fab svg{width:18px;height:18px;stroke:#1A1400;fill:none;stroke-width:2.4;stroke-linecap:round}
-.flt{position:absolute;right:2px;bottom:52px;width:34px;height:34px;border-radius:50%;background:#262626;border:1px solid #3a3a3a;display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.5)}
-.flt svg{width:15px;height:15px;stroke:#F4F1EA;fill:none;stroke-width:1.9;stroke-linecap:round}
-.flt i{position:absolute;top:-2px;right:-2px;width:11px;height:11px;border-radius:50%;background:#FFB800;color:#1A1400;font:800 7px/11px var(--sans);text-align:center;font-style:normal}
-.map{flex:1;border-radius:14px;background:#171d18;position:relative;overflow:hidden;border:1px solid #2c2c2c;min-height:0}
-.map svg.bg{position:absolute;inset:0;width:100%;height:100%}
-.pin{position:absolute;width:14px;height:14px;border-radius:50% 50% 50% 0;background:#FFB800;transform:rotate(-45deg);border:2px solid #1A1400}
-.pin.u{background:#FF5A36}.pin.t{background:#38BDF8}
-.pill{align-self:center;background:#1E1E1Ee6;border:1px solid #3a3a3a;border-radius:99px;padding:5px 12px;font-weight:700;font-size:9.5px;display:flex;gap:6px;align-items:center;flex:none;z-index:2}
-.pill i{width:7px;height:7px;border-radius:50%;background:#35D07F;box-shadow:0 0 0 3px #35D07F33;display:block}
-.sheet{background:#1E1E1E;border:1px solid #2C2C2C;border-radius:14px;padding:10px;flex:none}
-.bub{max-width:80%;padding:7px 10px;border-radius:14px;font-size:10px}
-.bub.l{background:#262626;border-bottom-left-radius:4px}
-.bub.r{background:#FFB800;color:#1A1400;margin-left:auto;border-bottom-right-radius:4px}
-.bub small{display:block;color:#FFB800;font-size:8px;font-weight:700;margin-bottom:1px}
-.row{display:flex;justify-content:space-between;align-items:center}
-.li{display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid #222;flex:none}
-.li .t{flex:1;min-width:0}.li b{display:block;font-size:10.5px}.li span{color:#8d887d;font-size:9px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dot{min-width:15px;height:15px;border-radius:99px;background:#FFB800;color:#1A1400;font-size:8px;font-weight:800;display:grid;place-items:center;padding:0 4px}
-.seg{display:flex;background:#1b1b1b;border:1px solid #2C2C2C;border-radius:99px;padding:3px;flex:none}
-.seg span{flex:1;text-align:center;padding:5px;border-radius:99px;font-size:9.5px;font-weight:700;color:#8d887d}.seg span.on{background:#FFB800;color:#1A1400}
-.step{display:flex;align-items:center;justify-content:center;gap:6px;background:#1b1b1b;border:1px solid #2C2C2C;border-radius:14px;height:44px;flex:none}
-.step .n{font:700 20px var(--serif);min-width:30px;text-align:center}
-.step .ar{width:24px;height:24px;border-radius:50%;background:#262626;display:grid;place-items:center;color:#FFB800;font-weight:800;font-size:12px}
-.step .cl{font:700 18px var(--serif);color:#8d887d}
-.lbl{font-size:8.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#8d887d;flex:none}
-.big{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:0 6px}
-.big .ic{width:84px;height:84px;border-radius:26px;background:#FFB80022;display:grid;place-items:center}
-.big .ic svg{width:40px;height:40px;stroke:#FFB800;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.big h4{font:700 19px/1.15 var(--serif)}
-.big p{color:#a8a398;font-size:10px}
-.dots{display:flex;gap:5px;justify-content:center;flex:none}.dots i{width:6px;height:6px;border-radius:50%;background:#3a3a3a}.dots i.on{width:18px;border-radius:99px;background:#FFB800}
-.perm{display:flex;align-items:center;gap:8px;background:#1E1E1E;border:1px solid #2C2C2C;border-radius:12px;padding:9px 10px;text-align:left;width:100%}
-.perm b{display:block;font-size:10px}.perm span{color:#8d887d;font-size:8.5px}
-.perm .on{margin-left:auto;background:#FFB800;color:#1A1400;font-weight:800;font-size:9px;padding:4px 11px;border-radius:99px}
-.prof{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;text-align:center}
-.prof .av{width:52px;height:52px;font-size:20px}
-.kv{display:flex;justify-content:space-around;flex:none;background:#1b1b1b;border:1px solid #2C2C2C;border-radius:14px;padding:8px}
-.kv div{text-align:center}.kv b{display:block;font:700 15px var(--serif);color:#FFB800}.kv span{font-size:8px;color:#8d887d}
-.comp{background:#1E1E1E;border:1px solid #FFB80055;border-radius:14px;padding:10px;flex:none}
-.bar{height:5px;border-radius:9px;background:#2C2C2C;margin:7px 0;overflow:hidden}.bar i{display:block;height:100%;width:50%;background:#FFB800;border-radius:9px}
-.ck{display:flex;gap:6px;align-items:center;font-size:9.5px;padding:2px 0;color:#c8c3b8}.ck u{width:13px;height:13px;border-radius:50%;border:1.5px solid #555;display:block;flex:none;text-decoration:none}
-.ck.d u{background:#FFB800;border-color:#FFB800;position:relative}.ck.d u::after{content:"✓";position:absolute;inset:0;font-size:8px;line-height:10px;text-align:center;color:#1A1400;font-weight:800}
-.ck.d{color:#8d887d}
-.garaj{display:flex;gap:8px;align-items:center;background:#1E1E1E;border:1px solid #2C2C2C;border-radius:12px;padding:8px;flex:none}
-.garaj .ph{width:44px;height:34px;border-radius:8px;background:linear-gradient(135deg,#2a2a2a,#3a3326);display:grid;place-items:center}
-.garaj .ph svg{width:22px;height:22px;stroke:#FFB800;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.float{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;font-size:.82rem;box-shadow:var(--shadow);font-weight:500;z-index:6}
-.hero-art{position:relative;display:flex;justify-content:center;min-height:560px}
-.hero-art .phone{transform:rotate(3deg)}
-.hero-art .phone.b{position:absolute;left:0;top:70px;transform:rotate(-7deg) scale(.86);z-index:0;opacity:.95}
-@media(max-width:560px){.hero-art .phone.b{display:none}.float{display:none}}
-.grid{display:grid;gap:18px}
-.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
-@media(max-width:900px){.g3,.g4{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:600px){.g3,.g4,.g2{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px;transition:.25s}
-.card:hover{transform:translateY(-4px);border-color:rgba(255,184,0,.5)}
-.card p{color:var(--mute);font-size:.96rem}
-.ico{width:46px;height:46px;border-radius:14px;background:rgba(255,184,0,.16);display:grid;place-items:center;margin-bottom:16px}
-.i{width:1.4em;height:1.4em;color:var(--y);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.3em}
-.alt{background:var(--bg2)}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center}
-.split.rev .txt{order:2}
-@media(max-width:900px){.split{grid-template-columns:1fr;gap:36px}.split.rev .txt{order:0}}
-.split .art{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
-ul.chk{list-style:none;margin-top:22px;display:grid;gap:12px}
-ul.chk li{padding-left:30px;position:relative;color:var(--mute)}
-ul.chk li b{color:var(--text);font-weight:600}
-ul.chk li::before{content:"";position:absolute;left:0;top:4px;width:18px;height:18px;border-radius:50%;background:var(--y)}
-ul.chk li::after{content:"✓";position:absolute;left:4px;top:3px;font-size:.78rem;font-weight:800;color:var(--y-ink)}
-.cat{border-left:4px solid var(--c)}
-.cat .tg{color:var(--c);font-weight:700;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase}
-.steps{display:grid;grid-template-columns:320px 1fr;gap:40px;align-items:center}
-@media(max-width:900px){.steps{grid-template-columns:1fr}}
-.stepbtns{display:grid;gap:10px}
-.stepbtn{text-align:left;padding:18px 20px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--text);font-family:inherit;cursor:pointer;transition:.2s}
-.stepbtn b{display:block;font-size:1rem}
-.stepbtn span{font-size:.86rem;color:var(--mute)}
-.stepbtn.on{border-color:var(--y);background:rgba(255,184,0,.1)}
-.stepbtn em{font-style:normal;color:var(--y);font-weight:700;margin-right:6px}
-.stage{display:flex;justify-content:center;align-items:center}
-.stage .desc{max-width:300px}
-.stage .desc p{color:var(--mute)}
-.pane{display:none;animation:fade .4s}
-.pane.on{display:flex;gap:28px;align-items:center;justify-content:center;flex-wrap:wrap}
-@keyframes fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.tl{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;counter-reset:s}
-@media(max-width:900px){.tl{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.tl{grid-template-columns:1fr}}
-.tl .card{counter-increment:s;padding:24px}
-.tl .card::before{content:counter(s,decimal-leading-zero);font-family:var(--serif);font-size:2.4rem;color:var(--y);display:block;line-height:1;margin-bottom:12px}
-details{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 24px;margin-bottom:12px}
-summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.mut{color:var(--mut)}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--y)}
+.eyebrow::before{content:"";width:18px;height:2px;background:var(--y);border-radius:2px}
+section{position:relative;padding:120px 0}
+h2.disp{font-size:clamp(38px,5.4vw,68px);margin:14px 0 18px}
+.sub{font-size:clamp(17px,1.6vw,19px);color:var(--mut);max-width:620px}
+/* grain */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:.05;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+/* nav */
+nav{position:fixed;top:0;left:0;right:0;z-index:50;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+nav.dolu{background:rgba(11,11,12,.78);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border-color:var(--line)}
+nav .wrap{display:flex;align-items:center;gap:28px;height:72px}
+.logo svg{height:20px;width:auto;fill:var(--tx);display:block}
+.logo .r1{fill:var(--y)}
+nav .links{display:flex;gap:26px;margin-left:auto;font-size:14.5px;color:var(--mut);font-weight:500}
+nav .links a:hover{color:var(--tx)}
+.btn{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:15px;border-radius:999px;padding:12px 22px;transition:transform .2s,background .2s,box-shadow .2s;white-space:nowrap}
+.btn.pri{background:var(--y);color:#111}
+.btn.pri:hover{transform:translateY(-1px);box-shadow:0 10px 30px -10px rgba(255,184,0,.6)}
+.btn.ghost{border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.btn.ghost:hover{border-color:#444}
+
+/* store buttons */
+.stores{display:flex;flex-wrap:wrap;gap:12px}
+.store{display:inline-flex;align-items:center;gap:12px;height:58px;padding:0 22px 0 18px;border-radius:16px;background:#000;border:1px solid #3a3a40;transition:transform .2s,border-color .2s,box-shadow .2s;min-width:190px}
+.store:hover{transform:translateY(-2px);border-color:var(--y);box-shadow:0 14px 34px -14px rgba(255,184,0,.45)}
+.store svg{width:26px;height:26px;flex:none}
+.store span{display:flex;flex-direction:column;line-height:1.1}
+.store small{font-size:11.5px;color:#cfccc6;font-weight:500;letter-spacing:.01em}
+.store b{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.store.lg{height:66px;min-width:214px}.store.lg b{font-size:23px}
+
+/* hero */
+.hero{min-height:100vh;padding:130px 0 60px;display:flex;align-items:center;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center;width:100%}
+.live{display:inline-flex;align-items:center;gap:10px;padding:7px 14px 7px 10px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.03);font-size:13.5px;color:var(--mut);margin-bottom:28px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 rgba(47,208,138,.6);animation:nabiz 2s infinite}
+.live b{color:var(--tx);font-weight:600}
+@keyframes nabiz{70%{box-shadow:0 0 0 9px rgba(47,208,138,0)}100%{box-shadow:0 0 0 0 rgba(47,208,138,0)}}
+.hero h1{font-size:clamp(54px,8.4vw,112px)}
+.hero h1 em{font-style:normal;color:var(--y);position:relative;white-space:nowrap}
+.hero h1 em svg{position:absolute;left:0;right:0;bottom:-.08em;width:100%;height:.22em;overflow:visible}
+.hero h1 em path{stroke:var(--y);stroke-width:5;fill:none;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;animation:ciz 1.4s .5s cubic-bezier(.6,0,.2,1) forwards}
+@keyframes ciz{to{stroke-dashoffset:0}}
+.hero .lead{font-size:clamp(17px,1.7vw,20px);color:var(--mut);max-width:540px;margin:26px 0 34px}
+.hero .lead b{color:var(--tx);font-weight:600}
+.free{margin-top:16px;font-size:13.5px;color:var(--dim);display:flex;gap:16px;flex-wrap:wrap}
+.free span{display:inline-flex;align-items:center;gap:6px}
+.free svg{width:15px;height:15px;stroke:var(--g);fill:none;stroke-width:2.4}
+.stage{position:relative;height:680px}
+.road{position:absolute;inset:-120px -200px -120px -120px;z-index:0;pointer-events:none}
+.road .asf{stroke:#17171a;stroke-width:120;fill:none;stroke-linecap:round}
+.road .ser{stroke:var(--y);stroke-width:4;fill:none;stroke-dasharray:26 30;animation:akis 2.2s linear infinite;opacity:.85}
+@keyframes akis{to{stroke-dashoffset:-112}}
+.phone{position:absolute;width:290px;aspect-ratio:1170/2532;border-radius:46px;padding:9px;background:linear-gradient(145deg,#3a3a3f,#141416 40%,#2b2b30);box-shadow:0 40px 80px -20px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.06) inset}
+.phone img{width:100%;height:100%;object-fit:cover;border-radius:38px;background:#111}
+.phone::after{content:"";position:absolute;top:18px;left:50%;transform:translateX(-50%);width:84px;height:24px;border-radius:20px;background:#000}
+.stage .p1{left:50%;top:20px;transform:translateX(-50%);z-index:3;animation:yuz 7s ease-in-out infinite}
+.stage .p2{left:0;top:110px;transform:rotate(-9deg) scale(.86);z-index:2;opacity:.92}
+.stage .p3{right:-10px;top:130px;transform:rotate(8deg) scale(.86);z-index:2;opacity:.92}
+@keyframes yuz{50%{transform:translateX(-50%) translateY(-12px)}}
+.tag{position:absolute;z-index:4;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;background:rgba(26,26,29,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);font-size:13px;box-shadow:0 20px 40px -16px rgba(0,0,0,.8);animation:yuz2 6s ease-in-out infinite}
+.tag b{display:block;font-size:13.5px}
+.tag small{color:var(--mut);font-size:12px}
+.tag .ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none}
+.tag .ic svg{width:18px;height:18px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tag.t1{left:-10px;top:40px}.tag.t2{right:-24px;bottom:150px;animation-delay:-2s}.tag.t3{left:20px;bottom:70px;animation-delay:-4s}
+@keyframes yuz2{50%{transform:translateY(-8px)}}
+
+/* ticker */
+.ticker{border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;padding:22px 0;background:var(--s1)}
+.ticker .bant{display:flex;gap:44px;width:max-content;animation:kay 38s linear infinite}
+.ticker span{font-family:var(--disp);font-weight:700;font-size:26px;letter-spacing:-.02em;color:#56534e;display:flex;align-items:center;gap:44px;white-space:nowrap}
+.ticker span::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--y)}
+.ticker span:nth-child(3n+1){color:var(--tx)}
+@keyframes kay{to{transform:translateX(-50%)}}
+
+/* manifesto */
+.mani{padding:140px 0 100px}
+.mani p{font-family:var(--disp);font-weight:700;letter-spacing:-.025em;font-size:clamp(30px,4.2vw,54px);line-height:1.12;max-width:1000px}
+.mani p .k{color:#4b4944;transition:color .5s}
+.mani p .k.on{color:var(--tx)}
+.mani p .k.on.y{color:var(--y)}
+
+/* week */
+.hafta .ust{max-width:760px;margin-bottom:40px}
+.hafta .izgara{display:grid;grid-template-columns:1fr 1fr;gap:80px;align-items:start}
+.yapis{position:sticky;top:110px;height:calc(100vh - 140px);max-height:760px;display:flex;align-items:center;justify-content:center}
+.yapis .phone{position:relative;width:min(330px,80%)}
+.yapis .phone img{position:absolute;inset:9px;width:calc(100% - 18px);height:calc(100% - 18px);opacity:0;transform:scale(1.03);transition:opacity .55s,transform .55s}
+.yapis .phone img.on{opacity:1;transform:none}
+.yapis .halka{position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(255,184,0,.16),transparent 62%);transition:background .6s}
+.gunler{padding:6vh 0 20vh}
+.gun{min-height:72vh;display:flex;flex-direction:column;justify-content:center;opacity:.28;transition:opacity .5s}
+.gun.on{opacity:1}
+.gun .ad{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.gun .ad b{font-size:12.5px;font-weight:700;letter-spacing:.12em;background:var(--y);color:#111;border-radius:8px;padding:5px 10px}
+.gun .ad span{font-size:13px;color:var(--mut);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.gun h3{font-family:var(--disp);font-size:clamp(30px,3.4vw,44px);letter-spacing:-.03em;line-height:1.05;margin-bottom:16px}
+.gun p{color:var(--mut);font-size:17.5px;max-width:470px}
+.gun ul{list-style:none;margin-top:20px;display:grid;gap:10px}
+.gun li{display:flex;gap:10px;align-items:flex-start;font-size:15.5px;color:#d9d6d0}
+.gun li::before{content:"";width:18px;height:18px;flex:none;margin-top:3px;border-radius:6px;background:var(--s3) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFB800' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 12.5l4 4 8-9'/></svg>") center/12px no-repeat}
+.gun .mob{display:none}
+
+/* bento */
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-top:56px}
+.kart{position:relative;overflow:hidden;background:var(--s1);border:1px solid var(--line);border-radius:var(--rad);padding:30px;transition:border-color .3s,transform .3s}
+.kart:hover{border-color:#3c3c42;transform:translateY(-3px)}
+.kart h3{font-family:var(--disp);font-size:25px;letter-spacing:-.02em;line-height:1.1;margin:18px 0 10px}
+.kart p{color:var(--mut);font-size:15.5px}
+.kart .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--s3)}
+.kart .ic svg{width:23px;height:23px;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}
+.kart.buyuk{display:grid;grid-template-columns:1.1fr .9fr;gap:20px;padding:34px 0 0 34px;min-height:380px}
+.kart.buyuk .metin{padding-bottom:34px}
+.kart.buyuk .ekran{align-self:end;justify-self:center;width:240px;border-radius:30px 30px 0 0;overflow:hidden;border:8px solid #2a2a2e;border-bottom:0;box-shadow:0 -20px 60px -20px rgba(255,184,0,.25)}
+.kart.buyuk .ekran img{width:100%;height:330px;object-fit:cover;object-position:top}
+.rozet{display:inline-block;margin-top:16px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;background:rgba(47,208,138,.12);color:var(--g)}
+.hava{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.hava span{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:7px 11px;border-radius:10px;background:var(--s2);border:1px solid var(--line);color:#d9d6d0}
+.oy{display:flex;gap:8px;margin-top:20px}
+.oy span{flex:1;text-align:center;font-size:13.5px;font-weight:600;padding:10px;border-radius:12px}
+.oy .a{border:1.5px solid var(--r);color:var(--r);background:rgba(255,91,79,.08)}
+.oy .b{border:1.5px solid var(--g);color:var(--g);background:rgba(47,208,138,.08)}
+.karne{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.karne div{background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.karne b{font-family:var(--disp);font-size:26px;display:block;line-height:1}
+.karne small{color:var(--mut);font-size:12.5px}
+
+/* story */
+.hikaye{background:var(--s1);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.adimlar{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin-top:64px;position:relative}
+.adimlar::before{content:"";position:absolute;top:27px;left:10%;right:10%;height:2px;background:repeating-linear-gradient(90deg,var(--y) 0 14px,transparent 14px 26px);opacity:.6}
+.adim{text-align:center;padding:0 12px;position:relative}
+.adim .no{width:56px;height:56px;margin:0 auto 22px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:2px solid var(--y);font-family:var(--disp);font-weight:800;font-size:20px;color:var(--y);position:relative}
+.adim h4{font-family:var(--disp);font-size:21px;letter-spacing:-.02em;margin-bottom:8px}
+.adim p{color:var(--mut);font-size:14.5px}
+
+/* gallery */
+.galeri{overflow:hidden}
+.serit{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:50px 24px 30px;scrollbar-width:none;cursor:grab}
+.serit::-webkit-scrollbar{display:none}
+.serit figure{flex:none;width:250px;scroll-snap-align:center}
+.serit .ekr{border-radius:34px;padding:7px;background:linear-gradient(145deg,#38383d,#141416 40%,#2b2b30)}
+.serit .ekr img{border-radius:28px;width:100%}
+.serit figcaption{margin-top:14px;font-size:14px;color:var(--mut);text-align:center}
+.serit figcaption b{color:var(--tx);display:block;font-size:15px}
+.serit figure:first-child{margin-left:max(0px,calc((100vw - var(--w))/2))}
+.galeri .ok{display:flex;gap:10px;justify-content:flex-end}
+.galeri .ok button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--s1);color:var(--tx);cursor:pointer;display:grid;place-items:center;transition:border-color .2s}
+.galeri .ok button:hover{border-color:var(--y)}
+.galeri .ok svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.galeri .bas{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+
+/* safety */
+.guv{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:56px}
+.guv .kart{padding:26px}
+.guv .kart h3{font-size:21px;margin-top:16px}
+.kurallar{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+.kurallar span{font-size:14px;padding:9px 14px;border-radius:999px;border:1px solid var(--line);color:#d9d6d0;background:var(--s1)}
+
+/* faq */
+.sss .izgara{display:grid;grid-template-columns:.8fr 1.2fr;gap:60px}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;padding:22px 0;font-size:18px;font-weight:600;display:flex;justify-content:space-between;gap:20px;align-items:center}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"+";color:var(--y);font-size:1.4rem;line-height:1}
-details[open] summary::after{content:"–"}
-details p{color:var(--mute);margin-top:12px}
-details a,.lnk{color:var(--y);text-decoration:underline;text-underline-offset:3px}
-.cta{background:linear-gradient(135deg,var(--y),#ff8a00);color:var(--y-ink);border-radius:36px;padding:70px 32px;text-align:center}
-.cta h2{color:var(--y-ink)}
-.cta p{max-width:52ch;margin:0 auto 28px;opacity:.88}
-.cta .btn{background:#1A1400;color:#FFB800;border-color:#1A1400}
-footer{border-top:1px solid var(--line);padding:40px 0;color:var(--mute);font-size:.9rem}
-footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;align-items:center}
-footer a:hover{color:var(--text)}
-.rv{opacity:0;transform:translateY(24px);transition:.7s}
-.rv.in{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
-.ab{white-space:nowrap}
-.art.two{flex-wrap:nowrap;gap:14px}.art.two .phone{width:250px}
-@media(max-width:620px){.art.two{flex-wrap:wrap}.art.two .phone{width:270px}}
-.phone,.hero-art{max-width:100%}
-html,body{overflow-x:clip}
-.hero{position:relative}
-</style></head>
+summary::after{content:"";width:28px;height:28px;flex:none;border-radius:50%;border:1px solid var(--line);background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFB800' stroke-width='2.4' stroke-linecap='round'><path d='M12 6v12M6 12h12'/></svg>") center/14px no-repeat;transition:transform .3s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{color:var(--mut);padding:0 40px 22px 0;font-size:16px}
+details p a{color:var(--y)}
+
+/* cta */
+.son{padding:140px 0}
+.son .kutu{position:relative;overflow:hidden;border-radius:36px;background:var(--y);color:#111;padding:80px 64px;display:grid;grid-template-columns:1.2fr .8fr;gap:40px;align-items:center}
+.son h2{font-family:var(--disp);font-weight:800;font-size:clamp(44px,6vw,84px);letter-spacing:-.04em;line-height:.98}
+.son p{font-size:18px;margin:20px 0 30px;max-width:480px;color:#3a3020}
+.son .store{background:#111;border-color:#111;color:#fff}
+.son .store:hover{border-color:#000;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)}
+.son .kutu svg.cizgi{position:absolute;right:-60px;top:-40px;width:560px;height:560px;opacity:.16}
+.son .tel{justify-self:center;position:relative}
+.son .tel .phone{position:relative;width:250px;transform:rotate(6deg)}
+.qr{display:flex;align-items:center;gap:14px;margin-top:26px;font-size:14.5px;color:#3a3020}
+.qr img{width:96px;height:96px;border-radius:14px;background:#fff;padding:4px;box-shadow:0 10px 24px -12px rgba(0,0,0,.45)}
+.qr b{display:block;color:#111;font-size:16px}
+
+footer{border-top:1px solid var(--line);padding:56px 0 40px;color:var(--mut);font-size:14.5px}
+footer .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:40px}
+footer h5{color:var(--tx);font-size:14px;margin-bottom:14px}
+footer ul{list-style:none;display:grid;gap:9px}
+footer a:hover{color:var(--tx)}
+footer .alt{grid-column:1/-1;border-top:1px solid var(--line);padding-top:26px;margin-top:10px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;color:var(--dim);font-size:13.5px}
+
+/* reveal */
+.rv{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.rv.on{opacity:1;transform:none}
+
+@media (max-width:1020px){
+  nav .links{display:none}
+  nav .wrap .btn{margin-left:auto}
+  .hero .wrap{grid-template-columns:1fr;text-align:left}
+  .stage{height:560px;margin-top:20px}
+  .stage .p1{width:250px}.stage .p2,.stage .p3{width:230px}
+  .hafta .izgara{grid-template-columns:1fr;gap:0}
+  .yapis{display:none}
+  .gun{min-height:auto;opacity:1;padding:36px 0;border-bottom:1px solid var(--line)}
+  .gun .mob{display:block;width:250px;margin:28px auto 0;border-radius:34px;padding:7px;background:linear-gradient(145deg,#38383d,#141416 40%,#2b2b30)}
+  .gun .mob img{border-radius:28px}
+  .gunler{padding:0}
+  .bento{grid-template-columns:1fr 1fr}
+  .c2,.c3,.c4{grid-column:span 2}
+  .kart.buyuk{grid-template-columns:1fr;padding:30px 30px 0}
+  .adimlar{grid-template-columns:1fr;gap:30px;text-align:left}
+  .adimlar::before{display:none}
+  .adim{display:grid;grid-template-columns:56px 1fr;gap:18px;text-align:left;padding:0}
+  .adim .no{margin:0}
+  .guv{grid-template-columns:1fr 1fr}
+  .sss .izgara{grid-template-columns:1fr;gap:20px}
+  .son .kutu{grid-template-columns:1fr;padding:56px 30px 0}
+  .son .tel{margin-bottom:-90px}
+  .qr{display:none}
+  footer .wrap{grid-template-columns:1fr 1fr}
+}
+@media (max-width:620px){
+  section{padding:84px 0}
+  .wrap{padding:0 20px}
+  .hero{padding-top:110px}
+  .stage{height:470px}
+  .stage .p1{width:215px}.stage .p2{left:-40px;width:200px}.stage .p3{right:-40px;width:200px}
+  .tag.t1{left:-6px;top:10px}.tag.t2{right:-6px;bottom:120px}.tag.t3{display:none}
+  .store{flex:1;min-width:0;padding:0 14px;gap:10px;height:56px}
+  .store b{font-size:17px;white-space:nowrap}.store.lg b{font-size:18px}.store.lg{height:58px;min-width:0}
+  .store svg{width:22px;height:22px}
+  .bento{grid-template-columns:1fr}
+  .c2,.c3,.c4{grid-column:auto}
+  .guv{grid-template-columns:1fr}
+  .ticker span{font-size:20px}
+  .serit figure{width:210px}
+  footer .wrap{grid-template-columns:1fr}
+  .galeri .ok{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .rv{opacity:1;transform:none}
+  .hero h1 em path{stroke-dashoffset:0}
+}
+</style>
+</head>
 <body>
-<nav><div class="wrap">
-  <a href="#top" class="logo" aria-label="Roteri"><svg viewBox="0 0 2349.84 413.5" aria-label="Roteri" role="img"><path d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z" transform="translate(0.00 0) scale(1 1)" class="r1"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20.00 0) scale(1 1)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36.00 0) scale(1 1)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62.00 0) scale(1 1)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0) scale(1 1)"/></svg></a>
-  <div class="links"><a href="#amac">Amaç</a><a href="#akis">Akış</a><a href="#suruser">Sürüşler</a><a href="#harita">Harita</a><a href="#nasil">Nasıl çalışır</a><a href="#ilk">İlk açılış</a><a href="#guvenlik">Güvenlik</a><a href="#sss">SSS</a></div>
-  <a href="#baslayin" class="btn pri" style="padding:10px 20px">Haberdar ol</a>
+
+<nav id="nav"><div class="wrap">
+  <a href="#" class="logo" aria-label="Roteri ana sayfa"><svg viewBox="0 0 2349.84 413.5" role="img" aria-label="Roteri"><path class="r1" d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20 0)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36 0)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62 0)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0)"/></svg></a>
+  <div class="links"><a href="#hafta">Özellikler</a><a href="#daha">Daha fazlası</a><a href="#ekranlar">Ekranlar</a><a href="#guvenlik">Güvenlik</a><a href="#sss">SSS</a></div>
+  <a href="/indir" class="btn pri">Uygulamayı indir</a>
 </div></nav>
 
-<header class="hero" id="top"><div class="wrap">
+<header class="hero"><div class="wrap">
   <div>
-    <span class="eyebrow">Türkiye motorcu topluluğu</span>
-    <h1>Yolda yalnız <span class="y">değilsin.</span></h1>
-    <p class="lead">Roteri; motorcuları yol uyarılarında, sürüş planlarında, teknik sorularda ve sohbette bir araya getiren topluluk uygulaması. Aynı yola çıkan, aynı selamı veren insanlar tek yerde.</p>
-    <div class="cta-row"><a href="#baslayin" class="btn pri">Yakında yayında →</a><a href="#nasil" class="btn">Nasıl çalışır?</a></div>
-    <div class="stats"><div><b>4</b><span>gönderi kategorisi</span></div><div><b>2</b><span>sürüş türü: anlık &amp; planlı</span></div><div><b>1</b><span>garaj, tüm motorların</span></div></div>
+    <div class="live"><i></i><b>Yayında</b> App Store ve Google Play'de</div>
+    <h1 class="disp">Yolda yalnız<br><em>değilsin.<svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 14 C 90 4, 190 18, 280 8 S 380 10, 396 6"/></svg></em></h1>
+    <p class="lead">Roteri, Türkiye'deki motorcuları <b>sürüş planlarında, yol uyarılarında, teknik sorularda ve sohbette</b> buluşturan ücretsiz topluluk uygulaması. Aynı yola çıkan, aynı selamı veren insanlar tek yerde.</p>
+    <div class="stores">
+      <a class="store" href="https://apps.apple.com/tr/app/roteri-motorsiklet-platformu/id6834788440" target="_blank" rel="noopener" aria-label="Roteri'yi App Store'dan indir"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><small>İndir</small><b>App Store</b></span></a>
+      <a class="store" href="https://play.google.com/store/apps/details?id=app.roteri.mobil" target="_blank" rel="noopener" aria-label="Roteri'yi Google Play'den indir"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#00D7FE" d="M3.6 1.8 13.3 12l-9.7 10.2c-.4-.2-.6-.6-.6-1.1V2.9c0-.5.2-.9.6-1.1z"/><path fill="#FFCE00" d="m16.6 15.3-3.3-3.3 3.3-3.3 3.9 2.2c1.1.6 1.1 1.6 0 2.2z"/><path fill="#FF3A44" d="M16.6 15.3 13.3 12l-9.7 10.2c.4.2.9.2 1.4-.1z"/><path fill="#00F076" d="M16.6 8.7 5 1.9c-.5-.3-1-.3-1.4-.1L13.3 12z"/></svg><span><small>İndir</small><b>Google Play</b></span></a>
+    </div>
+    <div class="free"><span><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Ücretsiz</span><span><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>iPhone ve Android</span><span><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Türkçe</span></div>
   </div>
-  <div class="hero-art">
-    <div class="phone b"><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span><div class="ttl">Harita</div><span class="ib"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span></div><div class="pill"><i></i>3 aktif sürüş</div><div class="map"><svg class="bg" viewBox="0 0 250 330" preserveAspectRatio="none"><path d="M-10 250C40 220 70 260 120 210S200 150 270 160" stroke="#2f3b31" stroke-width="7" fill="none"/><path d="M60 -10C70 60 40 120 90 180S150 290 140 340" stroke="#2b332c" stroke-width="5" fill="none"/><path d="M-10 90C60 100 120 60 270 110" stroke="#2b332c" stroke-width="4" fill="none"/><path d="M0 300C60 280 120 320 270 270" stroke="#243a4a" stroke-width="22" fill="none" opacity=".7"/></svg><span class="pin" style="left:70px;top:80px"></span><span class="pin" style="left:150px;top:140px"></span><span class="pin u" style="left:110px;top:200px"></span><span class="pin t" style="left:185px;top:60px"></span></div><div class="sheet"><div class="row"><b style="font-size:11px">Şile sahil turu</b><span class="tag s">PLANLI</span></div><small class="mut" style="margin:2px 0 7px">Pazar 10:00 · Kadıköy iskele · 4 kişi</small><div class="pbtn">Sohbete katıl</div></div><div class="tabw"><div class="tabbar"><svg class="" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="on" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div>
-    <div class="phone "><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><div class="lg"><svg viewBox="0 0 2349.84 413.5" aria-label="Roteri" role="img"><path d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z" transform="translate(0.00 0) scale(1 1)" class="r1"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20.00 0) scale(1 1)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36.00 0) scale(1 1)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62.00 0) scale(1 1)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0) scale(1 1)"/></svg><small>AKIŞ</small></div><span class="ib"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span></div><div class="chips"><span class="chip on">Tümü</span><span class="chip cy">Sürüş</span><span class="chip cg">Sohbet</span><span class="chip cu">Uyarı</span><span class="chip ct">Teknik</span></div><div class="pc" style="--c:#FFB800"><div class="who"><div class="av">M</div><div><span class="nm">mert.xsr</span><small>Yamaha XSR900 · Kadıköy</small></div><span class="tag s">SÜRÜŞ</span></div><div>Şile sahil yolu, kahve molalı tur. Orta tempo, herkes gelsin.</div><small style="margin-top:3px">Pazar 10:00 · 2 saat önce</small><div class="acts"><span class="ab">Selam 4</span><span class="ab">Yorum 2</span><span class="ab" style="margin-left:auto;background:#FFB800;color:#1A1400;border-color:#FFB800">Ben de geliyorum</span></div></div><div class="pc" style="--c:#FF5A36"><div class="who"><div class="av">E</div><div><span class="nm">elif_ct</span><small>Honda CB650R · Maslak</small></div><span class="tag u">UYARI</span></div><div>Kuzey Marmara Otoyolu'nda 3. km civarında yolda çakıl var, dikkat.</div><small style="margin-top:3px">35 dk önce</small><div class="acts"><span class="ab">Selam 12</span><span class="ab">Yorum 3</span></div></div><div class="pc" style="--c:#38BDF8"><div class="who"><div class="av">K</div><div><span class="nm">kaan34</span><small>Triumph Street Triple · Beşiktaş</small></div><span class="tag t">TEKNİK</span></div><div>Zincir gerginliği kaç mm olmalı? Servis 30 dedi, kitapçık 25-35.</div><small style="margin-top:3px">1 saat önce</small><div class="acts"><span class="ab">Selam 2</span><span class="ab">Yorum 7</span></div></div><div class="exp">Sürüş sona erdi · <b>deniz_gs</b> · Sabah turu</div><div class="tabw"><div class="flt"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg></div><div class="tabbar"><svg class="on" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div>
-    <div class="float" style="top:30px;right:-6px"><svg class="i" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg> Yeni sürüş isteği geldi</div>
-    <div class="float" style="bottom:50px;left:-10px"><svg class="i" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-10a6 6 0 0112 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg> 3 aktif sürüş yakında</div>
+  <div class="stage" aria-hidden="true">
+    <svg class="road" viewBox="0 0 900 900" preserveAspectRatio="none"><path class="asf" d="M-50 820 C 200 700, 260 520, 420 470 S 760 380, 960 120"/><path class="ser" d="M-50 820 C 200 700, 260 520, 420 470 S 760 380, 960 120"/></svg>
+    <div class="phone p2"><img src="/img/harita.webp" alt="" width="640" height="1385" fetchpriority="low"></div>
+    <div class="phone p3"><img src="/img/uyari13.webp" alt="" width="640" height="1385" fetchpriority="low"></div>
+    <div class="phone p1"><img src="/img/akis.webp" alt="Roteri akış ekranı" width="640" height="1385" fetchpriority="high"></div>
+    <div class="tag t1"><span class="ic" style="background:rgba(255,91,79,.14)"><svg viewBox="0 0 24 24" stroke="#FF5B4F"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17.2v.1"/></svg></span><div><b>Köprü çıkışında radar</b><small>12 kişi "hâlâ orada" dedi</small></div></div>
+    <div class="tag t2"><span class="ic" style="background:rgba(255,184,0,.14)"><svg viewBox="0 0 24 24" stroke="#FFB800"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h4l4 7M10 9 8.5 6H6"/></svg></span><div><b>Şile kahvaltı sürüşü</b><small>Cumartesi 09:30 · 4 kişi</small></div></div>
+    <div class="tag t3"><span class="ic" style="background:rgba(47,208,138,.14)"><svg viewBox="0 0 24 24" stroke="#2FD08A"><path d="M7 11V7a2 2 0 1 1 4 0v4M11 10V5.5a2 2 0 1 1 4 0V11M15 10.5V8a2 2 0 1 1 4 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.5L3 14a2 2 0 0 1 3.4-2L7 13"/></svg></span><div><b>Burak sana selam verdi</b><small>şimdi</small></div></div>
   </div>
 </div></header>
 
-<section id="amac"><div class="wrap">
-  <span class="eyebrow">Neden Roteri?</span>
-  <h2>Motorcunun ihtiyacı olan her şey, <span class="y">tek bir yolda.</span></h2>
-  <p class="lead">Motor topluluğu bugün onlarca grup, forum ve mesajlaşma uygulamasına dağılmış durumda. Yol uyarısı bir yerde, sürüş planı başka yerde, teknik soru bir başka yerde kayboluyor. Roteri hepsini tek, düzenli ve güvenli bir çatı altında topluyor.</p>
-  <div class="grid g3" style="margin-top:44px">
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/></svg></div><h3>Tek yerde düzen</h3><p>Uyarı, sürüş, teknik soru ve anonim paylaşım ayrı kategorilerde. Aradığını ilk bakışta bulursun.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M15 15c2.6 0 6 1 6 4"/></svg></div><h3>Gerçek insanlar, gerçek buluşmalar</h3><p>Sürüşler planlanır, katılım onaylanır, grup sohbeti otomatik açılır. Kimin geldiğini bilirsin.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Güvenli topluluk</h3><p>Raporlama, engelleme, otomatik filtre ve yönetim paneli ile saygılı bir ortam korunur.</p></div>
-  </div>
+<div class="ticker" aria-hidden="true"><div class="bant">
+  <span>Sürüş kur</span><span>Artçı bul</span><span>Yol uyarısı</span><span>Teknik soru</span><span>Selam ver</span><span>Haftalık lig</span><span>Garaj</span><span>Grup sohbeti</span><span>Hava uyarısı</span>
+  <span>Sürüş kur</span><span>Artçı bul</span><span>Yol uyarısı</span><span>Teknik soru</span><span>Selam ver</span><span>Haftalık lig</span><span>Garaj</span><span>Grup sohbeti</span><span>Hava uyarısı</span>
+</div></div>
+
+<section class="mani"><div class="wrap">
+  <span class="eyebrow">Neden Roteri</span>
+  <p id="mani" style="margin-top:22px">Motor sürmek tek başına başlar ama <span>yolda</span> <span>bir</span> <span>selamla</span> <span>büyür.</span> <span>Grupları</span> <span>dağınık</span> <span>mesajlardan,</span> <span>uyarıları</span> <span>kulaktan</span> <span>dolma</span> <span>bilgilerden</span> <span>kurtardık.</span> <span class="y">Hepsi</span> <span class="y">tek</span> <span class="y">uygulamada.</span></p>
 </div></section>
 
-<section class="alt" id="akis"><div class="wrap">
-  <div class="split">
-    <div class="txt">
-      <span class="eyebrow">Topluluk akışı</span>
-      <h2>Dört kategori, <span class="y">sıfır karmaşa.</span></h2>
-      <p class="lead">Her gönderi bir kategoriye aittir; renkler ve etiketler sayesinde ne okuduğunu ilk bakışta anlarsın. Üstte sadece dört kategori görünür; gerisi tek bir Filtre düğmesinde toplanır.</p>
-      <ul class="chk">
-        <li><b>Etiketli kartlar:</b> Uyarı, Sürüş, Sohbet ve Teknik farklı renklerle ayrılır.</li>
-        <li><b>Selam &amp; yorum:</b> Gönderilere “Selam” ver, altında konuş. Düğmeler ne işe yaradığını yazar.</li>
-        <li><b>Motor bilgisi:</b> Kim hangi motorla yazıyor, kartta görünür.</li>
-        <li><b>Biten sürüşler küçülür:</b> Süresi dolan sürüşler tek satıra iner, akış temiz kalır.</li>
-        <li><b>Yenile ve yüklenirken:</b> Aşağı çekerek yenile; içerik yüklenirken iskelet ekranlar görünür.</li>
-      </ul>
-    </div>
-    <div class="art"><div class="phone "><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><div class="lg"><svg viewBox="0 0 2349.84 413.5" aria-label="Roteri" role="img"><path d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z" transform="translate(0.00 0) scale(1 1)" class="r1"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20.00 0) scale(1 1)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36.00 0) scale(1 1)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62.00 0) scale(1 1)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0) scale(1 1)"/></svg><small>AKIŞ</small></div><span class="ib"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span></div><div class="chips"><span class="chip on">Tümü</span><span class="chip cy">Sürüş</span><span class="chip cg">Sohbet</span><span class="chip cu">Uyarı</span><span class="chip ct">Teknik</span></div><div class="pc" style="--c:#FFB800"><div class="who"><div class="av">M</div><div><span class="nm">mert.xsr</span><small>Yamaha XSR900 · Kadıköy</small></div><span class="tag s">SÜRÜŞ</span></div><div>Şile sahil yolu, kahve molalı tur. Orta tempo, herkes gelsin.</div><small style="margin-top:3px">Pazar 10:00 · 2 saat önce</small><div class="acts"><span class="ab">Selam 4</span><span class="ab">Yorum 2</span><span class="ab" style="margin-left:auto;background:#FFB800;color:#1A1400;border-color:#FFB800">Ben de geliyorum</span></div></div><div class="pc" style="--c:#FF5A36"><div class="who"><div class="av">E</div><div><span class="nm">elif_ct</span><small>Honda CB650R · Maslak</small></div><span class="tag u">UYARI</span></div><div>Kuzey Marmara Otoyolu'nda 3. km civarında yolda çakıl var, dikkat.</div><small style="margin-top:3px">35 dk önce</small><div class="acts"><span class="ab">Selam 12</span><span class="ab">Yorum 3</span></div></div><div class="pc" style="--c:#38BDF8"><div class="who"><div class="av">K</div><div><span class="nm">kaan34</span><small>Triumph Street Triple · Beşiktaş</small></div><span class="tag t">TEKNİK</span></div><div>Zincir gerginliği kaç mm olmalı? Servis 30 dedi, kitapçık 25-35.</div><small style="margin-top:3px">1 saat önce</small><div class="acts"><span class="ab">Selam 2</span><span class="ab">Yorum 7</span></div></div><div class="exp">Sürüş sona erdi · <b>deniz_gs</b> · Sabah turu</div><div class="tabw"><div class="flt"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg></div><div class="tabbar"><svg class="on" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div></div>
+<section class="hafta" id="hafta"><div class="wrap">
+  <div class="ust rv">
+    <span class="eyebrow">Bir motorcunun haftası</span>
+    <h2 class="disp">Pazartesiden pazara,<br>her gün <span class="y">yanında.</span></h2>
+    <p class="sub">Roteri'yi en iyi anlatan şey, bir haftalık kullanımı. Kaydır, gün gün gör.</p>
   </div>
-  <div class="grid g4" style="margin-top:64px">
-    <div class="card cat rv" style="--c:var(--uyari)"><span class="tg">Uyarı</span><h3>Yol / Trafik Uyarısı</h3><p>Kaza, buzlanma, çukur, radar… Arkadaşlarını anında haberdar et.</p></div>
-    <div class="card cat rv" style="--c:var(--y)"><span class="tg">Sürüş</span><h3>Sürüş Arkadaşı</h3><p>Plan yap, ekip topla ya da var olan sürüşlere katıl.</p></div>
-    <div class="card cat rv" style="--c:var(--geyik)"><span class="tg">Anonim</span><h3>Sohbet</h3><p>Kimliğini göstermeden derdini anlat, topluluktan destek al.</p></div>
-    <div class="card cat rv" style="--c:var(--teknik)"><span class="tg">Teknik</span><h3>Teknik Soru</h3><p>Bakım, lastik, arıza: deneyimli motorculardan cevap al.</p></div>
-  </div>
-  <div class="split rev" style="margin-top:80px">
-    <div class="txt">
-      <span class="eyebrow">Filtre</span>
-      <h2>Karmaşık değil, <span class="y">tek düğme.</span></h2>
-      <p class="lead">Akışın sağ altındaki yuvarlak Filtre düğmesi gelişmiş seçenekleri açar. Seçili ayar varsa düğmenin üstünde küçük bir rozet görürsün.</p>
-      <ul class="chk">
-        <li><b>Sıralama:</b> En yeni ya da en çok selam alan gönderiler.</li>
-        <li><b>Anonim Duvar:</b> Adı gizli paylaşılan gönderileri ayrı gör.</li>
-        <li><b>Yakınımdakiler:</b> Konumuna göre en yakın gönderiler başta; uzaklığı 5 km’den sınırsıza kadar seç.</li>
-        <li><b>Şehir:</b> Yalnızca bir şehrin gönderilerine bak.</li>
-      </ul>
+  <div class="izgara">
+    <div class="yapis" aria-hidden="true">
+      <div class="halka" id="halka"></div>
+      <div class="phone">
+        <img src="/img/uyari13.webp" alt="" class="on" data-g="0" loading="lazy">
+        <img src="/img/teknik3.webp" alt="" data-g="1" loading="lazy">
+        <img src="/img/akis.webp" alt="" data-g="2" loading="lazy">
+        <img src="/img/harita.webp" alt="" data-g="3" loading="lazy">
+        <img src="/img/paylas.webp" alt="" data-g="4" loading="lazy">
+        <img src="/img/sohbet.webp" alt="" data-g="5" loading="lazy">
+        <img src="/img/lig.webp" alt="" data-g="6" loading="lazy">
+      </div>
     </div>
-    <div class="art"><div class="phone "><div class="scr"><div class="row" style="height:30px"><span class="mut">Sıfırla</span><b style="font-size:12px;font-family:var(--serif)">Filtrele</b><span style="width:30px"></span></div><div class="lbl">Sıralama</div><div class="chips"><span class="chip on">En yeni</span><span class="chip">En çok selam</span></div><div class="lbl" style="margin-top:4px">Gönderiler</div><div class="perm" style="border-color:#FFB800"><div><b>Tümü</b><span>Tüm sürücülerin gönderileri</span></div></div><div class="perm"><div><b>Anonim Duvar</b><span>Adı gizli paylaşılan gönderiler</span></div></div><div class="perm"><div><b>Yakınımdakiler</b><span>Konumuna yakın gönderiler, en yakın önce</span></div></div><div class="lbl" style="margin-top:4px">En fazla uzaklık</div><div class="chips" style="flex-wrap:wrap"><span class="chip">5 km</span><span class="chip">10 km</span><span class="chip on">25 km</span><span class="chip">50 km</span><span class="chip">Sınırsız</span></div><div class="lbl" style="margin-top:4px">Şehir</div><div class="chips"><span class="chip on">Tümü</span><span class="chip">İstanbul</span><span class="chip">Ankara</span></div><div class="pbtn" style="margin-top:auto;padding:10px">24 gönderiyi göster</div></div></div></div>
-  </div>
-</div></section>
-
-<section id="suruser"><div class="wrap">
-  <div class="split rev">
-    <div class="txt">
-      <span class="eyebrow">Sürüşler</span>
-      <h2>Bir sürüş planla, <span class="y">ekip kendiliğinden kurulsun.</span></h2>
-      <p class="lead">İster hemen çıkacağın bir tur, ister haftalar sonraki bir kahvaltı sürüşü olsun; Roteri sürüşün başından sonuna tüm akışı yönetir.</p>
-      <ul class="chk">
-        <li><b>Anlık sürüş:</b> “Şu an çıkıyorum” diyenler için hızlı çağrı.</li>
-        <li><b>Planlı sürüş:</b> Tarih, saat, buluşma noktası ve tempoyla önceden duyur.</li>
-        <li><b>Hazır zamanlar:</b> “1 saat sonra”, “Bu akşam 19:00”, “Yarın 09:00” gibi tek dokunuşluk seçenekler.</li>
-        <li><b>Kolay saat seçimi:</b> Okla saati ve dakikayı 15’er dakika adımlarla ayarla; parmakla çevirmek yok.</li>
-        <li><b>Katılım onayı:</b> “Ben de geliyorum” isteklerini sürüş sahibi kabul eder veya reddeder.</li>
-        <li><b>Grup sohbeti:</b> Kabul edilenler otomatik olarak sürüşün sohbetine eklenir.</li>
-      </ul>
-    </div>
-    <div class="art"><div class="phone "><div class="scr"><div class="ttl" style="padding:4px 0">Yeni gönderi</div><div class="chips"><span class="chip on">Sürüş</span><span class="chip cg">Sohbet</span><span class="chip cu">Uyarı</span><span class="chip ct">Teknik</span></div><div class="mut" style="font-size:9px">Birlikte sürmek için ekip topla.</div><div class="seg"><span>Anlık</span><span class="on">Planlı</span></div><div class="lbl">Ne zaman?</div><div class="chips" style="flex-wrap:wrap"><span class="chip">1 saat sonra</span><span class="chip on">Bu akşam 19:00</span><span class="chip">Yarın 09:00</span><span class="chip">Cumartesi 10:00</span></div><div class="step"><span class="ar">‹</span><span class="n">19</span><span class="ar">›</span><span class="cl">:</span><span class="ar">‹</span><span class="n">15</span><span class="ar">›</span></div><div class="lbl">Buluşma noktası</div><div class="exp" style="color:#c8c3b8">Kadıköy iskele</div><div class="lbl">Açıklama</div><div class="exp" style="color:#c8c3b8;min-height:44px;align-items:flex-start">Boğaz turu, yavaş tempo. Yeni başlayanlar da gelsin.</div><div class="pbtn" style="margin-top:auto;padding:10px">Paylaş</div></div></div></div>
-  </div>
-</div></section>
-
-<section class="alt" id="harita"><div class="wrap">
-  <div class="split">
-    <div class="txt">
-      <span class="eyebrow">Harita</span>
-      <h2>Yakındaki sürüşleri <span class="y">haritadan gör.</span></h2>
-      <p class="lead">Harita sekmesi, aktif sürüşleri buluşma noktalarıyla gösterir. Başlığın hemen altındaki küçük kapsül, o an kaç aktif sürüş olduğunu söyler. Bir pine dokun, sürüşün detayını gör.</p>
-      <ul class="chk">
-        <li><b>Aktif sürüş sayısı:</b> Harita üstündeki kapsül canlı sayıyı gösterir; yüklenirken bunu da yazar.</li>
-        <li><b>Tek dokunuşla katıl:</b> Pine dokun, “Sohbete katıl” de, isteğin sürüş sahibine gitsin.</li>
-        <li><b>Sürüş detayı:</b> Tarih, saat, buluşma noktası ve katılan kişi sayısı tek kartta.</li>
-      </ul>
-    </div>
-    <div class="art"><div class="phone "><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span><div class="ttl">Harita</div><span class="ib"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span></div><div class="pill"><i></i>3 aktif sürüş</div><div class="map"><svg class="bg" viewBox="0 0 250 330" preserveAspectRatio="none"><path d="M-10 250C40 220 70 260 120 210S200 150 270 160" stroke="#2f3b31" stroke-width="7" fill="none"/><path d="M60 -10C70 60 40 120 90 180S150 290 140 340" stroke="#2b332c" stroke-width="5" fill="none"/><path d="M-10 90C60 100 120 60 270 110" stroke="#2b332c" stroke-width="4" fill="none"/><path d="M0 300C60 280 120 320 270 270" stroke="#243a4a" stroke-width="22" fill="none" opacity=".7"/></svg><span class="pin" style="left:70px;top:80px"></span><span class="pin" style="left:150px;top:140px"></span><span class="pin u" style="left:110px;top:200px"></span><span class="pin t" style="left:185px;top:60px"></span></div><div class="sheet"><div class="row"><b style="font-size:11px">Şile sahil turu</b><span class="tag s">PLANLI</span></div><small class="mut" style="margin:2px 0 7px">Pazar 10:00 · Kadıköy iskele · 4 kişi</small><div class="pbtn">Sohbete katıl</div></div><div class="tabw"><div class="tabbar"><svg class="" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="on" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div></div>
-  </div>
-</div></section>
-
-<section id="nasil"><div class="wrap">
-  <span class="eyebrow">Baştan sona akış</span>
-  <h2>Bir sürüşün hikâyesi, <span class="y">dört adımda.</span></h2>
-  <p class="lead">Aşağıdan adımlara dokun; uygulamada ne olduğunu ekran ekran gör.</p>
-  <div class="steps" style="margin-top:44px">
-    <div class="stepbtns" id="sb">
-      <button class="stepbtn on" data-i="0"><b><em>1</em>Keşfet</b><span>Akışta sürüş çağrısını gör</span></button>
-      <button class="stepbtn" data-i="1"><b><em>2</em>Katıl</b><span>Haritadan ya da akıştan istek gönder</span></button>
-      <button class="stepbtn" data-i="2"><b><em>3</em>Onay</b><span>Sahibi isteği kabul eder</span></button>
-      <button class="stepbtn" data-i="3"><b><em>4</em>Yola çık</b><span>Grup sohbetinde buluş</span></button>
-    </div>
-    <div class="stage">
-      <div class="pane on"><div class="phone "><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><div class="lg"><svg viewBox="0 0 2349.84 413.5" aria-label="Roteri" role="img"><path d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z" transform="translate(0.00 0) scale(1 1)" class="r1"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20.00 0) scale(1 1)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36.00 0) scale(1 1)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62.00 0) scale(1 1)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0) scale(1 1)"/></svg><small>AKIŞ</small></div><span class="ib"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span></div><div class="chips"><span class="chip on">Tümü</span><span class="chip cy">Sürüş</span><span class="chip cg">Sohbet</span><span class="chip cu">Uyarı</span><span class="chip ct">Teknik</span></div><div class="pc" style="--c:#FFB800"><div class="who"><div class="av">M</div><div><span class="nm">mert.xsr</span><small>Yamaha XSR900 · Kadıköy</small></div><span class="tag s">SÜRÜŞ</span></div><div>Şile sahil yolu, kahve molalı tur. Orta tempo, herkes gelsin.</div><small style="margin-top:3px">Pazar 10:00 · 2 saat önce</small><div class="acts"><span class="ab">Selam 4</span><span class="ab">Yorum 2</span><span class="ab" style="margin-left:auto;background:#FFB800;color:#1A1400;border-color:#FFB800">Ben de geliyorum</span></div></div><div class="pc" style="--c:#FF5A36"><div class="who"><div class="av">E</div><div><span class="nm">elif_ct</span><small>Honda CB650R · Maslak</small></div><span class="tag u">UYARI</span></div><div>Kuzey Marmara Otoyolu'nda 3. km civarında yolda çakıl var, dikkat.</div><small style="margin-top:3px">35 dk önce</small><div class="acts"><span class="ab">Selam 12</span><span class="ab">Yorum 3</span></div></div><div class="pc" style="--c:#38BDF8"><div class="who"><div class="av">K</div><div><span class="nm">kaan34</span><small>Triumph Street Triple · Beşiktaş</small></div><span class="tag t">TEKNİK</span></div><div>Zincir gerginliği kaç mm olmalı? Servis 30 dedi, kitapçık 25-35.</div><small style="margin-top:3px">1 saat önce</small><div class="acts"><span class="ab">Selam 2</span><span class="ab">Yorum 7</span></div></div><div class="exp">Sürüş sona erdi · <b>deniz_gs</b> · Sabah turu</div><div class="tabw"><div class="flt"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg></div><div class="tabbar"><svg class="on" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div><div class="desc"><h3>Akışta gör</h3><p>Sürüş çağrıları akışta sarı etiketle öne çıkar. Tarih, yer ve tempo kartın üstünde.</p></div></div>
-      <div class="pane"><div class="phone "><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span><div class="ttl">Harita</div><span class="ib"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span></div><div class="pill"><i></i>3 aktif sürüş</div><div class="map"><svg class="bg" viewBox="0 0 250 330" preserveAspectRatio="none"><path d="M-10 250C40 220 70 260 120 210S200 150 270 160" stroke="#2f3b31" stroke-width="7" fill="none"/><path d="M60 -10C70 60 40 120 90 180S150 290 140 340" stroke="#2b332c" stroke-width="5" fill="none"/><path d="M-10 90C60 100 120 60 270 110" stroke="#2b332c" stroke-width="4" fill="none"/><path d="M0 300C60 280 120 320 270 270" stroke="#243a4a" stroke-width="22" fill="none" opacity=".7"/></svg><span class="pin" style="left:70px;top:80px"></span><span class="pin" style="left:150px;top:140px"></span><span class="pin u" style="left:110px;top:200px"></span><span class="pin t" style="left:185px;top:60px"></span></div><div class="sheet"><div class="row"><b style="font-size:11px">Şile sahil turu</b><span class="tag s">PLANLI</span></div><small class="mut" style="margin:2px 0 7px">Pazar 10:00 · Kadıköy iskele · 4 kişi</small><div class="pbtn">Sohbete katıl</div></div><div class="tabw"><div class="tabbar"><svg class="" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="on" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div><div class="desc"><h3>İstek gönder</h3><p>Haritada bir buluşma pinine ya da akıştaki sürüşe dokun; “Sohbete katıl” veya “Ben de geliyorum” ile isteğini gönder.</p></div></div>
-      <div class="pane"><div class="phone "><div class="scr"><div class="row" style="height:34px"><b style="font-size:12px">Bildirimler</b><span class="mut">Tümünü oku</span></div><div class="pc" style="--c:#FFB800"><div class="who"><div class="av">e</div><div><span class="nm">elif_ct</span><small>Şile sahil turu’na katılmak istiyor</small></div></div><div class="acts"><span class="ab" style="background:#FFB800;color:#1A1400;border-color:#FFB800">Kabul et</span><span class="ab">Reddet</span></div></div><div class="pc" style="--c:#35D07F"><div class="who"><div class="av">k</div><div><span class="nm">kaan34</span><small>Sürüşüne katılma isteği kabul edildi</small></div></div></div><div class="pc" style="--c:#444"><div class="who"><div class="av">R</div><div><span class="nm">Roteri</span><small>Duyuru: Yeni sürüş filtreleri yayında</small></div></div></div></div></div><div class="desc"><h3>Sahibi karar verir</h3><p>Sürüş sahibi kimin geleceğini seçer. Karar anında karşı tarafa bildirim olarak gider.</p></div></div>
-      <div class="pane"><div class="phone "><div class="scr"><div class="row" style="height:34px"><b style="font-size:12px">Şile sahil turu</b><span class="mut">5 kişi</span></div><div class="bub l"><small>elif_ct</small>Kabul edildim, teşekkürler!</div><div class="bub l"><small>kaan34</small>Yakıt için Kozyatağı’nda mı duruyoruz?</div><div class="bub r">Evet, 09:30’da. Sonra sahile geçeriz.</div><div class="bub l"><small>deniz_gs</small>Tamamdır, orada olurum.</div><div class="bub r">Hava güzel, yağmur yok</div><div class="exp" style="margin-top:auto">Mesaj yaz…</div></div></div><div class="desc"><h3>Grup sohbeti</h3><p>Kabul edilenler otomatik olarak sürüşün grup sohbetine girer; buluşma saatini ve yakıt molasını orada konuşursunuz.</p></div></div>
+    <div class="gunler">
+      <article class="gun" data-g="0" data-renk="255,91,79">
+        <div class="ad"><b>PZT</b><span>Yol uyarısı</span></div>
+        <h3>Köprü çıkışında radar var. Biri çoktan bildirmiş.</h3>
+        <p>Radar, kaza, yol çalışması, kaygan zemin. Sürücüler gördüğünü konumuyla paylaşır, uyarı haritaya düşer.</p>
+        <ul><li>"Hâlâ orada" ya da "Geçti" oyuyla uyarı hep güncel kalır</li><li>Süresi dolan uyarı haritadan kendiliğinden kalkar</li><li>Yorumlarla ayrıntı ekleyebilirsin</li></ul>
+        <div class="mob"><img src="/img/uyari13.webp" alt="Yol uyarısı ekranı" loading="lazy"></div>
+      </article>
+      <article class="gun" data-g="1" data-renk="91,140,255">
+        <div class="ad"><b>SAL</b><span>Teknik soru</span></div>
+        <h3>Zincirden bir tıkırtı geliyor. Ne olabilir?</h3>
+        <p>Usta aramadan önce topluluğa sor. Aynı motoru kullanan, aynı sorunu yaşamış sürücüler yorumlarla yanıt verir.</p>
+        <ul><li>Sorular motor modelinle birlikte görünür</li><li>Yorum bildirimi anında gelir</li><li>Fotoğraf ekleyip sorunu gösterebilirsin</li></ul>
+        <div class="mob"><img src="/img/teknik3.webp" alt="Teknik soru ekranı" loading="lazy"></div>
+      </article>
+      <article class="gun" data-g="2" data-renk="255,184,0">
+        <div class="ad"><b>ÇAR</b><span>Akış ve selam</span></div>
+        <h3>Beğeni yok, selam var.</h3>
+        <p>Yolda verilen selamın dijital hali. Akışta sürüşler, uyarılar, artçı ilanları ve sorular tek yerde, istediğin gibi filtrelenir.</p>
+        <ul><li>Kategoriler: Sürüş, Artçı, Uyarı, Sohbet, Teknik</li><li>Yakınımdakiler: konumuna en yakın gönderiler önce</li><li>Şehir ve uzaklık filtresi, anonim duvar</li></ul>
+        <div class="mob"><img src="/img/akis.webp" alt="Akış ekranı" loading="lazy"></div>
+      </article>
+      <article class="gun" data-g="3" data-renk="47,208,138">
+        <div class="ad"><b>PER</b><span>Harita</span></div>
+        <h3>Yakında kim sürüyor, haritada gör.</h3>
+        <p>Aktif ve planlı sürüşler, artçı ilanları ve yol uyarıları aynı haritada. Bir pine dokun, "Ben de geliyorum" de.</p>
+        <ul><li>Sürüş, artçı ve uyarı katmanları ayrı ayrı açılır</li><li>Buluşma noktasına tek dokunuşla yol tarifi</li><li>Yalnız paylaşılan konum etiketleri görünür, canlı takip yok</li></ul>
+        <div class="mob"><img src="/img/harita.webp" alt="Harita ekranı" loading="lazy"></div>
+      </article>
+      <article class="gun" data-g="4" data-renk="255,184,0">
+        <div class="ad"><b>CUM</b><span>Sürüş kur</span></div>
+        <h3>Cumartesi için sürüş kuruyorum: Şile'ye kahvaltı.</h3>
+        <p>Şimdi ya da planlı. Buluşma yerini, saati ve tempoyu yaz; katılmak isteyenler istek gönderir, sen karar verirsin.</p>
+        <ul><li>Şehrindeki sürücülere isteğe bağlı "yeni sürüş" bildirimi</li><li>Sürüşten 1 saat önce hatırlatma</li><li>Hava bozacaksa önceden hava uyarısı</li></ul>
+        <div class="mob"><img src="/img/paylas.webp" alt="Sürüş paylaşma ekranı" loading="lazy"></div>
+      </article>
+      <article class="gun" data-g="5" data-renk="255,184,0">
+        <div class="ad"><b>CMT</b><span>Grup sohbeti</span></div>
+        <h3>Saat, buluşma yeri, yol tarifi: hepsi burada.</h3>
+        <p>Kabul edilen herkes sürüşün grup sohbetine eklenir. Kim nerede, kaçta yola çıkıyor, tek ekranda.</p>
+        <ul><li>Konumunu istediğin an sohbette paylaş</li><li>Fotoğraf gönder, gruba kapak fotoğrafı koy</li><li>Birebir mesajlaşma da var</li></ul>
+        <div class="mob"><img src="/img/sohbet.webp" alt="Grup sohbeti ekranı" loading="lazy"></div>
+      </article>
+      <article class="gun" data-g="6" data-renk="255,184,0">
+        <div class="ad"><b>PAZ</b><span>Lig ve profil</span></div>
+        <h3>Haftanın sonunda: +12 puan, ligde 3. sıra.</h3>
+        <p>Selam aldıkça, sürüş kurdukça, uyarı paylaştıkça puan topla. Profilinde garajın ve yol karnen seni anlatır.</p>
+        <ul><li>Haftalık ve tüm zamanlar sıralaması</li><li>Yol karnesi: selam, buluşma, tamamlanan sürüş</li><li>İstersen ligde görünmezsin</li></ul>
+        <div class="mob"><img src="/img/lig.webp" alt="Lig ekranı" loading="lazy"></div>
+      </article>
     </div>
   </div>
 </div></section>
 
-<section class="alt"><div class="wrap">
-  <div class="split">
-    <div class="txt">
-      <span class="eyebrow">Mesajlaşma</span>
-      <h2>Birebir ve grup sohbetleri, <span class="y">gerçek zamanlı.</span></h2>
-      <p class="lead">Bir profile dokunup mesaj atabilir, sürüş gruplarında konuşabilirsin. Üstteki üç filtre (Tümü, Birebir, Sürüş Grupları) ortada durur, listeyi tek dokunuşla daraltırsın.</p>
-      <ul class="chk">
-        <li><b>Birebir mesaj:</b> Topluluktaki herhangi bir motorcuyla yaz.</li>
-        <li><b>Özel medya:</b> Sohbette gönderilen fotoğraflara yalnızca sohbet üyeleri ulaşır.</li>
-        <li><b>Engelleme:</b> İstemediğin kişi sana yazamaz, içeriğini göremez.</li>
-        <li><b>Boş durum rehberi:</b> Henüz sohbetin yoksa uygulama seni haritadaki sürüşlere yönlendirir.</li>
-      </ul>
+<section id="daha" style="padding-top:40px"><div class="wrap">
+  <div class="rv">
+    <span class="eyebrow">Ve daha fazlası</span>
+    <h2 class="disp">Küçük ayrıntılar,<br><span class="y">büyük fark.</span></h2>
+    <p class="sub">Motorcuların gerçekten ihtiyaç duyduğu şeyleri, gerçek motorcularla konuşarak ekledik.</p>
+  </div>
+  <div class="bento">
+    <div class="kart buyuk c4 rv">
+      <div class="metin">
+        <span class="ic"><svg viewBox="0 0 24 24" stroke="#2FD08A"><circle cx="9" cy="7" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14.5 15.2A4.5 4.5 0 0 1 21 19"/></svg></span>
+        <h3>Artçı: arkası boş olan ile sürmek isteyen buluşsun</h3>
+        <p>Yolcu arayan sürücü ilan açar, motora binmek isteyen "Artçı ol" der. Ya da tersine: artçı olmak istediğini paylaş, sürücüler seni bulsun. Kabul edilince sohbet başlar.</p>
+        <span class="rozet">Yeni</span>
+      </div>
+      <div class="ekran"><img src="/img/artci2.webp" alt="Artçı ilanları ekranı" loading="lazy"></div>
     </div>
-    <div class="art two"><div class="phone "><div class="scr"><div class="ttl" style="padding:4px 0">Mesajlar</div><div class="chips c"><span class="chip on">Tümü</span><span class="chip">Birebir</span><span class="chip">Sürüş Grupları</span></div><div class="li"><div class="av lg2">Ş</div><div class="t"><b>Şile sahil turu</b><span>elif_ct: Ben 09:40’ta orada olurum</span></div><div class="dot">3</div></div><div class="li"><div class="av lg2">K</div><div class="t"><b>kaan34</b><span>Zincir ayarını dün yaptırdım, süper</span></div></div><div class="li"><div class="av lg2">D</div><div class="t"><b>deniz_gs</b><span>Cumartesi Polonezköy var mısın?</span></div><div class="dot">1</div></div><div class="li"><div class="av lg2">A</div><div class="t"><b>Akşam Boğaz turu</b><span>mert.xsr: Kadıköy’de 19:15’te</span></div></div><div class="tabw"><div class="tabbar"><svg class="" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="on" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div><div class="phone "><div class="scr"><div class="row" style="height:34px"><b style="font-size:12px">Şile sahil turu</b><span class="mut">5 kişi</span></div><div class="bub l"><small>elif_ct</small>Kabul edildim, teşekkürler!</div><div class="bub l"><small>kaan34</small>Yakıt için Kozyatağı’nda mı duruyoruz?</div><div class="bub r">Evet, 09:30’da. Sonra sahile geçeriz.</div><div class="bub l"><small>deniz_gs</small>Tamamdır, orada olurum.</div><div class="bub r">Hava güzel, yağmur yok</div><div class="exp" style="margin-top:auto">Mesaj yaz…</div></div></div></div>
-  </div>
-</div></section>
-
-<section><div class="wrap">
-  <div class="split rev">
-    <div class="txt">
-      <span class="eyebrow">Garaj &amp; profil</span>
-      <h2>Motorların, <span class="y">senin vitrinin.</span></h2>
-      <p class="lead">Profilin; gönderilerini ve garajını bir arada gösterir. Hızlıca kurman için “Profilini tamamla” kartı hangi adımın eksik olduğunu gösterir.</p>
-      <ul class="chk">
-        <li><b>Profilini tamamla:</b> Fotoğraf, biyografi, motor ve ilk gönderi: dört kısa adım, ilerleme çubuğuyla.</li>
-        <li><b>Çoklu motor:</b> Marka, model ve yıl bilgisiyle istediğin kadar motor ekle.</li>
-        <li><b>Fotoğraf galerisi:</b> Her motor için ayrı fotoğraflar.</li>
-        <li><b>Daha sade profil:</b> Rozetler tek satırda özetlenir; istersen açıp bakarsın.</li>
-        <li><b>Gönderilerim:</b> Paylaşımların profilinde tek yerde.</li>
-      </ul>
+    <div class="kart c2 rv">
+      <span class="ic"><svg viewBox="0 0 24 24" stroke="#5B8CFF"><path d="M7 17a4.5 4.5 0 1 1 1-8.9A6 6 0 0 1 19.5 10 3.5 3.5 0 0 1 18 17z"/><path d="M9 20l1-2M13 20l1-2"/></svg></span>
+      <h3>Hava uyarısı</h3>
+      <p>Planlı sürüşünün saatinde yağmur, fırtına, sert rüzgâr ya da buzlanma bekleniyorsa sen ve katılımcılar önceden haber alırsınız.</p>
+      <div class="hava"><span>Yağmur %70</span><span>Rüzgâr 55 km/s</span><span>2°C, buzlanma</span></div>
     </div>
-    <div class="art"><div class="phone "><div class="scr"><div class="top"><span class="ib"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span><div class="ttl">Profil</div><span class="ib"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span></div><div class="prof"><div class="av">M</div><b style="font-size:12px">mert.xsr</b><span class="mut">Kadıköy, İstanbul</span></div><div class="kv"><div><b>12</b><span>Gönderi</span></div><div><b>48</b><span>Selam</span></div><div><b>2</b><span>Motor</span></div></div><div class="comp"><div class="row"><b style="font-size:10.5px">Profilini tamamla</b><span style="color:#FFB800;font-weight:800;font-size:10px">2/4</span></div><div class="bar"><i></i></div><div class="ck d"><u></u>Profil fotoğrafı</div><div class="ck d"><u></u>Motor ekle</div><div class="ck"><u></u>Kısa bir biyografi yaz</div><div class="ck"><u></u>İlk gönderini paylaş</div></div><div class="lbl">Garajım</div><div class="garaj"><div class="ph"><svg class="" viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9L8 6H6"/></svg></div><div><b style="font-size:10.5px">Yamaha XSR900</b><span class="mut">2022 · 14.200 km</span></div></div><div class="garaj"><div class="ph"><svg class="" viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9L8 6H6"/></svg></div><div><b style="font-size:10.5px">Honda CB125R</b><span class="mut">2019 · 8.900 km</span></div></div><div class="tabw"><div class="tabbar"><svg class="" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><svg class="" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><svg class="" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><svg class="on" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div><div class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div></div></div></div></div>
-  </div>
-</div></section>
-
-<section class="alt" id="ilk"><div class="wrap">
-  <div class="split rev">
-    <div class="txt">
-      <span class="eyebrow">İlk açılış</span>
-      <h2>Ne işe yaradığını <span class="y">ilk dakikada anla.</span></h2>
-      <p class="lead">Uygulamayı ilk açtığında kısa bir tanıtım turu seni karşılar. Üç ekranda Roteri’nin ne yaptığını görür, sonra konum ve bildirim izinlerini istersen açarsın. Beğenmezsen tek dokunuşla atlarsın.</p>
-      <ul class="chk">
-        <li><b>Kısa ve atlanabilir:</b> Dört ekran, her zaman “Atla” düğmesi var.</li>
-        <li><b>İzinler isteğe bağlı:</b> Konum ve bildirimi sonradan Ayarlar’dan da değiştirebilirsin.</li>
-        <li><b>Tekrar izle:</b> Ayarlar’daki “Tanıtım turunu yeniden göster” ile turu istediğin zaman aç.</li>
-        <li><b>Açık dil:</b> Kullanım Koşulları ve Gizlilik Politikası giriş ekranından ve Ayarlar’dan okunur.</li>
-      </ul>
+    <div class="kart c2 rv">
+      <span class="ic"><svg viewBox="0 0 24 24" stroke="#FF5B4F"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17.2v.1"/></svg></span>
+      <h3>Güncel kalan uyarılar</h3>
+      <p>Bir uyarının hâlâ geçerli olup olmadığına yoldaki sürücüler karar verir.</p>
+      <div class="oy"><span class="a">Hâlâ orada 12</span><span class="b">Geçti 3</span></div>
     </div>
-    <div class="art two"><div class="phone "><div class="scr"><div class="row" style="height:20px"><span></span><span class="mut" style="font-size:10px">Atla</span></div><div class="big"><div class="ic"><svg class="" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></div><h4>Yolda yalnız değilsin</h4><p>Uyarı, sürüş, teknik soru ve sohbet: motorcular tek yerde.</p></div><div class="dots"><i class="on"></i><i class=""></i><i class=""></i><i class=""></i></div><div class="pbtn" style="padding:10px;margin-top:6px">İleri</div></div></div><div class="phone "><div class="scr"><div class="row" style="height:20px"><span></span><span class="mut" style="font-size:10px">Atla</span></div><div class="big"><div class="ic"><svg class="" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></div><h4>İki küçük izin</h4><p>İstersen şimdi aç, istersen sonra ayarlardan değiştir.</p><div class="perm"><div><b>Konum</b><span>Yakınındaki sürüşleri göster</span></div><span class="on">Aç</span></div><div class="perm"><div><b>Bildirimler</b><span>İstek ve kabul haberleri</span></div><span class="on">Aç</span></div></div><div class="dots"><i class=""></i><i class=""></i><i class=""></i><i class="on"></i></div><div class="pbtn" style="padding:10px;margin-top:6px">Başla</div></div></div></div>
+    <div class="kart c2 rv">
+      <span class="ic"><svg viewBox="0 0 24 24" stroke="#FFB800"><path d="M3 19h18M5 19V9l7-5 7 5v10"/><path d="M9 19v-5h6v5"/></svg></span>
+      <h3>Garaj</h3>
+      <p>Motorlarını marka, model, kilometre ve lakabıyla ekle, fotoğraflarını sergile. Ana motorun gönderilerinde görünür.</p>
+    </div>
+    <div class="kart c2 rv">
+      <span class="ic"><svg viewBox="0 0 24 24" stroke="#FFB800"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+      <h3>Yol karnesi</h3>
+      <p>Profilinde topluluktaki izini gösteren kısa bir özet.</p>
+      <div class="karne"><div><b>86</b><small>selam aldı</small></div><div><b>14</b><small>sürüş tamamladı</small></div></div>
+    </div>
+    <div class="kart c3 rv">
+      <span class="ic"><svg viewBox="0 0 24 24" stroke="#2FD08A"><path d="M12 21s-7-4.4-7-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 16.6 12 21 12 21z"/></svg></span>
+      <h3>Sürüş sonrası geri bildirim</h3>
+      <p>Sürüş bitince katılımcılara kısa bir soru gider: "İyiydi" mi, "Sorun oldu" mu? Sonuç, sürüşü açanın profilindeki sürüş özetine yansır.</p>
+    </div>
+    <div class="kart c3 rv">
+      <span class="ic"><svg viewBox="0 0 24 24" stroke="#FFB800"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></span>
+      <h3>Bildirimler senin kontrolünde</h3>
+      <p>Selam, yorum, sürüş, takip ve "şehrimde yeni sürüş" bildirimlerini tek tek aç ya da kapat. Rahatsız eden değil, işine yarayan bildirim.</p>
+    </div>
   </div>
 </div></section>
 
-<section id="guvenlik"><div class="wrap">
-  <span class="eyebrow">Güvenlik &amp; moderasyon</span>
-  <h2>Saygılı bir topluluk, <span class="y">sistemle korunur.</span></h2>
-  <p class="lead">Roteri’nin kuralları nettir: saygı, güvenli sürüş, kişisel verilerin korunması ve dürüst ikinci el alışverişi. Bu kurallar teknik önlemlerle desteklenir.</p>
-  <div class="grid g3" style="margin-top:44px">
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></div><h3>Otomatik filtre</h3><p>Küfür, hakaret ve kişisel veri içeren paylaşımlar gönderilmeden önce yakalanır.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/></svg></div><h3>Raporla</h3><p>Uygunsuz gönderi, yorum ya da profili tek dokunuşla raporla; ekip inceler.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></div><h3>Çift yönlü engelleme</h3><p>Engellediğin kişi seni göremez, sana yazamaz; sen de onu görmezsin.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2"/><path d="M9.5 3h5"/></svg></div><h3>Süreli yaptırımlar</h3><p>Uyarı, askı ve yasak kademeli uygulanır; her karar geri alınabilir.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></div><h3>Özel medya</h3><p>Sohbet fotoğrafları herkese açık değildir; yalnızca üyeler görebilir.</p></div>
-    <div class="card rv"><div class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/></svg></div><h3>Açık metinler</h3><p>Kullanım Koşulları ve Gizlilik Politikası uygulama içinde ve <a class="lnk" href="/kosullar">sitede</a> herkesin okuyabileceği şekilde duruyor.</p></div>
+<section class="hikaye" id="nasil"><div class="wrap">
+  <div class="rv" style="text-align:center;max-width:760px;margin:0 auto">
+    <span class="eyebrow">Bir sürüşün hikâyesi</span>
+    <h2 class="disp">Paylaş, buluş, <span class="y">yola çık.</span></h2>
   </div>
-  <div class="card rv" style="margin-top:28px;display:grid;gap:10px">
-    <h3>Topluluk kuralları, kısaca</h3>
-    <p><b style="color:var(--text)">Saygı:</b> hakaret, ayrımcılık ve tehdit yok. <b style="color:var(--text)">Güvenli sürüş:</b> hız ve tehlikeli sürüşü özendiren içerik yok. <b style="color:var(--text)">Kişisel veri:</b> başkasının telefon, adres ve plakasını paylaşma. <b style="color:var(--text)">Dürüstlük:</b> yanıltıcı ilan ve dolandırıcılık yok.</p>
+  <div class="adimlar">
+    <div class="adim rv"><div class="no">1</div><div><h4>Paylaş</h4><p>Nereden, ne zaman, hangi tempoda. Sürüşün akışta ve haritada görünür.</p></div></div>
+    <div class="adim rv"><div class="no">2</div><div><h4>İstek gelir</h4><p>Katılmak isteyenler profil ve motorlarıyla istek gönderir.</p></div></div>
+    <div class="adim rv"><div class="no">3</div><div><h4>Sen seçersin</h4><p>Kabul ettiklerin grup sohbetine eklenir, gerisini sen yönetirsin.</p></div></div>
+    <div class="adim rv"><div class="no">4</div><div><h4>Yola çık</h4><p>Hatırlatma, hava uyarısı ve yol tarifiyle buluşma noktasına.</p></div></div>
+    <div class="adim rv"><div class="no">5</div><div><h4>Değerlendir</h4><p>Sürüş bitince kısa bir geri bildirim, ligde puan.</p></div></div>
   </div>
 </div></section>
 
-<section class="alt"><div class="wrap">
-  <span class="eyebrow">Yönetim paneli</span>
-  <h2>Topluluğu yönetenler için <span class="y">tam kontrol.</span></h2>
-  <p class="lead">Ekip, Roteri’yi ayrı bir web paneli üzerinden yönetir. Moderatör, yönetici ve süper yönetici rolleriyle yetkiler kademelidir.</p>
-  <div class="grid g4" style="margin-top:44px">
-    <div class="card rv"><h3>Genel bakış</h3><p>Kullanıcı, gönderi ve sürüş istatistikleri; günlük grafikler.</p></div>
-    <div class="card rv"><h3>Şikâyetler</h3><p>Raporlanan içerikleri incele, kaldır, geri yükle ya da reddet.</p></div>
-    <div class="card rv"><h3>Kullanıcılar</h3><p>Profil detayı, uyarı, askı, yasak ve yaptırımın geri alınması.</p></div>
-    <div class="card rv"><h3>Duyurular &amp; denetim</h3><p>Topluluğa duyuru yayınla; her yönetim eylemi denetim kaydına işlenir.</p></div>
+<section class="galeri" id="ekranlar">
+  <div class="wrap bas rv">
+    <div><span class="eyebrow">Ekranlar</span><h2 class="disp" style="margin-bottom:0">Yakından bak.</h2></div>
+    <div class="ok"><button type="button" id="geri" aria-label="Önceki ekran"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" id="ileri" aria-label="Sonraki ekran"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  </div>
+  <div class="serit" id="serit">
+    <figure><div class="ekr"><img src="/img/akis.webp" alt="Akış" loading="lazy"></div><figcaption><b>Akış</b>Tüm kategoriler tek yerde</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/harita.webp" alt="Harita" loading="lazy"></div><figcaption><b>Harita</b>Yakındaki sürüşler ve uyarılar</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/uyari13.webp" alt="Yol uyarısı" loading="lazy"></div><figcaption><b>Yol uyarısı</b>Hâlâ orada mı, geçti mi?</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/artci2.webp" alt="Artçı" loading="lazy"></div><figcaption><b>Artçı</b>Yolcu arayan ve binmek isteyen</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/paylas.webp" alt="Sürüş kur" loading="lazy"></div><figcaption><b>Sürüş kur</b>Şimdi ya da planlı</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/sohbet.webp" alt="Grup sohbeti" loading="lazy"></div><figcaption><b>Grup sohbeti</b>Saat, yer, yol tarifi</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/teknik3.webp" alt="Teknik soru" loading="lazy"></div><figcaption><b>Teknik soru</b>Topluluğa sor</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/lig.webp" alt="Lig" loading="lazy"></div><figcaption><b>Lig</b>Haftalık sıralama</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/profil.webp" alt="Profil" loading="lazy"></div><figcaption><b>Profil</b>Garaj ve yol karnesi</figcaption></figure>
+    <figure><div class="ekr"><img src="/img/kilit.webp" alt="Bildirim" loading="lazy"></div><figcaption><b>Bildirimler</b>Önemli olan anında</figcaption></figure>
+  </div>
+</section>
+
+<section id="guvenlik" style="padding-top:60px"><div class="wrap">
+  <div class="rv">
+    <span class="eyebrow">Güvenlik</span>
+    <h2 class="disp">Saygılı bir topluluk,<br><span class="y">kuralla korunur.</span></h2>
+    <p class="sub">Yolda olduğu gibi uygulamada da birbirimize alan açıyoruz. Kuralları çiğneyenle değil, kurala uyanla büyüyoruz.</p>
+  </div>
+  <div class="guv">
+    <div class="kart rv"><span class="ic"><svg viewBox="0 0 24 24" stroke="#FFB800"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><h3>Otomatik denetim</h3><p>Küfür ve hakaret içeren metinler paylaşılmadan süzülür, fotoğraflar otomatik kontrol edilir.</p></div>
+    <div class="kart rv"><span class="ic"><svg viewBox="0 0 24 24" stroke="#FF5B4F"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span><h3>Şikâyet et</h3><p>Gönderi, yorum ya da profili tek dokunuşla bildir. Ekibimiz inceler, sonucu sana haber verir.</p></div>
+    <div class="kart rv"><span class="ic"><svg viewBox="0 0 24 24" stroke="#FFB800"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></span><h3>Çift yönlü engel</h3><p>Engellediğin kişi seni, sen onu görmezsin. Mesaj ve bildirimler de durur.</p></div>
+    <div class="kart rv"><span class="ic"><svg viewBox="0 0 24 24" stroke="#5B8CFF"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span><h3>Konum sende</h3><p>Konum izni isteğe bağlı. Yalnız eklediğin konum etiketi görünür, canlı takip yapılmaz.</p></div>
+    <div class="kart rv"><span class="ic"><svg viewBox="0 0 24 24" stroke="#2FD08A"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h3>Süreli yaptırımlar</h3><p>Uyarı, askıya alma ve yasak. Her işlem kayıt altında, keyfi değil kurala dayalı.</p></div>
+    <div class="kart rv"><span class="ic"><svg viewBox="0 0 24 24" stroke="#A3A09A"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></span><h3>Hesabını sil</h3><p>İstediğin an Ayarlar'dan hesabını ve verilerini kalıcı olarak silebilirsin.</p></div>
+  </div>
+  <div class="kurallar rv">
+    <span>Saygılı ol</span><span>Kişisel bilgi paylaşma</span><span>Tehlikeli sürüşü özendirme</span><span>Spam ve ticari ilan yok</span><span>Yolda önce güvenlik</span>
   </div>
 </div></section>
 
-<section><div class="wrap">
-  <span class="eyebrow">Başlamak çok kolay</span>
-  <h2>İlk sürüşüne <span class="y">beş adımda.</span></h2>
-  <div class="tl" style="margin-top:40px">
-    <div class="card rv"><h3>Giriş yap</h3><p>E-posta ile kaydol ya da Google / Apple hesabınla hızlıca gir.</p></div>
-    <div class="card rv"><h3>Profilini kur</h3><p>Kullanıcı adını seç, garajına motorunu ekle.</p></div>
-    <div class="card rv"><h3>Akışı keşfet</h3><p>Kategorilere göre filtrele, gönderilere yorum yap.</p></div>
-    <div class="card rv"><h3>Sürüşe katıl</h3><p>“Ben de geliyorum” de, onay sonrası grup sohbetine gir.</p></div>
-    <div class="card rv"><h3>Yola çık</h3><p>Buluş, sür, deneyimini paylaş.</p></div>
+<section class="sss" id="sss"><div class="wrap izgara">
+  <div class="rv">
+    <span class="eyebrow">Sık sorulanlar</span>
+    <h2 class="disp">Merak<br>edilenler.</h2>
+    <p class="sub">Cevabını bulamadığın soru için <a href="mailto:destek@roteri.app" class="y">destek@roteri.app</a></p>
   </div>
-  <div class="grid g3" style="margin-top:28px">
-    <div class="card rv"><h3>Ayarlar sende</h3><p>Kullanıcı adı ve şifreni değiştir, engellediklerini yönet, bildirimleri aç/kapat. Şifreni unutursan e-postana gelen kodla sıfırla. İstersen hesabını kalıcı olarak sil.</p></div>
-    <div class="card rv"><h3>Bildirimler</h3><p>Sürüş istekleri, kabuller, yönetim uyarıları ve duyurular tek bildirim ekranında toplanır.</p></div>
-    <div class="card rv"><h3>Akıcı kullanım</h3><p>Dokunuşlarda hafif titreşim geri bildirimi, aşağı çekerek yenileme, yüklenirken iskelet ekranlar ve boş ekranlarda ne yapacağını söyleyen yönlendirmeler.</p></div>
-  </div>
-</div></section>
-
-<section class="alt" id="sss"><div class="wrap" style="max-width:820px">
-  <span class="eyebrow">Sık sorulanlar</span>
-  <h2>Merak edilenler</h2>
-  <div style="margin-top:28px">
-    <details><summary>Roteri ücretli mi?</summary><p>Hayır. Topluluk özellikleri ücretsiz olarak planlanıyor.</p></details>
-    <details><summary>Hangi cihazlarda çalışacak?</summary><p>Uygulama Android ve iOS için geliştiriliyor. Mağaza yayını duyurulduğunda burada paylaşılacak.</p></details>
-    <details><summary>Anonim paylaşım gerçekten anonim mi?</summary><p>“Sohbet” kategorisindeki gönderiler isim göstermeden yayınlanır. Yine de kural ihlallerini incelemek için yetkililer kayıtları görebilir.</p></details>
-    <details><summary>Konumumu herkes görebilir mi?</summary><p>Hayır. Konum izni isteğe bağlıdır. Yalnızca kendi eklediğin konum etiketi gönderide görünür; canlı konum paylaşılmaz. “Yakınımdakiler” filtresi konumunu yalnızca sana yakın gönderileri sıralamak için kullanır.</p></details>
-    <details><summary>Bildirimleri kapatabilir miyim?</summary><p>Evet. Bildirim izni isteğe bağlıdır; ilk açılışta ya da sonradan telefonunun ayarlarından ve uygulamanın Ayarlar bölümünden değiştirebilirsin.</p></details>
-    <details><summary>Kötü bir deneyim yaşarsam ne yapabilirim?</summary><p>Gönderiyi raporlayabilir, kişiyi engelleyebilirsin. Ekibimiz şikâyetleri inceleyip gerekli yaptırımı uygular.</p></details>
-    <details><summary>Hesabımı silebilir miyim?</summary><p>Evet. Ayarlar’dan hesabını ve ona bağlı verileri kalıcı olarak silebilirsin. Ayrıntılar <a href="/gizlilik">Gizlilik Politikası</a>’nda.</p></details>
-    <details><summary>Bana nasıl ulaşırım?</summary><p>Soru, öneri ve talepler için <a class="lnk" href="mailto:destek@roteri.app">destek@roteri.app</a> adresine yazabilirsin.</p></details>
+  <div class="rv">
+    <details open><summary>Roteri ücretli mi?</summary><p>Hayır. Roteri'yi indirmek ve kullanmak ücretsiz.</p></details>
+    <details><summary>Hangi cihazlarda çalışıyor?</summary><p>iPhone için <a href="https://apps.apple.com/tr/app/roteri-motorsiklet-platformu/id6834788440" target="_blank" rel="noopener">App Store</a>'dan, Android için <a href="https://play.google.com/store/apps/details?id=app.roteri.mobil" target="_blank" rel="noopener">Google Play</a>'den indirebilirsin.</p></details>
+    <details><summary>Artçı ne demek?</summary><p>Motosiklette sürücünün arkasında oturan yolcuya artçı denir. Roteri'de yolcu arayan sürücülerle motora binmek isteyenler ilanlarla buluşur; kabul edilince sohbet başlar.</p></details>
+    <details><summary>Konumumu herkes görebilir mi?</summary><p>Hayır. Konum izni isteğe bağlıdır. Gönderide yalnız kendi eklediğin konum etiketi görünür, canlı takip yapılmaz. Sürüş sohbetinde konumunu yalnız sen istersen paylaşırsın.</p></details>
+    <details><summary>Anonim paylaşım gerçekten anonim mi?</summary><p>Anonim duvardaki gönderiler isim göstermeden yayınlanır. Kural ihlallerini incelemek için yetkililer kayıtları görebilir.</p></details>
+    <details><summary>Bildirimleri ayarlayabilir miyim?</summary><p>Evet. Ayarlar'dan selam, yorum, sürüş, takip ve "şehrimde yeni sürüş" bildirimlerini ayrı ayrı açıp kapatabilirsin.</p></details>
+    <details><summary>Kötü bir deneyim yaşarsam?</summary><p>Gönderiyi ya da kişiyi şikâyet edebilir, engelleyebilirsin. Ekibimiz şikâyetleri inceler ve gerekli yaptırımı uygular.</p></details>
+    <details><summary>Hesabımı nasıl silerim?</summary><p>Uygulamada Ayarlar'dan hesabını ve ona bağlı verileri kalıcı olarak silebilirsin. Ayrıntılar <a href="/hesap-silme">hesap silme</a> sayfasında.</p></details>
   </div>
 </div></section>
 
-<section id="baslayin"><div class="wrap">
-  <div class="cta rv">
-    <h2>Yola birlikte çıkalım.</h2>
-    <p>Roteri çok yakında mağazalarda. Yayın duyurusu ve sorularının cevabı için bize yaz; sürüş arkadaşlarını şimdiden topluluğa davet et.</p>
-    <a class="btn" href="mailto:destek@roteri.app">destek@roteri.app</a>
+<section class="son"><div class="wrap">
+  <div class="kutu rv">
+    <svg class="cizgi" viewBox="0 0 400 400" aria-hidden="true"><path d="M0 380 C 120 300, 140 160, 260 140 S 380 60, 400 0" fill="none" stroke="#111" stroke-width="40" stroke-linecap="round"/></svg>
+    <div style="position:relative">
+      <h2>Kaskını al,<br>uygulamayı indir.</h2>
+      <p>Şehrindeki sürücüler, bu hafta sonunun sürüşleri ve yoldaki son uyarılar seni bekliyor.</p>
+      <div class="stores">
+        <a class="store lg" href="https://apps.apple.com/tr/app/roteri-motorsiklet-platformu/id6834788440" target="_blank" rel="noopener" aria-label="Roteri'yi App Store'dan indir"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><small>İndir</small><b>App Store</b></span></a>
+        <a class="store lg" href="https://play.google.com/store/apps/details?id=app.roteri.mobil" target="_blank" rel="noopener" aria-label="Roteri'yi Google Play'den indir"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#00D7FE" d="M3.6 1.8 13.3 12l-9.7 10.2c-.4-.2-.6-.6-.6-1.1V2.9c0-.5.2-.9.6-1.1z"/><path fill="#FFCE00" d="m16.6 15.3-3.3-3.3 3.3-3.3 3.9 2.2c1.1.6 1.1 1.6 0 2.2z"/><path fill="#FF3A44" d="M16.6 15.3 13.3 12l-9.7 10.2c.4.2.9.2 1.4-.1z"/><path fill="#00F076" d="M16.6 8.7 5 1.9c-.5-.3-1-.3-1.4-.1L13.3 12z"/></svg><span><small>İndir</small><b>Google Play</b></span></a>
+      </div>
+      <div class="qr"><img src="/img/qr-indir.svg" alt="roteri.app/indir adresine giden QR kod" width="96" height="96" loading="lazy"><div><b>Telefonunla tara</b>Kamerayı tut, doğru mağaza açılsın.</div></div>
+    </div>
+    <div class="tel" aria-hidden="true"><div class="phone"><img src="/img/profil.webp" alt="" loading="lazy"></div></div>
   </div>
 </div></section>
 
 <footer><div class="wrap">
-  <a href="#top" class="logo" aria-label="Roteri"><svg viewBox="0 0 2349.84 413.5" aria-label="Roteri" role="img"><path d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z" transform="translate(0.00 0) scale(1 1)" class="r1"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20.00 0) scale(1 1)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36.00 0) scale(1 1)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62.00 0) scale(1 1)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0) scale(1 1)"/></svg></a>
-  <span>Motorcular için, motorcular tarafından. © 2026 Roteri · <a href="/kosullar">Kullanım Koşulları</a> · <a href="/gizlilik">Gizlilik Politikası</a> · <a href="/cocuk-guvenligi">Çocuk Güvenliği</a> · <a href="mailto:destek@roteri.app">destek@roteri.app</a></span>
+  <div>
+    <a href="#" class="logo" aria-label="Roteri"><svg viewBox="0 0 2349.84 413.5" role="img" aria-label="Roteri"><path class="r1" d="M0,0 H308 A129,129 0 0 1 308,258 H283 V174 H304.5 A43.5,43.5 0 0 0 304.5,87 H87 V413.5 H0 Z M127,128.5 H214 A198,198 0 0 0 437,324.9 V413.5 H412 A285,285 0 0 1 127,128.5 Z"/><path d="M489,206.8 A206.8,206.8 0 1 1 902.5,206.8 A206.8,206.8 0 1 1 489,206.8 Z M576,206.8 A119.8,119.8 0 1 0 815.5,206.8 A119.8,119.8 0 1 0 576,206.8 Z" transform="translate(20 0)"/><path d="M942.5,0 H1322.5 V87 H1176 V413.5 H1089 V87 H942.5 Z" transform="translate(36 0)"/><path d="M1368.5,0 H1698.5 V87 H1455.5 V163.2 H1663.5 V250.2 H1455.5 V326.5 H1698.5 V413.5 H1368.5 Z" transform="translate(62 0)"/><path d="M1756.5,0 H2064.5 A129,129 0 0 1 2064.5,258 H1843.5 V413.5 H1756.5 Z M1843.5,87 V171 H2064.5 A42,42 0 0 0 2064.5,87 Z M1941.5,240 H2046.5 L2151.5,413.5 H2046.5 Z" transform="translate(392.17 0) scale(0.82 1)"/><path d="M2243.5,0 H2330.5 V413.5 H2243.5 Z" transform="translate(19.34 0)"/></svg></a>
+    <p style="margin-top:16px;max-width:300px">Türkiye'nin motorcu topluluğu. Motorcular için, motorcular tarafından.</p>
+  </div>
+  <div><h5>Uygulama</h5><ul><li><a href="https://apps.apple.com/tr/app/roteri-motorsiklet-platformu/id6834788440" target="_blank" rel="noopener">App Store</a></li><li><a href="https://play.google.com/store/apps/details?id=app.roteri.mobil" target="_blank" rel="noopener">Google Play</a></li><li><a href="#hafta">Özellikler</a></li><li><a href="#sss">SSS</a></li></ul></div>
+  <div><h5>Metinler</h5><ul><li><a href="/kosullar">Kullanım Koşulları</a></li><li><a href="/gizlilik">Gizlilik Politikası</a></li><li><a href="/cocuk-guvenligi">Çocuk Güvenliği</a></li><li><a href="/hesap-silme">Hesap Silme</a></li></ul></div>
+  <div><h5>İletişim</h5><ul><li><a href="mailto:destek@roteri.app">destek@roteri.app</a></li></ul></div>
+  <div class="alt"><span>© 2026 Roteri</span><span>Yolda önce güvenlik. Kaskını tak.</span></div>
 </div></footer>
 
 <script>
-(function(){
-  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12});
-  document.querySelectorAll('.rv').forEach(function(el){io.observe(el)});
-  var btns=document.querySelectorAll('.stepbtn'),panes=document.querySelectorAll('.pane'),cur=0,timer;
-  function go(i){cur=i;btns.forEach(function(b,k){b.classList.toggle('on',k===i)});panes.forEach(function(p,k){p.classList.toggle('on',k===i)})}
-  btns.forEach(function(b){b.addEventListener('click',function(){clearInterval(timer);go(+b.dataset.i)})});
-  timer=setInterval(function(){go((cur+1)%btns.length)},5000);
+(()=>{
+  const nav=document.getElementById('nav');
+  const kaydir=()=>nav.classList.toggle('dolu',scrollY>20);
+  kaydir();addEventListener('scroll',kaydir,{passive:true});
+
+  // görünür olunca belirme
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}}),{rootMargin:'0px 0px -10% 0px'});
+  document.querySelectorAll('.rv').forEach(el=>io.observe(el));
+
+  // manifesto: kaydırdıkça kelimeler yanar
+  const mani=document.getElementById('mani');
+  const kel=[...mani.querySelectorAll('span')];kel.forEach(k=>k.classList.add('k'));
+  const maniGuncelle=()=>{
+    const r=mani.getBoundingClientRect();const h=innerHeight;
+    const p=Math.min(1,Math.max(0,(h*.85-r.top)/(r.height+h*.35)));
+    const n=Math.round(p*kel.length);kel.forEach((k,i)=>k.classList.toggle('on',i<n));
+  };
+  addEventListener('scroll',maniGuncelle,{passive:true});maniGuncelle();
+
+  // haftanın günleri: yapışkan telefon
+  const gunler=[...document.querySelectorAll('.gun')];
+  const resimler=[...document.querySelectorAll('.yapis img')];
+  const halka=document.getElementById('halka');
+  const gio=new IntersectionObserver(es=>es.forEach(e=>{
+    if(!e.isIntersecting)return;
+    const g=e.target.dataset.g;
+    gunler.forEach(x=>x.classList.toggle('on',x===e.target));
+    resimler.forEach(im=>im.classList.toggle('on',im.dataset.g===g));
+    halka.style.background=`radial-gradient(circle,rgba(${e.target.dataset.renk},.18),transparent 62%)`;
+  }),{rootMargin:'-45% 0px -45% 0px'});
+  gunler.forEach(g=>gio.observe(g));
+
+  // galeri okları
+  const serit=document.getElementById('serit');
+  const adim=()=>serit.querySelector('figure').offsetWidth+22;
+  document.getElementById('ileri').onclick=()=>serit.scrollBy({left:adim()*2,behavior:'smooth'});
+  document.getElementById('geri').onclick=()=>serit.scrollBy({left:-adim()*2,behavior:'smooth'});
 })();
 </script>
-</body></html>
+</body>
+</html>

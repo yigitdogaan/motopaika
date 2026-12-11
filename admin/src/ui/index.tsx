@@ -133,7 +133,7 @@ export function Sayfalama({ sayfa, sec, toplam, adet }: { sayfa: number; sec: (n
   );
 }
 export function SayfaBasligi({ baslik, alt, sag }: { baslik: string; alt?: string; sag?: ReactNode }) {
-  return <div className="row wrap" style={{ marginBottom: 18 }}><div className="grow"><h1>{baslik}</h1>{alt && <div className="muted" style={{ marginTop: 2 }}>{alt}</div>}</div>{sag}</div>;
+  return <div className="sayfa-basligi"><div className="grow"><h1>{baslik}</h1>{alt && <div className="muted sayfa-alt">{alt}</div>}</div>{sag && <div className="sayfa-sag">{sag}</div>}</div>;
 }
 export function AramaKutusu({ deger, degis, yer }: { deger: string; degis: (v: string) => void; yer: string }) {
   return (

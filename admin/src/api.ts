@@ -16,12 +16,25 @@ const dinleyiciler = new Set<() => void>();
 export const oturumDinle = (f: () => void) => { dinleyiciler.add(f); return () => { dinleyiciler.delete(f); }; };
 const bildir = () => dinleyiciler.forEach((f) => f());
 
-try { const s = sessionStorage.getItem(ANAHTAR); if (s) oturum = JSON.parse(s); } catch { /* yok say */ }
+// Oturum localStorage'da tutulur: sekme ya da ana ekran uygulaması kapanınca bitmez, "Çıkış yap" diyene kadar sürer.
+// Eski sürümden kalan sessionStorage oturumu bir kez taşınır.
+try {
+  const s = localStorage.getItem(ANAHTAR) ?? sessionStorage.getItem(ANAHTAR);
+  if (s) { oturum = JSON.parse(s); localStorage.setItem(ANAHTAR, s); sessionStorage.removeItem(ANAHTAR); }
+} catch { /* yok say */ }
 const kaydet = (o: Oturum | null) => {
   oturum = o;
-  try { o ? sessionStorage.setItem(ANAHTAR, JSON.stringify(o)) : sessionStorage.removeItem(ANAHTAR); } catch { /* yok say */ }
+  try { o ? localStorage.setItem(ANAHTAR, JSON.stringify(o)) : localStorage.removeItem(ANAHTAR); } catch { /* yok say */ }
   bildir();
 };
+// Başka sekmede giriş/çıkış yapılırsa bu sekme de güncellensin.
+try {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== ANAHTAR) return;
+    try { oturum = e.newValue ? JSON.parse(e.newValue) : null; } catch { oturum = null; }
+    bildir();
+  });
+} catch { /* yok say */ }
 export const oturumVarMi = () => !!oturum;
 export const oturumEmail = () => oturum?.email ?? '';
 
@@ -60,12 +73,42 @@ async function ham(yol: string, init: RequestInit = {}, auth = true): Promise<Re
   return fetch(`${URL_}${yol}`, { ...init, headers: h });
 }
 
-async function yenile() {
-  if (!oturum) return;
-  const r = await ham('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: oturum.refresh }) }, false);
-  if (!r.ok) { kaydet(null); throw new ApiHata('oturum', 'Oturum süresi doldu, tekrar giriş yap.', 401); }
-  const j = await r.json();
-  kaydet({ access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in - 30) * 1000, userId: j.user.id, email: j.user.email });
+// Aynı anda birden çok istek süresi dolmuş jetonla gelirse yenileme tek sefer yapılır. Supabase yenileme jetonları tek kullanımlık
+// olduğundan paralel yenileme ikinci isteği geçersiz jetonla reddettirip oturumu düşürüyordu.
+let yenileniyor: Promise<void> | null = null;
+function yenile(): Promise<void> {
+  if (!oturum) return Promise.resolve();
+  if (!yenileniyor) yenileniyor = (async () => {
+    const eski = oturum!.refresh;
+    let r: Response;
+    try {
+      r = await ham('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: eski }) }, false);
+    } catch {
+      // Ağ yoksa oturumu silme; bağlantı gelince tekrar denenir.
+      throw new ApiHata('ag', 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.', 0);
+    }
+    if (!r.ok) {
+      // Başka bir sekme bu arada yenilediyse onun jetonunu kullan.
+      try { const s = localStorage.getItem(ANAHTAR); const o = s ? (JSON.parse(s) as Oturum) : null; if (o && o.refresh !== eski) { oturum = o; return; } } catch { /* yok say */ }
+      if (r.status === 400 || r.status === 401 || r.status === 403) { kaydet(null); throw new ApiHata('oturum', 'Oturum süresi doldu, tekrar giriş yap.', 401); }
+      throw new ApiHata('oturum', 'Oturum yenilenemedi, birazdan tekrar dene.', r.status);
+    }
+    const j = await r.json();
+    kaydet({ access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in - 60) * 1000, userId: j.user.id, email: j.user.email });
+  })().finally(() => { yenileniyor = null; });
+  return yenileniyor;
+}
+
+/** Jeton süresi dolmadan arka planda yenile; uygulama öne gelince de kontrol et. */
+export function oturumuCanliTut(): () => void {
+  if (DEMO) return () => {};
+  const kontrol = () => { if (oturum && Date.now() > oturum.expires - 5 * 60_000) yenile().catch(() => {}); };
+  kontrol();
+  const t = setInterval(kontrol, 60_000);
+  const gorunur = () => { if (document.visibilityState === 'visible') kontrol(); };
+  document.addEventListener('visibilitychange', gorunur);
+  window.addEventListener('online', kontrol);
+  return () => { clearInterval(t); document.removeEventListener('visibilitychange', gorunur); window.removeEventListener('online', kontrol); };
 }
 
 async function istek(yol: string, init: RequestInit = {}): Promise<Response> {
@@ -85,7 +128,7 @@ export async function girisYap(email: string, sifre: string) {
   const r = await ham('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password: sifre }) }, false);
   const j = await r.json();
   if (!r.ok) throw new ApiHata('giris', j.error_description ?? j.msg ?? 'Giriş başarısız', r.status);
-  kaydet({ access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in - 30) * 1000, userId: j.user.id, email: j.user.email });
+  kaydet({ access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in - 60) * 1000, userId: j.user.id, email: j.user.email });
 }
 export function cikisYap() {
   if (!DEMO && oturum) void ham('/auth/v1/logout', { method: 'POST' }).catch(() => {});

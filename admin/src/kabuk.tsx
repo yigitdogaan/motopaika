@@ -13,13 +13,13 @@ import { Duyurular } from './pages/duyurular';
 import { Yetkililer } from './pages/yetkililer';
 import { Denetim } from './pages/denetim';
 
-type Oge = { yol: string; ad: string; ikon: string; min: Rol; rozet?: boolean };
+type Oge = { yol: string; ad: string; kisa?: string; ikon: string; min: Rol; rozet?: boolean; sekme?: boolean };
 const OGELER: Oge[] = [
-  { yol: '/', ad: 'Genel bakış', ikon: 'ana', min: 'moderator' },
-  { yol: '/sikayetler', ad: 'Şikâyetler', ikon: 'bayrak', min: 'moderator', rozet: true },
+  { yol: '/', ad: 'Genel bakış', kisa: 'Genel', ikon: 'ana', min: 'moderator', sekme: true },
+  { yol: '/sikayetler', ad: 'Şikâyetler', ikon: 'bayrak', min: 'moderator', rozet: true, sekme: true },
   { yol: '/profil-sikayetleri', ad: 'Profil şikâyetleri', ikon: 'bayrak', min: 'moderator' },
-  { yol: '/gonderiler', ad: 'Gönderiler', ikon: 'yazi', min: 'moderator' },
-  { yol: '/kullanicilar', ad: 'Kullanıcılar', ikon: 'kisi', min: 'moderator' },
+  { yol: '/gonderiler', ad: 'Gönderiler', ikon: 'yazi', min: 'moderator', sekme: true },
+  { yol: '/kullanicilar', ad: 'Kullanıcılar', ikon: 'kisi', min: 'moderator', sekme: true },
   { yol: '/surusler', ad: 'Sürüşler', ikon: 'yol', min: 'moderator' },
   { yol: '/duyurular', ad: 'Duyurular', ikon: 'mikrofon', min: 'admin' },
   { yol: '/yetkililer', ad: 'Yetkililer', ikon: 'kalkan', min: 'admin' },
@@ -28,22 +28,37 @@ const OGELER: Oge[] = [
 
 export function Kabuk({ rol }: { rol: Rol }) {
   const { yol, parcalar } = useYol();
-  const [acik, setAcik] = useState(false);
+  const [sayfaMenu, setSayfaMenu] = useState(false);
   const [acik_sikayet, setSik] = useState(0);
+  const [kaydi, setKaydi] = useState(false);
   const [tema, setTema] = useState(document.documentElement.dataset.theme ?? 'dark');
-  useEffect(() => { setAcik(false); window.scrollTo(0, 0); }, [yol]);
+  useEffect(() => { setSayfaMenu(false); window.scrollTo(0, 0); }, [yol]);
   useEffect(() => {
     let iptal = false;
     const getir = () => rpc<{ reports_open: number }>('admin_stats').then((s) => !iptal && setSik(s.reports_open)).catch(() => {});
     getir(); const t = setInterval(getir, 60_000);
     return () => { iptal = true; clearInterval(t); };
   }, [yol]);
-  const temaDegis = () => { const y = tema === 'dark' ? 'light' : 'dark'; setTema(y); document.documentElement.dataset.theme = y; try { localStorage.setItem('tema', y); } catch { /* yok say */ } };
+  useEffect(() => {
+    const f = () => setKaydi(window.scrollY > 8);
+    f(); window.addEventListener('scroll', f, { passive: true });
+    return () => window.removeEventListener('scroll', f);
+  }, []);
+  const temaDegis = () => {
+    const y = tema === 'dark' ? 'light' : 'dark'; setTema(y); document.documentElement.dataset.theme = y;
+    try { localStorage.setItem('tema', y); } catch { /* yok say */ }
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', y === 'dark' ? '#0c0c0d' : '#f5f5f7');
+  };
 
   const bolum = '/' + (parcalar[0] ?? '');
   const ogeler = OGELER.filter((o) => ROL_SIRA[rol] >= ROL_SIRA[o.min]);
   const aktif = OGELER.find((o) => o.yol === bolum) ?? OGELER[0];
   const erisim = ROL_SIRA[rol] >= ROL_SIRA[aktif.min];
+  const sekmeler = ogeler.filter((o) => o.sekme);
+  const digerleri = ogeler.filter((o) => !o.sekme);
+  const digerAktif = !aktif.sekme;
+  const eposta = oturumEmail();
+  const bas = (eposta[0] ?? 'R').toUpperCase();
 
   let sayfa;
   if (!erisim) sayfa = <div className="kart bos">Bu bölüm için yetkin yok ({ROL_AD[aktif.min]} ve üstü).</div>;
@@ -57,32 +72,76 @@ export function Kabuk({ rol }: { rol: Rol }) {
   else if (bolum === '/denetim') sayfa = <Denetim />;
   else sayfa = <Genel />;
 
+  const hesap = (
+    <div className="hesap">
+      <span className="hesap-av">{bas}</span>
+      <span className="grow" style={{ minWidth: 0 }}><b className="hesap-ad">{eposta || 'Yetkili'}</b><span className="hesap-rol">{ROL_AD[rol]}</span></span>
+    </div>
+  );
+
   return (
     <>
-      {DEMO && <div className="demo-bant">DEMO MODU — sahte veri gösteriliyor. Gerçek veri için .env dosyasını doldur.</div>}
+      {DEMO && <div className="demo-bant">DEMO MODU · sahte veri gösteriliyor</div>}
       <div className="kabuk">
-        <aside className={'yan' + (acik ? ' acik' : '')} onClick={() => setAcik(false)}>
-          <div className="marka"><Logo yukseklik={18} /><span className="marka-ek">Yönetim</span></div>
-          {ogeler.map((o) => (
-            <a key={o.yol} href={baglanti(o.yol)} className={'menu' + (o.yol === aktif.yol ? ' on' : '')}>
-              <Ikon ad={o.ikon} /> {o.ad}
-              {o.rozet && acik_sikayet > 0 && <span className="sayi">{acik_sikayet}</span>}
-            </a>
-          ))}
+        <aside className="yan">
+          <div className="marka"><Logo yukseklik={17} /><span className="marka-ek">Yönetim</span></div>
+          <nav className="yan-liste">
+            {ogeler.map((o) => (
+              <a key={o.yol} href={baglanti(o.yol)} className={'menu' + (o.yol === aktif.yol ? ' on' : '')}>
+                <span className="menu-ik"><Ikon ad={o.ikon} /></span>{o.ad}
+                {o.rozet && acik_sikayet > 0 && <span className="sayi">{acik_sikayet}</span>}
+              </a>
+            ))}
+          </nav>
           <div className="alt">
-            <div className="sm muted" style={{ padding: '0 6px' }}>{oturumEmail()}<br /><b style={{ color: 'var(--accent)' }}>{ROL_AD[rol]}</b></div>
-            <button className="menu" onClick={temaDegis}><Ikon ad={tema === 'dark' ? 'gunes' : 'ay'} /> {tema === 'dark' ? 'Açık tema' : 'Koyu tema'}</button>
-            <button className="menu" onClick={cikisYap}><Ikon ad="cikis" /> Çıkış yap</button>
+            {hesap}
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn hayalet kucuk grow" onClick={temaDegis}><Ikon ad={tema === 'dark' ? 'gunes' : 'ay'} boyut={15} />{tema === 'dark' ? 'Açık' : 'Koyu'}</button>
+              <button className="btn hayalet kucuk grow" onClick={cikisYap}><Ikon ad="cikis" boyut={15} />Çıkış</button>
+            </div>
           </div>
         </aside>
         <div className="ana">
-          <header className="ust">
-            <button className="btn hayalet kucuk menu-dugme" onClick={() => setAcik(true)} aria-label="Menüyü aç"><Ikon ad="menu" /></button>
-            <b>{aktif.ad}</b>
+          <header className={'ust' + (kaydi ? ' kaydi' : '')}>
+            <span className="ust-r" aria-hidden><Logo yukseklik={13} /></span>
+            <b className="ust-baslik">{aktif.ad}</b>
+            <button className="ust-av" onClick={() => setSayfaMenu(true)} aria-label="Hesap ve diğer bölümler">{bas}</button>
           </header>
-          <main className="icerik">{sayfa}</main>
+          <main className="icerik" key={yol}>{sayfa}</main>
         </div>
       </div>
+
+      <nav className="sekme-cubugu" aria-label="Bölümler">
+        {sekmeler.map((o) => (
+          <a key={o.yol} href={baglanti(o.yol)} className={'sekme-oge' + (o.yol === aktif.yol ? ' on' : '')}>
+            <span className="sekme-ik"><Ikon ad={o.ikon} boyut={22} />{o.rozet && acik_sikayet > 0 && <i className="nokta">{acik_sikayet > 99 ? '99+' : acik_sikayet}</i>}</span>
+            <span>{o.kisa ?? o.ad}</span>
+          </a>
+        ))}
+        <button className={'sekme-oge' + (digerAktif || sayfaMenu ? ' on' : '')} onClick={() => setSayfaMenu(true)}>
+          <span className="sekme-ik"><Ikon ad="izgara" boyut={22} /></span><span>Daha</span>
+        </button>
+      </nav>
+
+      {sayfaMenu && (
+        <div className="sayfa-perde" onClick={() => setSayfaMenu(false)}>
+          <div className="alt-sayfa" role="dialog" aria-modal="true" aria-label="Diğer bölümler" onClick={(e) => e.stopPropagation()}>
+            <span className="tutamac" />
+            {hesap}
+            <div className="sayfa-izgara">
+              {digerleri.map((o) => (
+                <a key={o.yol} href={baglanti(o.yol)} className={'sayfa-oge' + (o.yol === aktif.yol ? ' on' : '')}>
+                  <span className="sayfa-ik"><Ikon ad={o.ikon} boyut={22} /></span>{o.ad}
+                </a>
+              ))}
+            </div>
+            <div className="liste-grup">
+              <button className="liste-satir" onClick={temaDegis}><Ikon ad={tema === 'dark' ? 'gunes' : 'ay'} />{tema === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}</button>
+              <button className="liste-satir tehlike" onClick={cikisYap}><Ikon ad="cikis" />Çıkış yap</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

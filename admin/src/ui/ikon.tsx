@@ -20,6 +20,7 @@ const P: Record<string, string> = {
   link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
   yorum: 'M4 5h16v11H9l-5 4V5z',
   mesaj: 'M4 6h16v12H4zM4 7l8 6 8-6',
+  izgara: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
 };
 export function Ikon({ ad, boyut = 18 }: { ad: keyof typeof P | string; boyut?: number }) {
   return (
