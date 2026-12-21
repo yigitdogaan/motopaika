@@ -6,7 +6,7 @@ import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
 
-export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'daily_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed' | 'announcement' | 'mention'
+export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'daily_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed' | 'announcement' | 'mention' | 'ride_updated'
   | 'group_application' | 'group_approved' | 'group_rejected' | 'group_change_result' | 'group_join_request' | 'group_join_accepted'
   | 'group_join_declined' | 'group_removed' | 'group_role' | 'group_transfer' | 'group_closed';
 
@@ -85,6 +85,7 @@ function metinYap(tur: BildirimTuru, ad: string, ilan?: IlanTuru | null): string
     case 'follow_post': return `${ad} yeni bir gönderi paylaştı`;
     case 'new_follower': return `${ad} seni takip etmeye başladı`;
     case 'ride_cancelled': return `${ad} iptal edildi`;
+    case 'ride_updated': return `${ad} değişti`;
     case 'ride_reminder': return `${ad}: sürüşün 1 saat içinde başlıyor`;
     case 'ride_feedback': return `${ad} ile yaptığın sürüş nasıldı?`;
     case 'new_ride': return `${ad} şehrinde yeni bir sürüş açtı`;
@@ -141,7 +142,7 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
         const sistem = SISTEM_TURLERI.includes(r.type);
         const grup = GRUP_TURLERI.includes(r.type);
         // Sürüş iptali ve hatırlatmasında kişi yok; satırın başındaki kalın ad yerine konu yazılır.
-        const ad = r.type === 'announcement' ? 'Roteri' : sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? (r.ilan_turu ? 'Artçı ilanı' : 'Sürüş') : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : r.type === 'daily_weather' ? 'Hava durumu' : grup && !r.actor ? 'Roteri' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
+        const ad = r.type === 'announcement' ? 'Roteri' : sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? (r.ilan_turu ? 'Artçı ilanı' : 'Sürüş') : r.type === 'ride_updated' ? (r.ilan_turu ? 'Artçı ilanının planı' : 'Sürüş planı') : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : r.type === 'daily_weather' ? 'Hava durumu' : grup && !r.actor ? 'Roteri' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
         return {
           id: r.id,
           tur: r.type,
@@ -176,11 +177,21 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
     Promise.resolve(db.rpc('biten_surus_davetlerini_temizle'))
       .catch(() => {})
       .finally(() => yukle());
+    // Silme olayları dinlenmez: sunucu onları kişiye göre süzemez, herkesin silinen bildirimi herkese gelirdi.
+    // Art arda gelen olaylar (ör. hepsini okundu yapma) tek yüklemede toplanır.
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const yukleSoon = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => yukle(), 500);
+    };
+    const filter = `user_id=eq.${uid}`;
     const kanal = db
       .channel(`bildirim-${uid}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, () => yukle())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter }, yukleSoon)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter }, yukleSoon)
       .subscribe();
     return () => {
+      if (t) clearTimeout(t);
       db.removeChannel(kanal);
     };
   }, [uid, yukle]);

@@ -63,6 +63,20 @@ async function hava(grup: Sehir[]): Promise<(Gun | null)[]> {
   return (Array.isArray(j) ? j : [j]) as (Gun | null)[];
 }
 
+/** Silinen gönderi, hesap, motor ve mesajların dosyalarını depodan kaldırır (kuyruk: silinecek_dosyalar). */
+async function dosyaTemizle(adet: number) {
+  const { data, error } = await db.rpc('silinecek_dosyalar_al', { p_limit: adet });
+  if (error) throw new Error(error.message);
+  const liste = (data ?? []) as { id: number; kova: string; yol: string }[];
+  for (const kova of new Set(liste.map((x) => x.kova))) {
+    const grup = liste.filter((x) => x.kova === kova);
+    const { error: hata } = await db.storage.from(kova).remove(grup.map((x) => x.yol));
+    // Silinemeyenler kuyrukta kalır, sonraki çağrıda yeniden denenir.
+    if (hata) console.error('dosya temizliği', kova, hata.message);
+    else await db.rpc('silinecek_dosyalar_bitti', { p_idler: grup.map((x) => x.id) });
+  }
+}
+
 Deno.serve(async (req) => {
   const sir = Deno.env.get('HAVA_SECRET');
   if (!sir) return new Response('HAVA_SECRET tanımlı değil', { status: 500 });
@@ -76,6 +90,8 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error('anlık temizlik', String(e));
   }
+  // Silinen içeriğin depoda kalan dosyaları (gün içinde her yeni gönderide foto-moderasyon da siler; bu, kalanlar için).
+  await dosyaTemizle(1000).catch((e) => console.error('dosya temizliği', String(e)));
 
   const { data, error } = await db.rpc('sabah_hava_sehirleri');
   if (error) return new Response(`hata: ${error.message}`, { status: 500 });

@@ -65,7 +65,7 @@
       },
       {
         "baslik": "5. Saklama ve silme",
-        "metin": "Verilerini hesabın açık olduğu sürece saklarız. Tek seferlik fotoğraflar, alıcılar açtıktan sonra ya da en geç 15 gün içinde sunucudan silinir. Şikâyet edilen içerik, inceleme bitene kadar saklanır. Ayarlar > Oturum > Hesabımı sil ile hesabını sildiğinde profilin, gönderilerin, yorumların, mesajların ve motorların kalıcı olarak silinir."
+        "metin": "Verilerini hesabın açık olduğu sürece saklarız. Bir gönderiyi, fotoğrafı ya da mesajı sildiğinde dosyası da birkaç gün içinde sunucudan silinir. Tek seferlik fotoğraflar, alıcılar açtıktan sonra ya da en geç 15 gün içinde sunucudan silinir. Şikâyet edilen içerik, inceleme bitene kadar saklanır. Ayarlar > Oturum > Hesabımı sil ile hesabını sildiğinde profilin, gönderilerin, yorumların, mesajların, motorların ve yüklediğin fotoğraf ve ses kayıtları kalıcı olarak silinir."
       },
       {
         "baslik": "6. Hakların",
@@ -73,7 +73,7 @@
       },
       {
         "baslik": "7. Çocuklar",
-        "metin": "Roteri 18 yaşın altındaki kişilere yönelik değildir. 18 yaşından küçük birine ait bir hesap fark edersek hesabı kaldırırız."
+        "metin": "Roteri 18 yaşın altındaki kişilere yönelik değildir. İlk girişte 18 yaşında ya da daha büyük olduğunu onaylaman istenir; doğum tarihin sorulmaz, yalnızca onayın zamanı saklanır. 18 yaşından küçük birine ait bir hesap fark edersek hesabı kaldırırız."
       },
       {
         "baslik": "8. Değişiklikler",

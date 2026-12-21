@@ -303,7 +303,7 @@ export default function Giris() {
   );
   const yasal = (onEk: string) => (
     <Text style={[styles.yasal, { color: '#7E7E7E' }]}>
-      {onEk}{' '}
+      {onEk} 18 yaşında ya da daha büyük olduğunu onaylar,{' '}
       <Text style={{ color: '#BDBDBD', fontWeight: '600' }} onPress={() => router.push('/yasal/kosullar' as Href)} accessibilityRole="link">Kullanım Koşulları</Text>
       {'’nı ve '}
       <Text style={{ color: '#BDBDBD', fontWeight: '600' }} onPress={() => router.push('/yasal/gizlilik' as Href)} accessibilityRole="link">Gizlilik Politikası</Text>

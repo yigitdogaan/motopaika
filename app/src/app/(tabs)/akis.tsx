@@ -1,6 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AkisFiltrePaneli } from '@/components/akis-filtre-paneli';
@@ -18,13 +18,16 @@ import { RoteriLogo } from '@/components/roteri-logo';
 import { YolcuIsareti } from '@/components/yolcu-isareti';
 import { YonetimBanneri } from '@/components/yonetim-banneri';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
-import { pasifMi, useAkis } from '@/lib/akis';
+import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { akisiSuz, bitenleriSona, MESAFE_BILINMIYOR, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, ZAMANLAR, type FiltreSecimi, type Kapsam, type Siralama, type Zaman } from '@/lib/akis-filtre';
 import { useFiltreAcDinle } from '@/lib/akis-olay';
 import { useBildirim } from '@/lib/bildirim';
 import { hafifTitresim } from '@/lib/titresim';
 import { useGruplarim } from '@/lib/grup';
 import { useTheme } from '@/theme';
+
+/** Listenin en üstü sayılan kaydırma payı: buradayken yeni gönderi düğmesiz, doğrudan düşer. */
+const UST_PAYI = 40;
 
 type Sekme = 'hepsi' | KategoriId;
 const SEKMELER: { id: Sekme; ad: string; renk?: string }[] = [
@@ -68,7 +71,7 @@ export default function Akis() {
   const insets = useSafeAreaInsets();
   const bosluk = useAltMenuBosluk();
   const { okunmamis } = useBildirim();
-  const { gonderiler, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, istekler, konumGps } = useAkis();
+  const { gonderiler, yeniIdler, yenileriGoster, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, istekler, konumGps } = useAkis();
   const ligIpucu = useLigIpucu();
   const [sekme, setSekme] = useState<Sekme>('hepsi');
   const [kapsam, setKapsam] = useState<Kapsam>('hepsi');
@@ -90,10 +93,27 @@ export default function Akis() {
   const secim: FiltreSecimi = { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman };
   const zamanAdi = ZAMANLAR.find((z) => z.id === zaman)?.ad ?? '';
   // Süresi dolan sürüşler listenin sonuna iner: yeni içeriği aşağı itmesin.
-  const liste = useMemo(
+  const suzulen = useMemo(
     () => bitenleriSona(akisiSuz(gonderiler, { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman }), pasifMi),
     [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler],
   );
+  // Canlı düşen gönderiler, liste aşağı kaydırılmışken okunan kartı itmesin diye "yeni gönderi" düğmesinin arkasında bekler.
+  const liste = useMemo(() => (yeniIdler.length ? suzulen.filter((g) => !yeniIdler.includes(g.id)) : suzulen), [suzulen, yeniIdler]);
+  const yeniSayi = suzulen.length - liste.length;
+  const kaydirma = useRef<FlatList<AkisGonderisi>>(null);
+  const [ustte, setUstte] = useState(true);
+  const kaydi = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y < UST_PAYI;
+    if (y !== ustte) setUstte(y);
+  };
+  useEffect(() => {
+    if (ustte && yeniIdler.length) yenileriGoster();
+  }, [ustte, yeniIdler, yenileriGoster]);
+  const yenilereGit = () => {
+    hafifTitresim();
+    yenileriGoster();
+    kaydirma.current?.scrollToOffset({ offset: 0, animated: true });
+  };
   // Seçili zaman aralığının dışında kalan (daha eski) gönderi var mı? Listenin sonunda "daha eskileri göster" çıkar.
   const eskiVar = useMemo(() => zaman !== 'hepsi' && gonderiler.some((g) => !zamanIcinde(g, zaman)), [gonderiler, zaman]);
   const panelSayisi = panelFiltreSayisi(secim);
@@ -220,49 +240,67 @@ export default function Akis() {
         ) : null}
       </View>
 
-      <FlatList
-        scrollEnabled={!yakinlastirma}
-        data={liste}
-        keyExtractor={(g) => g.id}
-        ListHeaderComponent={
-          <View style={styles.baslikAlani}>
-            <YonetimBanneri />
-            <IlkIpucu />
-          </View>
-        }
-        renderItem={({ item, index }) => (
-          <KartGirisi id={`akis:${item.id}`} index={index}>
-            <GonderiKarti g={item} istek={istekler[item.id]} />
-          </KartGirisi>
-        )}
-        ItemSeparatorComponent={Ayrac}
-        // Ekrandan uzak kartları üretme/tutma: ilk açılış ve kaydırma hafifler.
-        initialNumToRender={5}
-        maxToRenderPerBatch={5}
-        updateCellsBatchingPeriod={60}
-        windowSize={7}
-        removeClippedSubviews={Platform.OS === 'android'}
-        // Sona yaklaşınca bir sonraki sayfa yüklenir; yalnız seçili zaman aralığı henüz dolmamışken ya da "Tümü" seçiliyken.
-        onEndReached={() => {
-          if (dahaVar && !dahaYukleniyor && (zaman === 'hepsi' || !eskiVar)) dahaYukle();
-        }}
-        onEndReachedThreshold={0.6}
-        ListFooterComponent={
-          dahaYukleniyor ? (
-            <View style={styles.eski}>
-              <ActivityIndicator size="small" color={c.primary} />
+      <View style={{ flex: 1 }}>
+        <FlatList
+          ref={kaydirma}
+          onScroll={kaydi}
+          scrollEventThrottle={64}
+          scrollEnabled={!yakinlastirma}
+          data={liste}
+          keyExtractor={(g) => g.id}
+          ListHeaderComponent={
+            <View style={styles.baslikAlani}>
+              <YonetimBanneri />
+              <IlkIpucu />
             </View>
-          ) : eskiVar && liste.length > 0 ? (
-            <Pressable onPress={() => setZaman('hepsi')} accessibilityRole="button" hitSlop={8} style={styles.eski}>
-              <Text style={[styles.eskiYazi, { color: c.textMuted }]}>{`${zamanAdi} dışındaki eski gönderiler`}</Text>
-              <Text style={[styles.eskiYazi, { color: c.primary, fontWeight: '700' }]}>Göster</Text>
+          }
+          renderItem={({ item, index }) => (
+            <KartGirisi id={`akis:${item.id}`} index={index}>
+              <GonderiKarti g={item} istek={istekler[item.id]} />
+            </KartGirisi>
+          )}
+          ItemSeparatorComponent={Ayrac}
+          // Ekrandan uzak kartları üretme/tutma: ilk açılış ve kaydırma hafifler.
+          initialNumToRender={5}
+          maxToRenderPerBatch={5}
+          updateCellsBatchingPeriod={60}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+          // Sona yaklaşınca bir sonraki sayfa yüklenir; yalnız seçili zaman aralığı henüz dolmamışken ya da "Tümü" seçiliyken.
+          onEndReached={() => {
+            if (dahaVar && !dahaYukleniyor && (zaman === 'hepsi' || !eskiVar)) dahaYukle();
+          }}
+          onEndReachedThreshold={0.6}
+          ListFooterComponent={
+            dahaYukleniyor ? (
+              <View style={styles.eski}>
+                <ActivityIndicator size="small" color={c.primary} />
+              </View>
+            ) : eskiVar && liste.length > 0 ? (
+              <Pressable onPress={() => setZaman('hepsi')} accessibilityRole="button" hitSlop={8} style={styles.eski}>
+                <Text style={[styles.eskiYazi, { color: c.textMuted }]}>{`${zamanAdi} dışındaki eski gönderiler`}</Text>
+                <Text style={[styles.eskiYazi, { color: c.primary, fontWeight: '700' }]}>Göster</Text>
+              </Pressable>
+            ) : undefined
+          }
+          contentContainerStyle={[styles.icerik, { paddingBottom: bosluk + 12 }]}
+          refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={yenileDokun} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.kart} />}
+          ListEmptyComponent={yukleniyor && gonderiler.length === 0 ? <IskeletKart /> : bosDurum()}
+        />
+        {yeniSayi > 0 && !ustte ? (
+          <View style={styles.yeniKap} pointerEvents="box-none">
+            <Pressable
+              onPress={yenilereGit}
+              accessibilityRole="button"
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={`${yeniSayi} yeni gönderi. Göstermek için dokun`}
+              style={({ pressed }) => [styles.yeni, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
+              <Ikon ad="okYukari" boyut={16} renk={c.onPrimary} />
+              <Text style={[styles.yeniYazi, { color: c.onPrimary }]}>{`${yeniSayi} yeni gönderi`}</Text>
             </Pressable>
-          ) : undefined
-        }
-        contentContainerStyle={[styles.icerik, { paddingBottom: bosluk + 12 }]}
-        refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={yenileDokun} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.kart} />}
-        ListEmptyComponent={yukleniyor && gonderiler.length === 0 ? <IskeletKart /> : bosDurum()}
-      />
+          </View>
+        ) : null}
+      </View>
 
       <LigIpucu gorunur={ligIpucu.gorunur} kapat={ligIpucu.kapat} ust={insets.top + 46} sag={61} />
       <AkisFiltrePaneli gorunur={panelAcik} onKapat={() => setPanelAcik(false)} secim={secim} onDegis={panelDegis} sehirler={sehirler} sonucSayisi={liste.length} />
@@ -284,6 +322,9 @@ const styles = StyleSheet.create({
   etiketYazi: { fontSize: 12.5, fontWeight: '700' },
   duzenle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   baslikAlani: {},
+  yeniKap: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
+  yeni: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 16, borderRadius: 19, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  yeniYazi: { fontSize: 14, fontWeight: '800' },
   icerik: { paddingHorizontal: 12, paddingTop: 12, flexGrow: 1 },
   eski: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 20 },
   eskiYazi: { fontSize: 13.5 },

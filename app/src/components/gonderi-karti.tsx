@@ -17,6 +17,7 @@ import { ZaferIsareti } from '@/components/zafer-isareti';
 import { ZenginMetin } from '@/components/zengin-metin';
 import { gonderiKategorileri } from '@/demo/akis';
 import { bulusmaMi, pasifMi, useAkisEylemleri, type AkisGonderisi } from '@/lib/akis';
+import { gonderiDuzenlenebilir } from '@/lib/duzenleme';
 import { gonderiPaylasimMetni } from '@/lib/gonderi-baglanti';
 import { GONDERI_NEDENLERI } from '@/lib/moderasyon/sikayet-nedenleri';
 import { useOturum } from '@/lib/oturum';
@@ -80,7 +81,7 @@ export function LigSirasi({ sira, boyut = 11 }: { sira: number; boyut?: number }
 }
 
 /**
- * Gönderinin ⋯ menüsü ve açtığı pencereler: paylaş, profili gör, şikâyet et (engelle ile), kendi gönderinde sil.
+ * Gönderinin ⋯ menüsü ve açtığı pencereler: paylaş, profili gör, şikâyet et (engelle ile), kendi gönderinde düzenle ve sil.
  * Kartta ve gönderi sayfasının başlığında aynı menü kullanılır.
  */
 export function GonderiMenusu({ g, detay, gorunur, onKapat }: { g: AkisGonderisi; detay?: boolean; gorunur: boolean; onKapat: () => void }) {
@@ -99,6 +100,7 @@ export function GonderiMenusu({ g, detay, gorunur, onKapat }: { g: AkisGonderisi
     const hedef = g.yazarId;
     return !!(kullanici && hedef && (await engelle(kullanici.id, hedef, true)));
   };
+  const duzenle = () => router.push(`/yeni-gonderi?duzenle=${g.id}` as Href);
   const paylas = () => Share.share({ message: gonderiPaylasimMetni(g) }).catch(() => {});
   const profileGit = () => {
     if (g.yazarId) router.push({ pathname: '/profil/[id]', params: { id: g.yazarId } } as unknown as Href);
@@ -106,6 +108,7 @@ export function GonderiMenusu({ g, detay, gorunur, onKapat }: { g: AkisGonderisi
   const satirlar: { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[] = g.benim
     ? [
         { ikon: 'paylas', ad: 'Paylaş', onPress: paylas },
+        ...(gonderiDuzenlenebilir(g) ? [{ ikon: 'kalem' as IkonAdi, ad: 'Düzenle', onPress: duzenle }] : []),
         { ikon: 'sil', ad: 'Gönderiyi sil', tehlikeli: true, onPress: () => setSilAcik(true) },
       ]
     : [
@@ -273,6 +276,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
       </View>
 
       <ZenginMetin metin={g.metin} style={[styles.metin, { color: c.text }]} etiketsiz={g.anonim} />
+      {g.duzenlendi ? <Text style={styles.duzenlendi}>Düzenlendi</Text> : null}
 
       {fotolar.length ? (
         <View style={{ marginTop: 11 }}>
@@ -405,6 +409,7 @@ const styles = StyleSheet.create({
   etiket: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 99, maxWidth: 150 },
   etiketYazi: { fontSize: 12, fontWeight: '700' },
   metin: { fontSize: 16, lineHeight: 22.5, marginTop: 11 },
+  duzenlendi: { color: '#7A7A7A', fontSize: 12, marginTop: 4 },
   bilgi: { borderRadius: 14, marginTop: 11, paddingVertical: 2, paddingHorizontal: 12 },
   bilgiSatir: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 38 },
   bilgiYazi: { flex: 1, fontSize: 14, fontWeight: '600' },

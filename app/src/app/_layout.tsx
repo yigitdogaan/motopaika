@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AcilisKatmani } from '@/components/acilis-ekrani';
 import { FotoYakinlastirmaKatmani } from '@/components/foto-yakinlastirma';
 import { GuncellemeKapisi } from '@/components/guncelleme-kapisi';
+import { YasKapisi } from '@/components/yas-kapisi';
 import { AkisSaglayici } from '@/lib/akis';
 import { BildirimSaglayici } from '@/lib/bildirim';
 import { GrupSaglayici } from '@/lib/grup';
@@ -102,6 +103,7 @@ function Rotalar() {
       </Stack.Protected>
     </Stack>
     ) : null}
+    {hazir ? <YasKapisi /> : null}
     <AcilisKatmani hazir={hazir} />
     </>
   );

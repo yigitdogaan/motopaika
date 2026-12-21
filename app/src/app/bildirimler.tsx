@@ -39,6 +39,7 @@ const IKON: Record<BildirimTuru, IkonAdi> = {
   account_suspended: 'uyari',
   account_banned: 'uyari',
   ride_cancelled: 'kapat',
+  ride_updated: 'takvimSaat',
   ride_reminder: 'saat',
   ride_feedback: 'tik',
   new_ride: 'motor',

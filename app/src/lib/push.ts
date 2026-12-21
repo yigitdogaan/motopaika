@@ -67,7 +67,7 @@ type PushVeri = { tur?: string; postId?: string | null; odaId?: string | null; a
 /** Bildirimin taşıdığı veriye göre doğru ekranı seçer: mesaj → sohbet, selam/yorum/takip edilenin gönderisi → gönderi, yeni takipçi → profil, gerisi → bildirimler. */
 export function pushHedef(veri: PushVeri | null | undefined): string {
   if (veri?.odaId) return `/sohbet/${veri.odaId}`;
-  if (veri?.postId && (veri.tur === 'salute' || veri.tur === 'comment' || veri.tur === 'comment_reply' || veri.tur === 'mention' || veri.tur === 'follow_post')) return `/gonderi/${veri.postId}`;
+  if (veri?.postId && (veri.tur === 'salute' || veri.tur === 'comment' || veri.tur === 'comment_reply' || veri.tur === 'mention' || veri.tur === 'follow_post' || veri.tur === 'ride_updated')) return `/gonderi/${veri.postId}`;
   if (veri?.tur === 'staff_urgent' || veri?.tur === 'staff_overdue' || veri?.tur === 'staff_digest') return '/yonetim';
   if (veri?.tur === 'new_follower' && veri.aktorId) return `/profil/${veri.aktorId}`;
   if (veri?.tur === 'group_application') return '/yonetim';

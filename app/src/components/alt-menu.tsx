@@ -84,7 +84,8 @@ export function AltMenu() {
     return () => abone.remove();
   }, []);
 
-  // Gerçek mod: yeni mesaj düşünce, sekme/sohbet değişince (okundu işaretlenince) ve uygulama açılınca yenilenir.
+  // Gerçek mod: yeni mesaj düşünce, sohbetler arasında gezinince (okundu işaretlenince) ve uygulama açılınca yenilenir.
+  const sohbetYolu = yol === '/mesajlar' || yol.startsWith('/sohbet/') ? yol : '';
   useEffect(() => {
     if (!supabase) return;
     let iptal = false;
@@ -100,7 +101,7 @@ export function AltMenu() {
       iptal = true;
       clearTimeout(t);
     };
-  }, [canli.mesaj, canli.istek, yol, uyandi]);
+  }, [canli.mesaj, canli.istek, sohbetYolu, uyandi]);
 
   // Hafif analitik (kişisiz sayaç): uygulama açılışı ve sekme gösterimleri.
   useEffect(() => {
@@ -121,8 +122,8 @@ export function AltMenu() {
     }
     if (!supabase || !['/akis', '/harita', '/garaj'].includes(yol)) return;
     const simdi = Date.now();
-    // Canlı güncelleme (realtime) zaten çalıştığı için sekme geçişlerinde art arda yenileme gereksiz yük bindirir.
-    if (simdi - sonYenileme.current < 6000) return;
+    // Yeni gönderi, uyarı, mesaj ve bildirim zaten canlı düşer; sekme geçişinde tam yenileme en çok 30 saniyede bir yapılır.
+    if (simdi - sonYenileme.current < 30_000) return;
     sonYenileme.current = simdi;
     yenile();
     bildirimleriYenile();

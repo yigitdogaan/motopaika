@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +15,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { YolcuIsareti } from '@/components/yolcu-isareti';
 import { Dugme, Secmeli } from '@/components/yol-ui';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
-import { MAKS_FOTO, useAkis, type YolcuTuru } from '@/lib/akis';
+import { MAKS_FOTO, useAkis, type AkisGonderisi, type YolcuTuru } from '@/lib/akis';
+import { planDuzenlenebilir } from '@/lib/duzenleme';
 import { mevcutKonum, yerAdindanKonum } from '@/lib/konum';
 import { suz } from '@/lib/moderasyon/uygula';
 import { useOturum } from '@/lib/oturum';
@@ -55,6 +56,8 @@ const tarihKur = (gun: number, saat: number, dakika: number) => {
   d.setHours(saat, dakika, 0, 0);
   return d;
 };
+const gunBasi = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const dakikaNo = (iso: string | Date) => Math.floor(new Date(iso).getTime() / 60_000);
 const gunKisa = (gun: number) => (gun === 0 ? 'BUGÜN' : gun === 1 ? 'YARIN' : GUN_KISA[tarihKur(gun, 0, 0).getDay()]);
 const tarihUzun = (d: Date) => `${GUN_UZUN[d.getDay()]}, ${d.getDate()} ${AYLAR[d.getMonth()]}`;
 /** "3 sa 40 dk sonra", "1 gün 10 sa sonra". */
@@ -104,30 +107,68 @@ function KartBasligi({ baslik, etiket, vurgu }: { baslik: string; etiket?: strin
   );
 }
 
-/** Gönderi paylaş: önce tür, sonra yazı; türe özel ayarlar tek kartta, konum küçük haritayla. */
+/** Yeni gönderi ya da (`?duzenle=KİMLİK` ile) kendi gönderini düzenleme ekranı. */
 export default function YeniGonderi() {
+  const c = useTheme();
+  const router = useRouter();
+  const { duzenle } = useLocalSearchParams<{ duzenle?: string }>();
+  const { gonderiler, gonderiGetir } = useAkis();
+  const asil = duzenle ? gonderiler.find((g) => g.id === duzenle) : undefined;
+  const eksik = !!duzenle && !asil;
+  useEffect(() => {
+    if (!eksik || !duzenle) return;
+    let iptal = false;
+    gonderiGetir(duzenle)
+      .catch(() => false)
+      .then((bulundu) => {
+        if (iptal || bulundu) return;
+        Alert.alert('Gönderi bulunamadı', 'Gönderi silinmiş olabilir.');
+        router.back();
+      });
+    return () => {
+      iptal = true;
+    };
+  }, [eksik, duzenle, gonderiGetir, router]);
+  if (eksik) {
+    return (
+      <View style={[styles.ekran, { backgroundColor: c.bg, justifyContent: 'center' }]}>
+        <ActivityIndicator color={c.primary} />
+      </View>
+    );
+  }
+  return <GonderiFormu duzenlenen={asil} />;
+}
+
+/** Gönderi paylaş: önce tür, sonra yazı; türe özel ayarlar tek kartta, konum küçük haritayla. Düzenlemede tür ve fotoğraf değişmez. */
+function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const c = useTheme();
   const { koyu } = useTema();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { ekle } = useAkis();
+  const { ekle, gonderiDuzenle } = useAkis();
   const { kullanici } = useOturum();
   const benimAvatar = useBenimAvatarim(kullanici?.id);
   const { kategori: kategoriParam } = useLocalSearchParams<{ kategori?: string }>();
 
-  const [anonim, setAnonim] = useState(false);
-  const [kategori, setKategori] = useState<KategoriId>(() => (SIRA.includes(kategoriParam as KategoriId) ? (kategoriParam as KategoriId) : 'geyik'));
+  // Düzenlemede ekran açıldığı andaki hâl esas alınır; arkada akış yenilense de form değişmez.
+  const [asil] = useState(duzenlenen);
+  const [planAcik] = useState(() => !!duzenlenen && planDuzenlenebilir(duzenlenen));
+  const [ilkZaman] = useState(() => (planAcik ? new Date(duzenlenen!.baslangic!) : null));
+  const [anonim, setAnonim] = useState(!!asil?.anonim);
+  const [kategori, setKategori] = useState<KategoriId>(() => asil?.kategori ?? (SIRA.includes(kategoriParam as KategoriId) ? (kategoriParam as KategoriId) : 'geyik'));
   const [uyariTuru, setUyariTuru] = useState<UyariTuru | null>(null);
   const [yolcuTuru, setYolcuTuru] = useState<YolcuTuru | null>(null);
-  const [konum, setKonum] = useState('');
-  const [metin, setMetin] = useState('');
+  const [konum, setKonum] = useState(planAcik ? asil!.konum : '');
+  const [metin, setMetin] = useState(asil?.metin ?? '');
   const [fotoUriler, setFotoUriler] = useState<string[]>([]);
-  const [nokta, setNokta] = useState<{ lat: number; lng: number; sehir?: string } | null>(null);
+  const [nokta, setNokta] = useState<{ lat: number; lng: number; sehir?: string } | null>(() =>
+    planAcik && asil!.enlem != null && asil!.boylam != null ? { lat: asil!.enlem, lng: asil!.boylam, sehir: asil!.sehir } : null,
+  );
   const [mesgul, setMesgul] = useState(false);
-  const [planli, setPlanli] = useState(false);
-  const [gun, setGun] = useState(0);
-  const [saat, setSaat] = useState(19);
-  const [dakika, setDakika] = useState(0);
+  const [planli, setPlanli] = useState(planAcik);
+  const [gun, setGun] = useState(() => (ilkZaman ? Math.max(0, Math.round((gunBasi(ilkZaman) - gunBasi(new Date())) / 86_400_000)) : 0));
+  const [saat, setSaat] = useState(ilkZaman?.getHours() ?? 19);
+  const [dakika, setDakika] = useState(ilkZaman?.getMinutes() ?? 0);
   const [hizliSecili, setHizliSecili] = useState<string | null>(null);
   const [uyari, setUyari] = useState<string | null>(null);
   const [haritaAcik, setHaritaAcik] = useState(false);
@@ -148,23 +189,28 @@ export default function YeniGonderi() {
   const yolUyarisi = kategori === 'uyari';
   const renk = kategoriRenkleri[kategori];
   const baslangic = useMemo(() => tarihKur(gun, saat, dakika), [gun, saat, dakika]);
-  const zamanGecerli = baslangic.getTime() > Date.now() + 10 * 60_000;
+  const saatDegisti = !!ilkZaman && dakikaNo(baslangic) !== dakikaNo(ilkZaman);
+  const yerDegisti = planAcik && !!nokta && (nokta.lat !== asil?.enlem || nokta.lng !== asil?.boylam);
+  const degisti = !asil || metin.trim() !== asil.metin || saatDegisti || yerDegisti;
+  const zamanGecerli = (!!ilkZaman && !saatDegisti) || baslangic.getTime() > Date.now() + 10 * 60_000;
   const planliEksik = zamanli && planli && !zamanGecerli;
-  const konumZorunlu = surus || yolUyarisi || yolcu;
+  const konumZorunlu = asil ? planAcik : surus || yolUyarisi || yolcu;
   const konumEksik = konumZorunlu && !nokta;
   const anonimOlur = !zamanli;
-  const hazir = metin.trim().length > 0 && !planliEksik && !konumEksik && (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru);
+  const hazir = metin.trim().length > 0 && !planliEksik && !konumEksik && (asil ? degisti : (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru));
   const eksik = !metin.trim()
     ? 'Bir şeyler yaz.'
-    : yolUyarisi && !uyariTuru
+    : !asil && yolUyarisi && !uyariTuru
       ? 'Uyarının türünü seç.'
-      : yolcu && !yolcuTuru
+      : !asil && yolcu && !yolcuTuru
         ? 'İlan türünü seç.'
         : planliEksik
           ? 'Saat en az 10 dakika sonrası olmalı.'
           : konumEksik
             ? yolUyarisi ? 'Uyarı için konumu seç.' : yolcu ? 'İlan için buluşma konumunu seç.' : 'Sürüş için buluşma konumunu seç.'
-            : '';
+            : saatDegisti || yerDegisti
+              ? 'Yeni plan, istek gönderenlere bildirilir.'
+              : '';
 
   // Anonim gönderide etiketleme kapalıdır.
   const metinGirdi = useRef<ComponentRef<typeof TextInput>>(null);
@@ -196,6 +242,19 @@ export default function YeniGonderi() {
     const temiz = suz(metin, anonim && anonimOlur ? 'notDuvari' : 'forum');
     if (temiz === null) return;
     setMesgul(true);
+    if (asil) {
+      const tamam = await gonderiDuzenle(asil.id, {
+        metin: temiz,
+        baslangic: saatDegisti ? baslangic.toISOString() : undefined,
+        ...(yerDegisti && nokta ? { konum: konum.trim() || 'Buluşma noktası', enlem: nokta.lat, boylam: nokta.lng, sehir: nokta.sehir } : null),
+      });
+      setMesgul(false);
+      if (tamam) {
+        hafifTitresim();
+        router.back();
+      }
+      return;
+    }
     const n = nokta ?? (konum.trim() ? await yerAdindanKonum(konum.trim()) : null);
     await ekle({
       anonim: anonim && anonimOlur,
@@ -223,15 +282,17 @@ export default function YeniGonderi() {
 
   const zamanKarti = (
     <>
-      <Secmeli
-        secenekler={[
-          { id: 'simdi', ad: 'Şimdi' },
-          { id: 'planli', ad: yolcu ? 'İleri bir saat' : 'Planlı' },
-        ]}
-        deger={planli ? 'planli' : 'simdi'}
-        onDegis={(d) => setPlanli(d === 'planli')}
-        renk={renk}
-      />
+      {asil ? null : (
+        <Secmeli
+          secenekler={[
+            { id: 'simdi', ad: 'Şimdi' },
+            { id: 'planli', ad: yolcu ? 'İleri bir saat' : 'Planlı' },
+          ]}
+          deger={planli ? 'planli' : 'simdi'}
+          onDegis={(d) => setPlanli(d === 'planli')}
+          renk={renk}
+        />
+      )}
       {planli ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hizlilar}>
@@ -264,33 +325,39 @@ export default function YeniGonderi() {
 
   return (
     <KeyboardAvoidingView style={[styles.ekran, { backgroundColor: c.bg }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <EkranBasligi baslik="Yeni gönderi" tur="kucuk" kapat style={Platform.OS === 'ios' ? { paddingTop: 10 } : undefined} />
+      <EkranBasligi baslik={asil ? 'Gönderiyi düzenle' : 'Yeni gönderi'} tur="kucuk" kapat style={Platform.OS === 'ios' ? { paddingTop: 10 } : undefined} />
       <ScrollView contentContainerStyle={styles.icerik} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
-        {/* Tür: beş eşit kare */}
-        <View style={styles.turler}>
-          {SIRA.map((id) => {
-            const k = gonderiKategorileri.find((x) => x.id === id)!;
-            const on = kategori === id;
-            const r = on ? k.renk : c.textMuted;
-            const simge = KATEGORI_SIMGE[id];
-            return (
-              <Pressable
-                key={id}
-                onPress={() => {
-                  hafifTitresim();
-                  setKategori(id);
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={k.ad}
-                style={[styles.tur, on ? { backgroundColor: `${k.renk}1A`, borderColor: k.renk } : { backgroundColor: c.kart, borderColor: 'transparent' }]}>
-                {simge === 'yolcu' ? <YolcuIsareti tur="al" boyut={20} renk={r} /> : <Ikon ad={simge} boyut={20} renk={r} />}
-                <Text style={[styles.turYazi, { color: on ? k.renk : c.textMuted, fontWeight: on ? '700' : '600' }]} numberOfLines={1}>{k.kisa}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={[styles.aciklama, { color: c.textMuted }]}>{ACIKLAMA[kategori]}</Text>
+        {asil ? (
+          <Text style={[styles.aciklama, { color: c.textMuted }]}>{planAcik ? 'Yazıyı, saati ve buluşma yerini değiştirebilirsin.' : 'Yalnızca yazı değiştirilebilir.'}</Text>
+        ) : (
+          <>
+            {/* Tür: beş eşit kare */}
+            <View style={styles.turler}>
+              {SIRA.map((id) => {
+                const k = gonderiKategorileri.find((x) => x.id === id)!;
+                const on = kategori === id;
+                const r = on ? k.renk : c.textMuted;
+                const simge = KATEGORI_SIMGE[id];
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => {
+                      hafifTitresim();
+                      setKategori(id);
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={k.ad}
+                    style={[styles.tur, on ? { backgroundColor: `${k.renk}1A`, borderColor: k.renk } : { backgroundColor: c.kart, borderColor: 'transparent' }]}>
+                    {simge === 'yolcu' ? <YolcuIsareti tur="al" boyut={20} renk={r} /> : <Ikon ad={simge} boyut={20} renk={r} />}
+                    <Text style={[styles.turYazi, { color: on ? k.renk : c.textMuted, fontWeight: on ? '700' : '600' }]} numberOfLines={1}>{k.kisa}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={[styles.aciklama, { color: c.textMuted }]}>{ACIKLAMA[kategori]}</Text>
+          </>
+        )}
 
         {/* Yazı kartı */}
         <View style={[styles.kart, { backgroundColor: c.kart }]}>
@@ -300,7 +367,7 @@ export default function YeniGonderi() {
               <Text style={[styles.ad, { color: c.text }]} numberOfLines={1}>{anonim && anonimOlur ? 'Anonim sürücü' : (kullanici?.ad ?? 'Sen')}</Text>
               <Text style={[styles.motor, { color: c.textMuted }]} numberOfLines={1}>{anonim && anonimOlur ? 'Adın ve motorun gizli' : motor || 'Motorun garajından gelir'}</Text>
             </View>
-            {anonimOlur ? (
+            {anonimOlur && !asil ? (
               <View style={styles.anonim}>
                 <Ikon ad="anonim" boyut={16} renk={anonim ? c.text : c.textMuted} />
                 <Text style={[styles.anonimYazi, { color: anonim ? c.text : c.textMuted }]}>Anonim</Text>
@@ -339,7 +406,7 @@ export default function YeniGonderi() {
             </ScrollView>
           ) : null}
           <View style={styles.kartAlt}>
-            {!fotoUriler.length ? (
+            {!fotoUriler.length && !asil ? (
               <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
                 <Ikon ad="resimEkle" boyut={16} renk={c.textMuted} />
                 <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Fotoğraf</Text>
@@ -352,7 +419,7 @@ export default function YeniGonderi() {
         </View>
 
         {/* Türe özel kart */}
-        {yolUyarisi ? (
+        {yolUyarisi && !asil ? (
           <View style={[styles.kart, { backgroundColor: c.kart }]}>
             <KartBasligi baslik="Uyarı türü" />
             <View style={styles.uyarilar}>
@@ -371,13 +438,19 @@ export default function YeniGonderi() {
             </View>
           </View>
         ) : null}
-        {surus ? (
+        {surus && (!asil || planAcik) ? (
           <View style={[styles.kart, { backgroundColor: c.kart }]}>
             <KartBasligi baslik="Ne zaman?" />
             {zamanKarti}
           </View>
         ) : null}
-        {yolcu ? (
+        {yolcu && asil && planAcik ? (
+          <View style={[styles.kart, { backgroundColor: c.kart }]}>
+            <KartBasligi baslik="Ne zaman?" />
+            {zamanKarti}
+          </View>
+        ) : null}
+        {yolcu && !asil ? (
           <View style={[styles.kart, { backgroundColor: c.kart }]}>
             <KartBasligi baslik="İlan" />
             <View style={styles.ilanlar}>
@@ -403,59 +476,61 @@ export default function YeniGonderi() {
         ) : null}
 
         {/* Konum */}
-        <View style={[styles.kart, { backgroundColor: c.kart }]}>
-          <KartBasligi baslik="Konum" etiket={konumZorunlu ? 'Zorunlu' : 'İsteğe bağlı'} vurgu={konumZorunlu} />
-          {nokta ? (
-            <>
-              <Pressable onPress={() => setHaritaAcik(true)} accessibilityRole="button" accessibilityLabel="Konumu değiştir" style={styles.miniHarita}>
-                <MapView
-                  style={StyleSheet.absoluteFill}
-                  pointerEvents="none"
-                  liteMode
-                  scrollEnabled={false}
-                  zoomEnabled={false}
-                  rotateEnabled={false}
-                  pitchEnabled={false}
-                  toolbarEnabled={false}
-                  userInterfaceStyle={koyu ? 'dark' : 'light'}
-                  region={{ latitude: nokta.lat, longitude: nokta.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
-                  <Marker coordinate={{ latitude: nokta.lat, longitude: nokta.lng }}>
-                    <Ikon ad="konum" dolu boyut={30} renk={c.primary} />
-                  </Marker>
-                </MapView>
-              </Pressable>
-              <View style={styles.yerSatir}>
-                <Ikon ad="konum" boyut={17} renk={c.primary} />
-                <Text style={[styles.yer, { color: c.text }]} numberOfLines={1}>{konum}</Text>
-                <Pressable onPress={() => setHaritaAcik(true)} hitSlop={8} accessibilityRole="button">
-                  <Text style={[styles.degistir, { color: c.primary }]}>Değiştir</Text>
+        {asil && !planAcik ? null : (
+          <View style={[styles.kart, { backgroundColor: c.kart }]}>
+            <KartBasligi baslik="Konum" etiket={konumZorunlu ? 'Zorunlu' : 'İsteğe bağlı'} vurgu={konumZorunlu} />
+            {nokta ? (
+              <>
+                <Pressable onPress={() => setHaritaAcik(true)} accessibilityRole="button" accessibilityLabel="Konumu değiştir" style={styles.miniHarita}>
+                  <MapView
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                    liteMode
+                    scrollEnabled={false}
+                    zoomEnabled={false}
+                    rotateEnabled={false}
+                    pitchEnabled={false}
+                    toolbarEnabled={false}
+                    userInterfaceStyle={koyu ? 'dark' : 'light'}
+                    region={{ latitude: nokta.lat, longitude: nokta.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
+                    <Marker coordinate={{ latitude: nokta.lat, longitude: nokta.lng }}>
+                      <Ikon ad="konum" dolu boyut={30} renk={c.primary} />
+                    </Marker>
+                  </MapView>
+                </Pressable>
+                <View style={styles.yerSatir}>
+                  <Ikon ad="konum" boyut={17} renk={c.primary} />
+                  <Text style={[styles.yer, { color: c.text }]} numberOfLines={1}>{konum}</Text>
+                  <Pressable onPress={() => setHaritaAcik(true)} hitSlop={8} accessibilityRole="button">
+                    <Text style={[styles.degistir, { color: c.primary }]}>Değiştir</Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <View style={[styles.konumSec, { backgroundColor: c.kartIc }]}>
+                <Pressable onPress={() => setHaritaAcik(true)} accessibilityRole="button" accessibilityLabel="Haritadan konum seç" style={styles.konumSecSol}>
+                  <Ikon ad="konum" boyut={17} renk={c.textMuted} />
+                  <Text style={[styles.konumSecYazi, { color: c.textMuted }]}>Haritadan konum seç</Text>
+                </Pressable>
+                <Pressable onPress={konumumuAl} accessibilityRole="button" accessibilityLabel="Şu anki konumumu kullan" style={[styles.konumum, { backgroundColor: c.primary }]}>
+                  <Ikon ad="hedef" boyut={15} renk="#111111" />
+                  <Text style={styles.konumumYazi}>Konumum</Text>
                 </Pressable>
               </View>
-            </>
-          ) : (
-            <View style={[styles.konumSec, { backgroundColor: c.kartIc }]}>
-              <Pressable onPress={() => setHaritaAcik(true)} accessibilityRole="button" accessibilityLabel="Haritadan konum seç" style={styles.konumSecSol}>
-                <Ikon ad="konum" boyut={17} renk={c.textMuted} />
-                <Text style={[styles.konumSecYazi, { color: c.textMuted }]}>Haritadan konum seç</Text>
-              </Pressable>
-              <Pressable onPress={konumumuAl} accessibilityRole="button" accessibilityLabel="Şu anki konumumu kullan" style={[styles.konumum, { backgroundColor: c.primary }]}>
-                <Ikon ad="hedef" boyut={15} renk="#111111" />
-                <Text style={styles.konumumYazi}>Konumum</Text>
-              </Pressable>
-            </View>
-          )}
-          {uyari ? <Text style={[styles.uyariMetni, { color: c.kirmizi }]}>{uyari}</Text> : null}
-        </View>
+            )}
+            {uyari ? <Text style={[styles.uyariMetni, { color: c.kirmizi }]}>{uyari}</Text> : null}
+          </View>
+        )}
       </ScrollView>
 
       <View style={[styles.alt, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
-        {!hazir && eksik ? (
+        {eksik && (!hazir || asil) ? (
           <View style={styles.eksik}>
             <Ikon ad="bilgi" boyut={14} renk={c.textMuted} />
             <Text style={[styles.eksikYazi, { color: c.textMuted }]}>{eksik}</Text>
           </View>
         ) : null}
-        <Dugme etiket="Paylaş" ikon="gonder" boy="buyuk" onPress={paylas} pasif={!hazir} yukleniyor={mesgul} />
+        <Dugme etiket={asil ? 'Kaydet' : 'Paylaş'} ikon={asil ? 'tik' : 'gonder'} boy="buyuk" onPress={paylas} pasif={!hazir} yukleniyor={mesgul} />
       </View>
 
       <KonumHaritasi

@@ -47,7 +47,7 @@ export default function GonderiDetay() {
   const yakinlastirma = useFotoYakinlastirmaAktif();
   const { id, yorum: yorumOdak } = useLocalSearchParams<{ id: string; yorum?: string }>();
   const { gonderiler, istekler, gonderiGetir } = useAkis();
-  const { yorumlariYukle, yorumEkle, yorumDuzenle, yorumSil } = useAkisEylemleri();
+  const { yorumlariYukle, yorumlariDinle, yorumEkle, yorumDuzenle, yorumSil } = useAkisEylemleri();
   const { kullanici } = useOturum();
   const benimAvatar = useBenimAvatarim(kullanici?.id);
   const g = gonderiler.find((x) => x.id === id);
@@ -83,6 +83,8 @@ export default function GonderiDetay() {
     if (!id || !varMi) return;
     yorumlariYukle(id).finally(() => setYorumlarHazir(true));
   }, [id, varMi, yorumlariYukle]);
+  // Yorumlar yalnız bu sayfa açıkken canlı düşer.
+  useEffect(() => (id && varMi ? yorumlariDinle(id) : undefined), [id, varMi, yorumlariDinle]);
   useEffect(() => {
     if (yorumOdak !== '1' || !varMi) return;
     const t = setTimeout(() => girdi.current?.focus(), 450);
@@ -413,7 +415,7 @@ function UyariKarti({ g }: { g: AkisGonderisi }) {
           {e.ikon ? <Ikon ad={e.ikon} boyut={13} renk={pasif ? c.textMuted : kirmizi} /> : null}
           <Text style={[styles.uyariTurYazi, { color: pasif ? c.textMuted : kirmizi }]}>{(pasif ? `${e.yazi} · kalktı` : e.yazi).toLocaleUpperCase('tr')}</Text>
         </View>
-        <Text style={[styles.uyariZaman, { color: c.textMuted }]}>{kisaZaman(g.zaman)}</Text>
+        <Text style={[styles.uyariZaman, { color: c.textMuted }]}>{kisaZaman(g.zaman)}{g.duzenlendi ? ' · düzenlendi' : ''}</Text>
       </View>
       {baslikVar ? <ZenginMetin metin={ilk} etiketsiz={g.anonim} style={[styles.uyariBaslik, { color: c.text }]} /> : null}
       {aciklama ? <ZenginMetin metin={aciklama} etiketsiz={g.anonim} style={[baslikVar ? styles.uyariAciklama : styles.uyariMetin, { color: baslikVar ? '#BDBDBD' : c.text }]} /> : null}

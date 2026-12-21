@@ -5,6 +5,7 @@
 //      Tek seferlik fotoğrafın yolu mesajda durmaz; anlik_fotolar tablosundan okunur (bucket chat-anlik). Aynı çağrıda süresi dolan
 //      tek seferlik dosyalar da silinir.
 //   3) public.groups UPDATE        → grup fotoğrafı (photo_path, bucket avatars); yalnız aktif grupta fotoğraf değişince
+// Her yeni gönderide, silinmiş içeriğin depoda kalan dosyaları da kaldırılır (silinecek_dosyalar kuyruğu).
 // Karar ENGELLE ise: gönderi `removed_at` ile kaldırılır (yönetim panelinden geri alınabilir),
 // sohbet mesajı silinir; kullanıcıya bildirim gider. API hatasında içerik yayında kalır (fail-open) ve günlüğe HATA yazılır.
 // Dağıtım: supabase functions deploy foto-moderasyon --no-verify-jwt
@@ -87,6 +88,20 @@ async function anlikTemizle() {
   if (adlar.length) await db.storage.from('chat-anlik').remove(adlar);
 }
 
+/** Silinen gönderi, hesap, motor ve mesajların dosyalarını depodan kaldırır (kuyruk: silinecek_dosyalar). */
+async function dosyaTemizle(adet: number) {
+  const { data, error } = await db.rpc('silinecek_dosyalar_al', { p_limit: adet });
+  if (error) throw new Error(error.message);
+  const liste = (data ?? []) as { id: number; kova: string; yol: string }[];
+  for (const kova of new Set(liste.map((x) => x.kova))) {
+    const grup = liste.filter((x) => x.kova === kova);
+    const { error: hata } = await db.storage.from(kova).remove(grup.map((x) => x.yol));
+    // Silinemeyenler kuyrukta kalır, sonraki çağrıda yeniden denenir.
+    if (hata) console.error('dosya temizliği', kova, hata.message);
+    else await db.rpc('silinecek_dosyalar_bitti', { p_idler: grup.map((x) => x.id) });
+  }
+}
+
 async function gunluk(kind: string, refId: string, userId: string | null, decision: string, kategori?: string, neden?: string) {
   await db.from('auto_moderation_log').insert({ kind, ref_id: refId, user_id: userId, decision, category: kategori ?? null, reason: neden ?? null });
 }
@@ -129,6 +144,7 @@ Deno.serve(async (req) => {
   const gonderi = govde.table === 'posts';
   // Mesaj satırı tepki, düzenleme ve silmede de güncellenir; yalnız yeni mesaj denetlenir.
   if (!gonderi && govde.type && govde.type !== 'INSERT') return new Response('atlandı');
+  if (gonderi) await dosyaTemizle(200).catch((e) => console.error('dosya temizliği', String(e)));
   let yollar = gonderi ? (k.photo_paths ?? []) : k.kind === 'image' && k.media_path ? [k.media_path] : [];
   const anlik = !gonderi && k.kind === 'image' && !!k.tek_sefer;
   if (anlik) {

@@ -28,6 +28,7 @@ function metin(tur: string, ad: string, govde: string | null, baslik?: string | 
     case 'follow_post': return { baslik: 'Yeni gönderi', icerik: `${ad} yeni bir gönderi paylaştı` };
     case 'new_follower': return { baslik: 'Yeni takipçi', icerik: `${ad} seni takip etmeye başladı` };
     case 'ride_cancelled': return { baslik: 'Sürüş iptal edildi', icerik: govde ? `Katılacağın sürüş iptal edildi: ${govde}` : 'Katılacağın sürüş iptal edildi' };
+    case 'ride_updated': return { baslik: 'Sürüş planı değişti', icerik: govde ?? 'Katıldığın sürüşün saati ya da yeri değişti' };
     case 'ride_reminder': return { baslik: 'Sürüş yaklaşıyor', icerik: 'Sürüşün 1 saat içinde başlıyor' };
     case 'ride_feedback': return { baslik: 'Sürüş nasıldı?', icerik: `${ad} ile sürüşün nasıl geçti? Kısa bir geri bildirim bırak` };
     case 'ride_weather': return { baslik: 'Hava uyarısı', icerik: govde ?? 'Sürüşünün saatinde hava bozabilir' };
@@ -155,7 +156,7 @@ async function sohbetMesaji(m: Mesaj) {
 // Bildirim türü → tercih sütunu. Listede olmayan türler (yönetim bildirimleri) her zaman gider.
 const TERCIH: Record<string, string> = {
   salute: 'selam', comment: 'yorum', comment_reply: 'yorum', mention: 'bahsetme',
-  ride_request: 'surus', ride_accepted: 'surus', ride_declined: 'surus', ride_cancelled: 'surus', ride_reminder: 'surus', ride_feedback: 'surus', ride_weather: 'surus',
+  ride_request: 'surus', ride_accepted: 'surus', ride_declined: 'surus', ride_cancelled: 'surus', ride_updated: 'surus', ride_reminder: 'surus', ride_feedback: 'surus', ride_weather: 'surus',
   follow_post: 'takip', new_follower: 'takip', new_ride: 'yeni_surus', daily_weather: 'sabah_hava',
   // Grup bildirimleri; yetkililere giden başvuru bildirimi (group_application) her zaman gider.
   group_approved: 'grup', group_rejected: 'grup', group_change_result: 'grup', group_join_request: 'grup', group_join_accepted: 'grup',
