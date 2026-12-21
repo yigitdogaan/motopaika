@@ -1,137 +1,151 @@
-import { DOGRULAMA_GEREKLI, kayitKoduDogrula, kayitKoduTekrar } from '@/lib/kayit';
+import { DOGRULAMA_GEREKLI, kayitKoduDogrula, kayitKoduTekrar, kullaniciAdiMusait } from '@/lib/kayit';
 import { useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Animated, Dimensions, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { AppleLogo, GirisIkon, GoogleG } from '@/components/giris-ikonlari';
-import { Ikon } from '@/components/ikon';
+import { AppleLogo, GoogleG } from '@/components/giris-ikonlari';
+import { Ikon, type IkonAdi } from '@/components/ikon';
 import { RoteriLogo } from '@/components/roteri-logo';
 import { saglayiciyaGiris, type Saglayici } from '@/lib/oauth';
 import { useOturum } from '@/lib/oturum';
 import { sifirlamaKoduGonder, sifreyiYenile } from '@/lib/sifre';
 import { supabase } from '@/lib/supabase';
-import { fontSerif, palette, radius, spacing } from '@/theme';
+import { palette } from '@/theme';
+import { useGuvenliGirdi } from '@/hooks/use-guvenli-girdi';
 
 type Mod = 'giris' | 'kayit' | 'sifre-eposta' | 'sifre-kod' | 'dogrula';
 
 /** Giriş ekranı her temada aynı koyu gri görünümü kullanır (marka ilk izlenimi). */
-const G = { ...palette.dark, bg: '#18191C', surface: '#25272B', surfaceAlt: '#2B2D32', border: '#3A3D44' };
+const G = { ...palette.dark, bg: '#0E0E0F', surface: '#1C1C1C', surfaceAlt: '#2E2E2E', border: '#2C2C2C', alan: '#1A1A1A' };
 
-/** Küçük, deterministik "tane" noktaları (gerçek rastgelelik yok; her açılışta aynı görünüm). */
-function taneler(en: number, boy: number, adet: number) {
-  let x = 7;
-  const r = () => {
-    x = (x * 9301 + 49297) % 233280;
-    return x / 233280;
-  };
-  return Array.from({ length: adet }, () => ({ cx: r() * en, cy: r() * boy, o: 0.03 + r() * 0.05, r: 0.5 + r() * 0.7 }));
-}
-
-/** Kontur haritası: üst üste binen yumuşak dalga çizgileri (topoğrafya hissi) + sarı ışık + ince tane. */
-function Arkaplan({ en, boy }: { en: number; boy: number }) {
-  const noktalar = useMemo(() => taneler(en, boy, 160), [en, boy]);
-  const kontur = useMemo(() => {
-    const cizgiler: string[] = [];
-    for (let k = 0; k < 14; k++) {
-      const y0 = boy * (0.05 + k * 0.045);
-      const g = 18 + k * 5;
-      let d = `M ${-20} ${y0}`;
-      for (let i = 0; i <= 6; i++) {
-        const x = (en / 6) * i + 0;
-        const y = y0 + Math.sin(i * 1.15 + k * 0.5) * g + Math.cos(i * 0.7 + k) * (g * 0.4);
-        d += ` L ${x} ${y}`;
-      }
-      cizgiler.push(d);
-    }
-    return cizgiler;
-  }, [en, boy]);
+/** Zemin: koyu, silik dolaşan rotalar ve üstte hafif sarı ışık (açılış ekranıyla aynı dil). */
+function Arkaplan({ en, boy, sonuk }: { en: number; boy: number; sonuk?: boolean }) {
+  const sx = en / 390;
+  const sy = boy / 844;
+  const p = (d: string) => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, x, y) => `${(+x * sx).toFixed(1)} ${(+y * sy).toFixed(1)}`);
+  const rotalar = [
+    'M-20 120 C 60 90, 110 170, 190 140 S 330 60, 420 110',
+    'M-20 300 C 70 260, 120 340, 210 300 S 340 230, 420 280',
+    'M40 -20 C 20 120, 100 210, 70 330 S 20 470, 90 580',
+    'M360 -20 C 330 130, 390 250, 340 380 S 300 520, 360 640',
+    'M-20 680 C 90 640, 160 720, 250 690 S 360 640, 420 670',
+  ];
+  const duraklar = [[190, 140], [70, 330], [340, 380], [250, 690]];
   return (
     <Svg width={en} height={boy} style={StyleSheet.absoluteFill} pointerEvents="none">
       <Defs>
-        <LinearGradient id="zemin" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#2E3035" />
-          <Stop offset="0.5" stopColor="#1F2024" />
-          <Stop offset="1" stopColor="#141517" />
-        </LinearGradient>
-        <RadialGradient id="isik" cx="50%" cy="22%" rx="70%" ry="42%" fx="50%" fy="22%">
-          <Stop offset="0" stopColor={G.primary} stopOpacity="0.22" />
-          <Stop offset="0.6" stopColor={G.primary} stopOpacity="0.05" />
+        <RadialGradient id="isik" cx="50%" cy="22%" rx="62%" ry="32%" fx="50%" fy="22%">
+          <Stop offset="0" stopColor={G.primary} stopOpacity={sonuk ? 0.1 : 0.14} />
           <Stop offset="1" stopColor={G.primary} stopOpacity="0" />
         </RadialGradient>
-        <RadialGradient id="vinyet" cx="50%" cy="40%" rx="85%" ry="75%">
-          <Stop offset="0.6" stopColor="#000" stopOpacity="0" />
-          <Stop offset="1" stopColor="#000" stopOpacity="0.45" />
-        </RadialGradient>
       </Defs>
-      <Rect x={0} y={0} width={en} height={boy} fill="url(#zemin)" />
-      {kontur.map((d, i) => (
-        <Path key={i} d={d} stroke="#FFFFFF" strokeOpacity={0.035 + (i % 3) * 0.012} strokeWidth={1} fill="none" strokeLinejoin="round" />
-      ))}
-      <Path d={`M ${en * 0.1} ${boy * 0.02} C ${en * 0.6} ${boy * 0.18}, ${en * 0.2} ${boy * 0.3}, ${en * 0.8} ${boy * 0.46}`} stroke={G.primary} strokeOpacity={0.1} strokeWidth={1.4} strokeDasharray="10 12" fill="none" />
+      <Rect x={0} y={0} width={en} height={boy} fill="#0E0E0F" />
       <Rect x={0} y={0} width={en} height={boy} fill="url(#isik)" />
-      {noktalar.map((n, i) => (
-        <Circle key={i} cx={n.cx} cy={n.cy} r={n.r} fill="#FFFFFF" fillOpacity={n.o} />
+      {rotalar.map((d, i) => (
+        <Path key={i} d={p(d)} stroke="#FFFFFF" strokeOpacity={sonuk ? 0.035 : 0.055} strokeWidth={1.4} fill="none" />
       ))}
-      <Rect x={0} y={0} width={en} height={boy} fill="url(#vinyet)" />
+      {!sonuk ? <Path d={p('M300 -10 C 280 80, 345 150, 305 235 S 215 300, 250 345')} stroke={G.primary} strokeOpacity={0.35} strokeWidth={1.6} strokeDasharray="7 9" strokeLinecap="round" fill="none" /> : null}
+      {duraklar.map(([x, y], i) => (
+        <Circle key={i} cx={x * sx} cy={y * sy} r={3.2} fill="#121212" stroke="#FFFFFF" strokeOpacity={0.16} strokeWidth={1.3} />
+      ))}
+      {!sonuk ? <Circle cx={250 * sx} cy={345 * sy} r={4.5} fill={G.primary} /> : null}
     </Svg>
   );
 }
 
+/** Etiketi alanın içinde duran giriş kutusu: doluyken küçük etiket üstte kalır, yazılırken çerçeve sarı. */
 function Alan({
-  ikon, yer, deger, degis, sifre, ...rest
+  ikon, yer, deger, degis, sifre, sag, ...rest
 }: {
-  ikon: 'eposta' | 'kilit' | 'kullanici' | 'kod';
+  ikon: IkonAdi;
   yer: string;
   deger: string;
   degis: (t: string) => void;
   sifre?: boolean;
-} & Pick<React.ComponentProps<typeof TextInput>, 'keyboardType' | 'autoCapitalize' | 'maxLength' | 'editable' | 'autoComplete' | 'textContentType' | 'onSubmitEditing' | 'returnKeyType'>) {
+  sag?: React.ReactNode;
+} & Pick<React.ComponentProps<typeof TextInput>, 'keyboardType' | 'autoCapitalize' | 'maxLength' | 'editable' | 'autoComplete' | 'textContentType' | 'passwordRules' | 'onSubmitEditing' | 'returnKeyType'>) {
   const c = G;
   const [goster, setGoster] = useState(false);
   const [odak, setOdak] = useState(false);
+  const dolu = deger.length > 0;
+  const gizli = !!sifre && !goster;
+  const { onChangeText, oturumBaslat } = useGuvenliGirdi(deger, degis, gizli);
   return (
-    <View style={[styles.alan, { backgroundColor: c.surfaceAlt, borderColor: odak ? c.primary : c.border }, rest.editable === false && { opacity: 0.6 }]}>
-      <GirisIkon ad={ikon} renk={odak ? c.primary : c.textMuted} />
-      <TextInput
-        {...rest}
-        value={deger}
-        onChangeText={degis}
-        placeholder={yer}
-        placeholderTextColor={c.textMuted}
-        secureTextEntry={sifre && !goster}
-        autoCorrect={false}
-        onFocus={() => setOdak(true)}
-        onBlur={() => setOdak(false)}
-        style={[styles.girdi, { color: c.text }]}
-        accessibilityLabel={yer}
-      />
+    <View
+      style={[
+        styles.alan,
+        { backgroundColor: c.alan, borderColor: odak ? c.primary : c.border },
+        odak && styles.alanOdak,
+        rest.editable === false && { opacity: 0.6 },
+      ]}>
+      <Ikon ad={ikon} boyut={20} renk={odak ? c.primary : c.textMuted} />
+      <View style={styles.alanIc}>
+        {/* Etiket mutlak konumlu: yazmaya başlayınca düzen değişmez (Android'de odak/klavye kopmasın). */}
+        {dolu ? <Text pointerEvents="none" style={[styles.alanEtiket, { color: c.textMuted }]}>{yer}</Text> : null}
+        <TextInput
+          {...rest}
+          value={deger}
+          onChangeText={onChangeText}
+          placeholder={yer}
+          placeholderTextColor="#7A7A7A"
+          secureTextEntry={gizli}
+          autoCorrect={false}
+          spellCheck={false}
+          underlineColorAndroid="transparent"
+          cursorColor={c.primary}
+          selectionColor={c.primary}
+          onFocus={() => {
+            setOdak(true);
+            oturumBaslat();
+          }}
+          onBlur={() => setOdak(false)}
+          style={[styles.girdi, { color: c.text }]}
+          accessibilityLabel={yer}
+        />
+      </View>
+      {sag}
       {sifre ? (
-        <Pressable onPress={() => setGoster(!goster)} hitSlop={10} accessibilityRole="button" accessibilityLabel={goster ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-          <GirisIkon ad={goster ? 'gozKapali' : 'goz'} renk={c.textMuted} />
+        <Pressable
+          onPress={() => {
+            setGoster(!goster);
+            oturumBaslat();
+          }}
+          hitSlop={10} accessibilityRole="button" accessibilityLabel={goster ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+          <Ikon ad={goster ? 'gozKapali' : 'goz'} boyut={20} renk={c.textMuted} />
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-function SosyalDugme({ saglayici, mesgul, onPress }: { saglayici: Saglayici; mesgul: boolean; onPress: () => void }) {
+function SosyalDugme({ saglayici, mesgul, onPress, yuvarlak }: { saglayici: Saglayici; mesgul: boolean; onPress: () => void; yuvarlak?: boolean }) {
   const apple = saglayici === 'apple';
-  // Apple: beyaz zemin, siyah yazı. Google: koyu temadaki resmi görünüm.
-  const zemin = apple ? '#FFFFFF' : '#131314';
-  const yazi = apple ? '#000000' : '#E3E3E3';
-  const kenar = apple ? '#FFFFFF' : '#8E918F';
+  const etiket = apple ? 'Apple ile devam et' : 'Google ile devam et';
+  if (yuvarlak) {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={mesgul}
+        accessibilityRole="button"
+        accessibilityLabel={etiket}
+        style={({ pressed }) => [styles.yuvarlak, mesgul && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}>
+        {apple ? <AppleLogo boyut={21} renk="#F5F5F5" /> : <GoogleG boyut={20} />}
+      </Pressable>
+    );
+  }
+  // Apple: beyaz zemin, siyah yazı. Google: koyu zemin, ince kenarlık.
   return (
     <Pressable
       onPress={onPress}
       disabled={mesgul}
       accessibilityRole="button"
-      accessibilityLabel={apple ? 'Apple ile devam et' : 'Google ile devam et'}
-      style={({ pressed }) => [styles.sosyal, { backgroundColor: zemin, borderColor: kenar }, mesgul && { opacity: 0.5 }, pressed && { opacity: 0.85, transform: [{ scale: 0.985 }] }]}>
-      {apple ? <AppleLogo boyut={22} renk={yazi} /> : <GoogleG boyut={21} />}
-      <Text style={[styles.sosyalYazi, { color: yazi }]}>{apple ? 'Apple ile devam et' : 'Google ile devam et'}</Text>
+      accessibilityLabel={etiket}
+      style={({ pressed }) => [styles.sosyal, apple ? { backgroundColor: '#F5F5F5' } : { backgroundColor: G.surface, borderWidth: 1, borderColor: '#2E2E2E' }, mesgul && { opacity: 0.5 }, pressed && { opacity: 0.85, transform: [{ scale: 0.985 }] }]}>
+      {apple ? <AppleLogo boyut={21} renk="#111111" /> : <GoogleG boyut={20} />}
+      <Text style={[styles.sosyalYazi, { color: apple ? '#111111' : G.text }]}>{etiket}</Text>
     </Pressable>
   );
 }
@@ -139,7 +153,8 @@ function SosyalDugme({ saglayici, mesgul, onPress }: { saglayici: Saglayici; mes
 export default function Giris() {
   const c = G;
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  // Arka plan boyutu klavye açılınca değişmesin (Android'de pencere küçülünce yeniden çizim titremesi yapıyordu).
+  const { width, height } = useState(() => Dimensions.get('window'))[0];
   const [epostaAcik, setEpostaAcik] = useState(false);
   const router = useRouter();
   const { girisYap, epostaGiris, kayitOl } = useOturum();
@@ -151,15 +166,9 @@ export default function Giris() {
   const [kod, setKod] = useState('');
   const [mesaj, setMesaj] = useState<{ yazi: string; iyi?: boolean } | null>(null);
   const [mesgul, setMesgul] = useState(false);
-  const [klavye, setKlavye] = useState(false);
-  useEffect(() => {
-    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKlavye(true));
-    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKlavye(false));
-    return () => { a.remove(); b.remove(); };
-  }, []);
 
   // Giriş animasyonu (JS sürücüsü: Android'de native-driver sorunlarından kaçınmak için)
-  const anim = useRef(new Animated.Value(0)).current;
+  const [anim] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.timing(anim, { toValue: 1, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [anim]);
@@ -172,7 +181,24 @@ export default function Giris() {
 
   const epostaGecerli = /^\S+@\S+\.\S+$/.test(eposta.trim());
   const kadiGecerli = /^[A-Za-z0-9._]{3,30}$/.test(kadi.trim());
-  const girisGecerli = epostaGecerli && sifre.length >= 6 && (mod !== 'kayit' || kadiGecerli);
+  // Kullanıcı adı yazılırken (yarım saniye bekleyip) müsait mi diye sorulur.
+  const [kadiDurum, setKadiDurum] = useState<{ ad: string; musait: boolean | null } | null>(null);
+  useEffect(() => {
+    const ad = kadi.trim();
+    if (mod !== 'kayit' || !/^[A-Za-z0-9._]{3,30}$/.test(ad)) return;
+    let iptal = false;
+    const t = setTimeout(() => {
+      kullaniciAdiMusait(ad).then((m) => {
+        if (!iptal) setKadiDurum({ ad, musait: m });
+      });
+    }, 500);
+    return () => {
+      iptal = true;
+      clearTimeout(t);
+    };
+  }, [kadi, mod]);
+  const kadiMusait = kadiDurum && kadiDurum.ad === kadi.trim() ? kadiDurum.musait : null;
+  const girisGecerli = epostaGecerli && sifre.length >= 6 && (mod !== 'kayit' || (kadiGecerli && kadiMusait !== false));
 
   // Doğrulama kodu ekranına geç; 60 sn boyunca "tekrar gönder" kapalı.
   const [bekle, setBekle] = useState(0);
@@ -268,123 +294,193 @@ export default function Giris() {
   const sirali: Saglayici[] = Platform.OS === 'ios' ? ['apple', 'google'] : ['google', 'apple'];
   const giris = { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] };
 
+  const veya = (
+    <View style={styles.ayirac}>
+      <View style={[styles.cizgi, { backgroundColor: '#2A2A2A' }]} />
+      <Text style={[styles.ayiracYazi, { color: '#7A7A7A' }]}>veya</Text>
+      <View style={[styles.cizgi, { backgroundColor: '#2A2A2A' }]} />
+    </View>
+  );
+  const yasal = (onEk: string) => (
+    <Text style={[styles.yasal, { color: '#7E7E7E' }]}>
+      {onEk}{' '}
+      <Text style={{ color: '#BDBDBD', fontWeight: '600' }} onPress={() => router.push('/yasal/kosullar' as Href)} accessibilityRole="link">Kullanım Koşulları</Text>
+      {'’nı ve '}
+      <Text style={{ color: '#BDBDBD', fontWeight: '600' }} onPress={() => router.push('/yasal/gizlilik' as Href)} accessibilityRole="link">Gizlilik Politikası</Text>
+      {'’nı kabul edersin.'}
+    </Text>
+  );
+  const geriDon = () => {
+    setEpostaAcik(false);
+    modDegis('giris');
+  };
+  const baslik = mod === 'dogrula'
+    ? { b: 'E-postanı doğrula', a: `${eposta.trim()} adresine bir kod gönderdik. Kodu girince hesabın hazır olur.` }
+    : sifreMod
+      ? { b: 'Şifreni yenile', a: mod === 'sifre-eposta' ? 'Hesabına bağlı e-postayı gir, sana bir kod gönderelim.' : 'E-postana gelen kodu ve yeni şifreni gir.' }
+      : kayitMi
+        ? { b: 'Aramıza katıl', a: 'Bir dakikada hesabını aç, ilk sürüşünü bul.' }
+        : { b: 'Tekrar hoş geldin', a: 'E-postan ve şifrenle devam et.' };
+
+  // ── Form ekranları (e-posta ile giriş / kayıt, doğrulama, şifre yenileme) ──
+  if (supabase && formGorunur) {
+    return (
+      <KeyboardAvoidingView behavior="padding" style={[styles.kap, { backgroundColor: G.bg }]}>
+        <StatusBar style="light" />
+        <Arkaplan en={width} boy={height + insets.top} sonuk />
+        <ScrollView contentContainerStyle={[styles.formIcerik, { paddingTop: insets.top, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View style={styles.formUst}>
+            <Pressable onPress={geriDon} hitSlop={10} accessibilityRole="button" accessibilityLabel="Geri" style={styles.formGeri}>
+              <Ikon ad="geriOk" boyut={28} renk={G.text} />
+            </Pressable>
+            <RoteriLogo yukseklik={24} renk={G.text} isaret={G.primary} />
+            <View style={styles.formGeri} />
+          </View>
+          <Animated.View style={giris}>
+            <Text style={[styles.formBaslik, { color: G.text }]} accessibilityRole="header">{baslik.b}</Text>
+            <Text style={[styles.formAlt, { color: '#A5A5A5' }]}>{baslik.a}</Text>
+            <View style={styles.form}>
+              {mod === 'dogrula' ? (
+                <>
+                  <Alan ikon="kilit" yer="Doğrulama kodu" deger={kod} degis={(t) => setKod(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={8} textContentType="oneTimeCode" autoComplete="sms-otp" />
+                  {mesaj ? <Mesaj m={mesaj} /> : null}
+                  <Birincil etiket="Doğrula" mesgul={mesgul} pasif={kod.trim().length < 6} onPress={dogrula} />
+                  <Pressable onPress={kodTekrar} disabled={bekle > 0 || mesgul} accessibilityRole="button" style={styles.baglanti}>
+                    <Text style={[styles.baglantiYazi, { color: bekle > 0 ? G.textMuted : G.primary }]}>{bekle > 0 ? `Kodu tekrar gönder (${bekle})` : 'Kodu tekrar gönder'}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => modDegis('giris')} accessibilityRole="button" style={styles.baglanti}>
+                    <Text style={[styles.baglantiYazi, { color: G.textMuted }]}>Girişe geri dön</Text>
+                  </Pressable>
+                </>
+              ) : sifreMod ? (
+                <>
+                  <Alan ikon="zarf" yer="E-posta" deger={eposta} degis={setEposta} keyboardType="email-address" autoCapitalize="none" editable={mod === 'sifre-eposta'} textContentType="username" autoComplete="email" />
+                  {mod === 'sifre-kod' ? (
+                    <>
+                      <Alan ikon="kilit" yer="Doğrulama kodu" deger={kod} degis={(t) => setKod(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={8} textContentType="oneTimeCode" autoComplete="sms-otp" />
+                      <Alan ikon="kilit" yer="Yeni şifre" deger={sifre} degis={setSifre} sifre autoCapitalize="none" textContentType="newPassword" autoComplete="new-password" passwordRules="minlength: 6;" />
+                      <Text style={[styles.ipucu, { color: G.textMuted }]}>En az 6 karakter</Text>
+                    </>
+                  ) : null}
+                  {mesaj ? <Mesaj m={mesaj} /> : null}
+                  {mod === 'sifre-eposta' ? (
+                    <Birincil etiket="Kod gönder" mesgul={mesgul} pasif={!epostaGecerli} onPress={kodGonder} />
+                  ) : (
+                    <Birincil etiket="Şifreyi yenile" mesgul={mesgul} pasif={kod.trim().length < 6 || sifre.length < 6} onPress={sifreBitir} />
+                  )}
+                  <Pressable onPress={() => modDegis('giris')} accessibilityRole="button" style={styles.baglanti}>
+                    <Text style={[styles.baglantiYazi, { color: G.textMuted }]}>Girişe geri dön</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <View style={styles.sekmeler} accessibilityRole="tablist">
+                    {(['giris', 'kayit'] as const).map((m) => {
+                      const secili = mod === m;
+                      return (
+                        <Pressable key={m} onPress={() => modDegis(m)} accessibilityRole="tab" accessibilityState={{ selected: secili }} style={[styles.sekme, secili && { backgroundColor: G.surfaceAlt }]}>
+                          <Text style={[styles.sekmeYazi, { color: secili ? G.text : G.textMuted }]}>{m === 'giris' ? 'Giriş yap' : 'Kayıt ol'}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {kayitMi ? (
+                    <>
+                      <Alan
+                        ikon="kisi"
+                        yer="Kullanıcı adı"
+                        deger={kadi}
+                        degis={setKadi}
+                        autoCapitalize="none"
+                        maxLength={30}
+                        sag={kadiGecerli && kadiMusait === true ? <Ikon ad="tikDaire" dolu boyut={20} renk={G.success} /> : null}
+                      />
+                      {kadi.length > 0 && !kadiGecerli ? (
+                        <Text style={[styles.ipucu, { color: G.danger }]}>3–30 karakter; harf, rakam, nokta ve alt çizgi kullanabilirsin.</Text>
+                      ) : kadiGecerli && kadiMusait === true ? (
+                        <View style={styles.ipucuSatir}>
+                          <Ikon ad="tik" boyut={14} renk={G.success} />
+                          <Text style={[styles.ipucu, { color: G.success, fontWeight: '600' }]}>Kullanılabilir</Text>
+                        </View>
+                      ) : kadiGecerli && kadiMusait === false ? (
+                        <Text style={[styles.ipucu, { color: G.danger }]}>Bu kullanıcı adı alınmış. Başka bir tane dene.</Text>
+                      ) : null}
+                    </>
+                  ) : null}
+                  <Alan ikon="zarf" yer="E-posta" deger={eposta} degis={setEposta} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+                  <Alan ikon="kilit" yer="Şifre" deger={sifre} degis={setSifre} sifre autoCapitalize="none" autoComplete={kayitMi ? 'new-password' : 'current-password'} textContentType={kayitMi ? 'newPassword' : 'password'} passwordRules={kayitMi ? 'minlength: 6;' : undefined} returnKeyType="go" onSubmitEditing={gonder} />
+                  {kayitMi ? (
+                    <Text style={[styles.ipucu, { color: G.textMuted }]}>En az 6 karakter · kullanıcı adında harf, rakam, nokta ve alt çizgi</Text>
+                  ) : (
+                    <Pressable onPress={() => modDegis('sifre-eposta')} accessibilityRole="button" style={styles.sifreUnuttum}>
+                      <Text style={[styles.baglantiYazi, { color: G.primary }]}>Şifremi unuttum</Text>
+                    </Pressable>
+                  )}
+                  {mesaj ? <Mesaj m={mesaj} /> : null}
+                  <Birincil etiket={kayitMi ? 'Hesabı oluştur' : 'Giriş yap'} mesgul={mesgul} pasif={!girisGecerli} onPress={gonder} />
+                  {kayitMi ? (
+                    yasal('Kayıt olarak')
+                  ) : (
+                    <>
+                      {veya}
+                      <View style={styles.yuvarlaklar}>
+                        {sirali.map((s) => (
+                          <SosyalDugme key={s} saglayici={s} mesgul={mesgul} onPress={() => sosyal(s)} yuvarlak />
+                        ))}
+                      </View>
+                    </>
+                  )}
+                </>
+              )}
+            </View>
+          </Animated.View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  // ── Karşılama: büyük logo, başlık, Apple / Google / E-posta ──
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.kap, { backgroundColor: G.bg }]}>
+    <View style={[styles.kap, { backgroundColor: G.bg }]}>
       <StatusBar style="light" />
       <Arkaplan en={width} boy={height + insets.top} />
-      <ScrollView contentContainerStyle={styles.icerik} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
-        <Animated.View style={[styles.ust, { paddingTop: insets.top + (klavye ? spacing.xl : 88) }, giris]}>
-          <RoteriLogo yukseklik={klavye ? 28 : 38} renk={G.text} isaret={G.primary} />
-          {!klavye ? (
-            <Text style={[styles.slogan, { color: G.text, fontFamily: fontSerif }]}>
-              Yolda yalnız{'\n'}değilsin<Text style={{ color: G.primary }}>.</Text>
-            </Text>
-          ) : null}
-        </Animated.View>
-
-        <Animated.View style={[styles.alt, { paddingBottom: klavye ? spacing.lg : insets.bottom + spacing.lg }, giris]}>
-          {!supabase ? (
-            <View style={{ gap: spacing.md }}>
-              <Text style={[styles.aciklama, { color: G.textMuted, textAlign: 'center' }]}>Henüz bir hesaba bağlı değilsin. Uygulamayı örnek verilerle gezebilirsin.</Text>
-              <Birincil etiket="Demo kullanıcı ile gir" mesgul={false} pasif={false} onPress={girisYap} />
-            </View>
-          ) : mod === 'dogrula' ? (
-            <View style={{ gap: spacing.md }}>
-              <Text style={[styles.baslik, { color: c.text }]}>E-postanı doğrula</Text>
-              <Text style={[styles.aciklama, { color: c.textMuted }]}>{eposta.trim()} adresine bir doğrulama kodu gönderdik. Kodu girince hesabın hazır olur.</Text>
-              <Alan ikon="kod" yer="Doğrulama kodu" deger={kod} degis={(t) => setKod(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={8} textContentType="oneTimeCode" autoComplete="sms-otp" />
-              {mesaj ? <Mesaj m={mesaj} /> : null}
-              <Birincil etiket="Doğrula" mesgul={mesgul} pasif={kod.trim().length < 6} onPress={dogrula} />
-              <Pressable onPress={kodTekrar} disabled={bekle > 0 || mesgul} accessibilityRole="button" style={styles.baglanti}>
-                <Text style={[styles.baglantiYazi, { color: bekle > 0 ? c.textMuted : c.primary }]}>{bekle > 0 ? `Kodu tekrar gönder (${bekle})` : 'Kodu tekrar gönder'}</Text>
-              </Pressable>
-              <Pressable onPress={() => modDegis('giris')} accessibilityRole="button" style={styles.baglanti}>
-                <Text style={[styles.baglantiYazi, { color: c.textMuted }]}>Girişe geri dön</Text>
-              </Pressable>
-            </View>
-          ) : sifreMod ? (
-            <View style={{ gap: spacing.md }}>
-              <Text style={[styles.baslik, { color: c.text }]}>Şifreni yenile</Text>
-              <Text style={[styles.aciklama, { color: c.textMuted }]}>
-                {mod === 'sifre-eposta' ? 'Hesabına bağlı e-postayı gir, sana bir kod gönderelim.' : 'E-postana gelen kodu ve yeni şifreni gir.'}
-              </Text>
-              <Alan ikon="eposta" yer="E-posta" deger={eposta} degis={setEposta} keyboardType="email-address" autoCapitalize="none" editable={mod === 'sifre-eposta'} />
-              {mod === 'sifre-kod' ? (
-                <>
-                  <Alan ikon="kod" yer="Doğrulama kodu" deger={kod} degis={(t) => setKod(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={8} textContentType="oneTimeCode" autoComplete="sms-otp" />
-                  <Alan ikon="kilit" yer="Yeni şifre (en az 6 karakter)" deger={sifre} degis={setSifre} sifre />
-                </>
-              ) : null}
-              {mesaj ? <Mesaj m={mesaj} /> : null}
-              {mod === 'sifre-eposta' ? (
-                <Birincil etiket="Kod gönder" mesgul={mesgul} pasif={!epostaGecerli} onPress={kodGonder} />
-              ) : (
-                <Birincil etiket="Şifreyi yenile" mesgul={mesgul} pasif={kod.trim().length < 6 || sifre.length < 6} onPress={sifreBitir} />
-              )}
-              <Pressable onPress={() => modDegis('giris')} accessibilityRole="button" style={styles.baglanti}>
-                <Text style={[styles.baglantiYazi, { color: c.textMuted }]}>Girişe geri dön</Text>
-              </Pressable>
-            </View>
-          ) : formGorunur ? (
-            <View style={{ gap: 10 }}>
-              <View style={[styles.sekmeler, { backgroundColor: G.surfaceAlt }]} accessibilityRole="tablist">
-                {(['giris', 'kayit'] as const).map((m) => {
-                  const secili = mod === m;
-                  return (
-                    <Pressable key={m} onPress={() => modDegis(m)} accessibilityRole="tab" accessibilityState={{ selected: secili }} style={[styles.sekme, secili && { backgroundColor: G.primary }]}>
-                      <Text style={[styles.sekmeYazi, { color: secili ? G.onPrimary : G.textMuted }]}>{m === 'giris' ? 'Giriş yap' : 'Kayıt ol'}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {kayitMi ? <Alan ikon="kullanici" yer="Kullanıcı adı" deger={kadi} degis={setKadi} autoCapitalize="none" maxLength={30} /> : null}
-              {kayitMi && kadi.length > 0 && !kadiGecerli ? <Text style={[styles.ipucu, { color: G.danger }]}>3–30 karakter; harf, rakam, nokta ve alt çizgi kullanabilirsin.</Text> : null}
-              <Alan ikon="eposta" yer="E-posta" deger={eposta} degis={setEposta} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-              <Alan ikon="kilit" yer={kayitMi ? 'Şifre (en az 6 karakter)' : 'Şifre'} deger={sifre} degis={setSifre} sifre autoComplete={kayitMi ? 'new-password' : 'current-password'} returnKeyType="go" onSubmitEditing={gonder} />
-              {!kayitMi ? (
-                <Pressable onPress={() => modDegis('sifre-eposta')} accessibilityRole="button" style={styles.sifreUnuttum}>
-                  <Text style={[styles.baglantiYazi, { color: G.primary }]}>Şifremi unuttum</Text>
-                </Pressable>
-              ) : null}
-              {mesaj ? <Mesaj m={mesaj} /> : null}
-              <Birincil etiket={kayitMi ? 'Hesap oluştur' : 'Giriş yap'} mesgul={mesgul} pasif={!girisGecerli} onPress={gonder} />
-              <Pressable onPress={() => { setEpostaAcik(false); modDegis('giris'); }} accessibilityRole="button" style={styles.baglanti}>
-                <Text style={[styles.baglantiYazi, { color: G.textMuted }]}>Diğer giriş seçenekleri</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={{ gap: spacing.md }}>
-              {sirali.map((s) => (
-                <SosyalDugme key={s} saglayici={s} mesgul={mesgul} onPress={() => sosyal(s)} />
-              ))}
-              {mesaj ? <Mesaj m={mesaj} /> : null}
-              <View style={styles.ayirac}>
-                <View style={[styles.cizgi, { backgroundColor: G.border }]} />
-                <Text style={[styles.ayiracYazi, { color: G.textMuted }]}>veya</Text>
-                <View style={[styles.cizgi, { backgroundColor: G.border }]} />
-              </View>
-              <Pressable
-                onPress={() => { setMesaj(null); setEpostaAcik(true); }}
-                accessibilityRole="button"
-                accessibilityLabel="E-posta ile devam et"
-                style={({ pressed }) => [styles.eposta, { borderColor: G.border, backgroundColor: pressed ? G.surfaceAlt : G.surface }]}>
-                <GirisIkon ad="eposta" boyut={20} renk={G.text} />
-                <Text style={[styles.sosyalYazi, { color: G.text }]}>E-posta ile devam et</Text>
-              </Pressable>
-              {!klavye ? (
-                <Text style={[styles.yasal, { color: G.textMuted }]}>
-                  Devam ederek{' '}
-                  <Text style={{ color: G.text, fontWeight: '700' }} onPress={() => router.push('/yasal/kosullar' as Href)} accessibilityRole="link">Kullanım Koşulları</Text>
-                  {"'nı ve "}
-                  <Text style={{ color: G.text, fontWeight: '700' }} onPress={() => router.push('/yasal/gizlilik' as Href)} accessibilityRole="link">Gizlilik Politikası</Text>
-                  {"'nı kabul etmiş olursun."}
-                </Text>
-              ) : null}
-            </View>
-          )}
-        </Animated.View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <View style={[styles.logo, { top: insets.top + 106 }]}>
+        <RoteriLogo yukseklik={42} renk={G.text} isaret={G.primary} />
+      </View>
+      <Animated.View style={[styles.karsilama, { paddingBottom: insets.bottom + 34 }, giris]}>
+        <View style={styles.yazilar}>
+          <Text style={[styles.slogan, { color: G.text }]} accessibilityRole="header">
+            Yolda yalnız{'\n'}değilsin<Text style={{ color: G.primary }}>.</Text>
+          </Text>
+          <Text style={[styles.sloganAlt, { color: '#A5A5A5' }]}>Sürüş arkadaşı bul, yoldaki uyarıları paylaş, birlikte sür.</Text>
+        </View>
+        {!supabase ? (
+          <View style={{ gap: 12 }}>
+            <Text style={[styles.yasal, { color: G.textMuted }]}>Henüz bir hesaba bağlı değilsin. Uygulamayı örnek verilerle gezebilirsin.</Text>
+            <Birincil etiket="Demo kullanıcı ile gir" mesgul={false} pasif={false} onPress={girisYap} />
+          </View>
+        ) : (
+          <View style={styles.dugmeler}>
+            {sirali.map((s) => (
+              <SosyalDugme key={s} saglayici={s} mesgul={mesgul} onPress={() => sosyal(s)} />
+            ))}
+            {mesaj ? <Mesaj m={mesaj} /> : null}
+            <Pressable
+              onPress={() => {
+                setMesaj(null);
+                setEpostaAcik(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="E-posta ile devam et"
+              style={({ pressed }) => [styles.eposta, pressed && { opacity: 0.7 }]}>
+              <Ikon ad="zarf" boyut={19} renk="#D5D5D5" />
+              <Text style={styles.epostaYazi}>E-posta ile devam et</Text>
+            </Pressable>
+            {yasal('Devam ederek')}
+          </View>
+        )}
+      </Animated.View>
+    </View>
   );
 }
 
@@ -392,7 +488,7 @@ function Mesaj({ m }: { m: { yazi: string; iyi?: boolean } }) {
   const c = G;
   const renk = m.iyi ? c.success : c.danger;
   return (
-    <View style={[styles.mesaj, { borderColor: renk, backgroundColor: `${renk}1A` }]} accessibilityRole="alert">
+    <View style={[styles.mesaj, { backgroundColor: `${renk}1A` }]} accessibilityRole="alert">
       <Ikon ad={m.iyi ? 'tik' : 'uyari'} boyut={16} renk={renk} />
       <Text style={[styles.mesajYazi, { color: c.text }]}>{m.yazi}</Text>
     </View>
@@ -401,44 +497,58 @@ function Mesaj({ m }: { m: { yazi: string; iyi?: boolean } }) {
 
 function Birincil({ etiket, mesgul, pasif, onPress }: { etiket: string; mesgul: boolean; pasif: boolean; onPress: () => void }) {
   const c = G;
+  const kapali = pasif || mesgul;
   return (
     <Pressable
       onPress={onPress}
-      disabled={pasif || mesgul}
+      disabled={kapali}
       accessibilityRole="button"
-      accessibilityState={{ disabled: pasif || mesgul, busy: mesgul }}
-      style={({ pressed }) => [styles.birincil, { backgroundColor: c.primary }, (pasif || mesgul) && { opacity: 0.45 }, pressed && { opacity: 0.85 }]}>
-      {mesgul ? <ActivityIndicator color={c.onPrimary} /> : <Text style={[styles.birincilYazi, { color: c.onPrimary }]}>{etiket}</Text>}
+      accessibilityState={{ disabled: kapali, busy: mesgul }}
+      style={({ pressed }) => [styles.birincil, { backgroundColor: pasif ? '#262626' : c.primary }, pressed && { opacity: 0.85 }]}>
+      {mesgul ? <ActivityIndicator color={c.onPrimary} /> : <Text style={[styles.birincilYazi, { color: pasif ? '#6A6A6A' : c.onPrimary }]}>{etiket}</Text>}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   kap: { flex: 1 },
-  icerik: { flexGrow: 1, justifyContent: 'space-between' },
-  ust: { alignItems: 'center', gap: spacing.xl, paddingHorizontal: spacing.xl },
-  slogan: { fontSize: 30, lineHeight: 37, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center' },
-  alt: { paddingHorizontal: spacing.xl, paddingTop: spacing.xxl },
-  baslik: { fontSize: 22, fontWeight: '800' },
-  aciklama: { fontSize: 14, lineHeight: 20 },
-  sekmeler: { flexDirection: 'row', padding: 4, borderRadius: radius.md + 2 },
-  sekme: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: radius.md - 2 },
-  sekmeYazi: { fontSize: 14.5, fontWeight: '800' },
-  sosyal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 54, borderRadius: radius.lg, borderWidth: 1 },
+  logo: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  karsilama: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 20 },
+  yazilar: { paddingHorizontal: 6, marginBottom: 64 },
+  slogan: { fontSize: 40, lineHeight: 43, fontWeight: '800', letterSpacing: -1.2 },
+  sloganAlt: { fontSize: 15.5, lineHeight: 23, marginTop: 12, maxWidth: 300 },
+  dugmeler: { gap: 10 },
+  sosyal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 54, borderRadius: 27 },
   sosyalYazi: { fontSize: 16, fontWeight: '700' },
-  eposta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 54, borderRadius: radius.lg, borderWidth: 1 },
-  ayirac: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginVertical: 2 },
-  cizgi: { flex: 1, height: StyleSheet.hairlineWidth },
-  ayiracYazi: { fontSize: 12.5, fontWeight: '600' },
-  alan: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, borderRadius: radius.md, borderWidth: 1.5, paddingHorizontal: spacing.md },
-  girdi: { flex: 1, fontSize: 16, height: '100%' },
-  ipucu: { fontSize: 12, marginTop: -6 },
-  sifreUnuttum: { alignSelf: 'flex-end', marginTop: -4, paddingVertical: 2 },
-  baglanti: { alignSelf: 'center', paddingVertical: spacing.sm },
+  eposta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 44 },
+  epostaYazi: { fontSize: 15, fontWeight: '600', color: '#D5D5D5' },
+  yasal: { fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 2 },
+  formIcerik: { flexGrow: 1 },
+  formUst: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 8, paddingRight: 14 },
+  formGeri: { width: 36, height: 44, justifyContent: 'center' },
+  formBaslik: { fontSize: 31, fontWeight: '800', letterSpacing: -0.8, paddingHorizontal: 24, marginTop: 34 },
+  formAlt: { fontSize: 15, lineHeight: 21, marginTop: 6, paddingHorizontal: 24 },
+  form: { paddingHorizontal: 20, paddingTop: 26, gap: 10 },
+  sekmeler: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: '#1C1C1C', borderWidth: 1, borderColor: '#2A2A2A', marginBottom: 6 },
+  sekme: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  sekmeYazi: { fontSize: 15, fontWeight: '700' },
+  alan: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, borderRadius: 16, borderWidth: 1, paddingHorizontal: 16 },
+  alanOdak: { shadowColor: '#FFB800', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  alanIc: { flex: 1, justifyContent: 'center' },
+  alanEtiket: { position: 'absolute', top: 2, left: 0, fontSize: 11.5, fontWeight: '600' },
+  girdi: { fontSize: 15.5, height: 44, padding: 0, paddingTop: 14 },
+  ipucu: { fontSize: 12.5, lineHeight: 18, marginTop: -4, marginHorizontal: 6 },
+  ipucuSatir: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -4, marginHorizontal: 6 },
+  sifreUnuttum: { alignSelf: 'flex-end', marginTop: -2, marginBottom: 6, paddingHorizontal: 4, paddingVertical: 2 },
+  baglanti: { alignSelf: 'center', paddingVertical: 8 },
   baglantiYazi: { fontSize: 13.5, fontWeight: '700' },
-  mesaj: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderWidth: 1, borderRadius: radius.md, padding: spacing.md },
+  ayirac: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, marginHorizontal: 10 },
+  cizgi: { flex: 1, height: 1 },
+  ayiracYazi: { fontSize: 13 },
+  yuvarlaklar: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
+  yuvarlak: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#1C1C1C', borderWidth: 1, borderColor: '#2E2E2E', alignItems: 'center', justifyContent: 'center' },
+  mesaj: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 14, padding: 12 },
   mesajYazi: { flex: 1, fontSize: 13.5, lineHeight: 19 },
-  birincil: { height: 52, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  birincil: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   birincilYazi: { fontSize: 16.5, fontWeight: '800' },
-  yasal: { fontSize: 11.5, lineHeight: 16, textAlign: 'center', marginTop: spacing.xs },
 });

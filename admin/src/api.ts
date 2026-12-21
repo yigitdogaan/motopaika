@@ -156,6 +156,14 @@ export async function imzaliUrl(kova: string, yol: string | null | undefined): P
   return `${URL_}/storage/v1/object/public/${kova}/${yol}`;
 }
 
+/** Kapalı kovadaki dosyanın 10 dakikalık adresi (sunucu yalnız şikâyeti açık mesajların dosyasına izin verir). */
+export async function geciciAdres(kova: string, yol: string): Promise<string> {
+  if (DEMO) throw new ApiHata('demo', 'Demo modunda dosya yok.', 0);
+  const r = await istek(`/storage/v1/object/sign/${kova}/${yol.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', body: JSON.stringify({ expiresIn: 600 }) });
+  const j = (await r.json()) as { signedURL: string };
+  return `${URL_}/storage/v1${j.signedURL}`;
+}
+
 export type Duyuru = { id: string; title: string; body: string; level: 'info' | 'warning' | 'critical'; active: boolean; starts_at: string; ends_at: string | null; created_at: string };
 export async function duyurulariGetir(): Promise<Duyuru[]> {
   if (DEMO) return demo('admin_announcements_all', {}) as Promise<Duyuru[]>;

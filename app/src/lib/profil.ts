@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import { gorselKucult } from './gorsel';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
@@ -13,7 +15,7 @@ export type Profil = {
   avatarUrl?: string;
 };
 export type MotorFoto = { id: string; yol: string; url: string };
-export type GarajMotor = { id: string; marka: string; model: string; yil: number | null; km: number | null; lakap: string | null; fotolar: MotorFoto[] };
+export type GarajMotor = { id: string; marka: string; model: string; yil: number | null; km: number | null; lakap: string | null; fotolar: MotorFoto[]; /** Eklenme zamanı (ISO); en eskisi ana motordur. */ olusturma?: string };
 export type MotorAlanlari = { marka: string; model: string; yil: number | null; km: number | null; lakap: string };
 export const MOTOR_FOTO_MAKS = 8;
 export type GonderiOzeti = { id: string; metin: string; konum: string; zaman: string; selam: number; kategori: string; anonim: boolean };
@@ -63,7 +65,8 @@ export async function sehirleriGetir(): Promise<{ id: number; ad: string }[]> {
 export async function avatarYukle(uid: string, uri: string): Promise<string | null> {
   if (!supabase) return null;
   try {
-    const buf = await (await fetch(await gorselKucult(uri, 800))).arrayBuffer();
+    // Tam ekranda yakınlaştırılabildiği için 1080 piksel saklanır (liste avatarları küçük çizilir).
+    const buf = await (await fetch(await gorselKucult(uri, 1080))).arrayBuffer();
     const yol = `${uid}/${Date.now()}.jpg`;
     const { error } = await supabase.storage.from('avatars').upload(yol, buf, { contentType: 'image/jpeg' });
     return error ? null : yol;
@@ -78,12 +81,13 @@ export async function motorlariGetir(id: string): Promise<GarajMotor[]> {
   if (!supabase) return [];
   const { data } = await supabase
     .from('motorcycles')
-    .select('id, brand, model, year, km, nickname, motorcycle_photos(id, path, position, created_at)')
+    .select('id, brand, model, year, km, nickname, created_at, motorcycle_photos(id, path, position, created_at)')
     .eq('owner_id', id)
     .order('created_at');
   type F = { id: string; path: string; position: number; created_at: string };
-  const motorlar = (data ?? []).map((m: { id: string; brand: string; model: string; year: number | null; km: number | null; nickname: string | null; motorcycle_photos: F[] | null }) => ({
+  const motorlar = (data ?? []).map((m: { id: string; brand: string; model: string; year: number | null; km: number | null; nickname: string | null; created_at?: string; motorcycle_photos: F[] | null }) => ({
     id: m.id,
+    olusturma: m.created_at,
     marka: m.brand,
     model: m.model,
     yil: m.year,
@@ -165,6 +169,29 @@ export async function motorEkleDb(uid: string, a: MotorAlanlari): Promise<string
     nickname: a.lakap.trim() || null,
   });
   return error ? error.message : null;
+}
+
+/** Motoru ekler; yeni motorun kimliğini (fotoğraf yüklemek için) ya da hatayı döner. */
+export async function motorEkleIdli(uid: string, a: MotorAlanlari): Promise<{ id?: string; hata?: string }> {
+  if (!supabase) return { hata: 'Supabase yapılandırılmamış.' };
+  const { data, error } = await supabase
+    .from('motorcycles')
+    .insert({ owner_id: uid, brand: a.marka.trim(), model: a.model.trim(), year: a.yil, km: a.km, nickname: a.lakap.trim() || null })
+    .select('id')
+    .single();
+  return error || !data ? { hata: error?.message ?? 'Motor eklenemedi.' } : { id: data.id as string };
+}
+
+/** Ana motor = garajdaki en eski motor; bu motoru en başa alır (eklenme zamanını en eskiden bir saniye önceye çeker). */
+export async function anaMotorYap(motorId: string, motorlar: GarajMotor[]): Promise<boolean> {
+  if (!supabase) return false;
+  const enEski = motorlar.reduce<number | null>((t, m) => {
+    const z = m.olusturma ? new Date(m.olusturma).getTime() : null;
+    return z === null ? t : t === null ? z : Math.min(t, z);
+  }, null);
+  const yeni = new Date((enEski ?? Date.now()) - 1000).toISOString();
+  const { error } = await supabase.from('motorcycles').update({ created_at: yeni }).eq('id', motorId);
+  return !error;
 }
 
 export async function motorGuncelleDb(id: string, a: MotorAlanlari): Promise<string | null> {
@@ -252,6 +279,30 @@ export async function takipListesi(id: string, tur: 'takipci' | 'takip'): Promis
   }));
 }
 
+export type TakipSatiri = TakipKisisi & { motor?: string; sehir?: string; takipEdiyorum: boolean; beniTakipEdiyor: boolean };
+
+/** Takip listesi, satır başına motor, şehir ve iki yönlü takip bilgisiyle (Takip et / Takiptesin, Karşılıklı). */
+export async function takipListesiAyrintili(id: string, tur: 'takipci' | 'takip', benId?: string | null): Promise<TakipSatiri[] | null> {
+  const liste = await takipListesi(id, tur);
+  if (!liste || !supabase) return liste ? liste.map((k) => ({ ...k, takipEdiyorum: false, beniTakipEdiyor: false })) : null;
+  const idler = liste.map((k) => k.id);
+  if (!idler.length) return [];
+  const [ayr, benden, bana] = await Promise.all([
+    supabase.from('profiles').select('id, cities(name), motorcycles(brand, model, created_at)').in('id', idler),
+    benId ? supabase.from('follows').select('followed_id').eq('follower_id', benId).in('followed_id', idler) : Promise.resolve({ data: [] }),
+    benId ? supabase.from('follows').select('follower_id').eq('followed_id', benId).in('follower_id', idler) : Promise.resolve({ data: [] }),
+  ]);
+  type A = { id: string; cities?: { name: string } | null; motorcycles?: { brand: string; model: string; created_at: string }[] | null };
+  const harita = new Map(((ayr.data ?? []) as unknown as A[]).map((a) => [a.id, a]));
+  const takipEttiklerim = new Set(((benden.data ?? []) as { followed_id: string }[]).map((r) => r.followed_id));
+  const takipcilerim = new Set(((bana.data ?? []) as { follower_id: string }[]).map((r) => r.follower_id));
+  return liste.map((k) => {
+    const a = harita.get(k.id);
+    const m = [...(a?.motorcycles ?? [])].sort((x, y) => x.created_at.localeCompare(y.created_at))[0];
+    return { ...k, motor: m ? `${m.brand} ${m.model}` : undefined, sehir: a?.cities?.name ?? undefined, takipEdiyorum: takipEttiklerim.has(k.id), beniTakipEdiyor: takipcilerim.has(k.id) };
+  });
+}
+
 /** Takip eder / takibi bırakır; başarılıysa true. */
 export async function takipDegistir(uid: string, hedef: string, takipEt: boolean): Promise<boolean> {
   if (!supabase) return false;
@@ -260,4 +311,22 @@ export async function takipDegistir(uid: string, hedef: string, takipEt: boolean
     : await supabase.from('follows').delete().eq('follower_id', uid).eq('followed_id', hedef);
   // Zaten takip ediyorsa (çift dokunuş) başarılı sayılır.
   return !error || error.code === '23505';
+}
+
+/** Oturumdaki kullanıcının avatar adresi (yorum ve mesaj yazma alanında). Bir kez okunur, bellekte tutulur. */
+let benimAvatar: { id: string; url?: string } | null = null;
+export function useBenimAvatarim(kullaniciId?: string | null): string | undefined {
+  const [url, setUrl] = useState<string | undefined>(benimAvatar && benimAvatar.id === kullaniciId ? benimAvatar.url : undefined);
+  useEffect(() => {
+    if (!kullaniciId || (benimAvatar && benimAvatar.id === kullaniciId)) return;
+    let iptal = false;
+    profilGetir(kullaniciId).then((p) => {
+      benimAvatar = { id: kullaniciId, url: p?.avatarUrl };
+      if (!iptal) setUrl(p?.avatarUrl);
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [kullaniciId]);
+  return url;
 }

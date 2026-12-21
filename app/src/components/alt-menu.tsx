@@ -170,6 +170,7 @@ export function AltMenu() {
       </View>
 
       <Yaylan olcek={0.88}>
+        <View style={styles.fabKap}>
         <Pressable
           onPress={() => {
             hafifTitresim();
@@ -180,6 +181,7 @@ export function AltMenu() {
           style={({ pressed }) => [styles.fab, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
           <Ikon ad="arti" boyut={30} renk={c.onPrimary} />
         </Pressable>
+        </View>
       </Yaylan>
     </Suzul>
   );
@@ -210,4 +212,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  fabKap: { width: FAB, height: FAB, alignItems: 'center', justifyContent: 'center' },
 });

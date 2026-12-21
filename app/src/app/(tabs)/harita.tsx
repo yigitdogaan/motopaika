@@ -1,133 +1,135 @@
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import MapView, { Marker, type Region } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAltMenuBosluk } from '@/components/alt-menu';
-import { EkranUstu } from '@/components/ekran-ustu';
-import { Ikon } from '@/components/ikon';
-import { Dugme } from '@/components/yol-ui';
-import { HaritaFiltreDugmesi, HaritaFiltrePopup, type HaritaTuru } from '@/components/harita-filtre';
+import { Ikon, type IkonAdi } from '@/components/ikon';
 import { YolcuIsareti } from '@/components/yolcu-isareti';
+import { Dugme } from '@/components/yol-ui';
+import { yolTarifi } from '@/components/surus-bileti';
 import { kategoriRenkleri } from '@/demo/akis';
-import { demoBulusmalar, type Bulusma } from '@/demo/harita';
-import { pasifMi, useAkis } from '@/lib/akis';
+import { demoBulusmalar } from '@/demo/harita';
+import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { olay } from '@/lib/analitik';
-import { oylaPasifMi, uyariBilgisi, uyariOyla, uyariOyOzeti, uyariPasifMi, type UyariOyu } from '@/lib/uyari';
-import { planliZamanYazi } from '@/lib/zaman';
+import { useBildirim } from '@/lib/bildirim';
 import { anlikKoordinat } from '@/lib/konum';
 import { odaIdBul } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
-import { radius, spacing, useTema, useTheme } from '@/theme';
+import { hafifTitresim } from '@/lib/titresim';
+import { oylaPasifMi, uyariBilgisi, uyariOyla, uyariOyOzeti, uyariPasifMi, type UyariOyu } from '@/lib/uyari';
+import { pinZamani, planliZamanYazi } from '@/lib/zaman';
+import { useTema, useTheme } from '@/theme';
 
-// İstanbul ve çevresi başlangıç görünümü; Expo Go'da hazır react-native-maps (API anahtarı gerektirmez).
-const ISTANBUL = { latitude: 41.08, longitude: 29.2, latitudeDelta: 0.75, longitudeDelta: 0.95 };
+// İstanbul ve çevresi başlangıç görünümü.
+const ISTANBUL: Region = { latitude: 41.08, longitude: 29.2, latitudeDelta: 0.75, longitudeDelta: 0.95 };
 
-// Android'de Google Maps anahtarı yoksa harita yerel olarak çöker; bu durumda sürüşler liste olarak gösterilir.
+// Android'de Google Maps anahtarı yoksa harita yerel olarak çöker; bu durumda pinler liste olarak gösterilir.
 const HARITA_HAZIR = Platform.OS !== 'android' || Constants.expoConfig?.extra?.haritaAnahtari === true;
 
 // Android (Google Maps) için koyu harita stili; iOS'ta userInterfaceStyle="dark" kullanılır.
 const KOYU_STIL = [
-  { elementType: 'geometry', stylers: [{ color: '#232830' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#b3b3b3' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#14161a' }] },
-  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#262b33' }] },
-  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#22302a' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#3e4550' }] },
-  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#4a525e' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#7a6428' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#16293a' }] },
+  { elementType: 'geometry', stylers: [{ color: '#1c1c1e' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#a8a8a8' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#141414' }] },
+  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#202022' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#212622' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#36373a' }] },
+  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#44464a' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#8a6a2a' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#2a2a2c' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#111214' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#5a5a5e' }] },
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
 ];
 
-function konumaGit(b: Bulusma) {
-  const url = Platform.select({
-    ios: `http://maps.apple.com/?daddr=${b.enlem},${b.boylam}&q=${encodeURIComponent(b.ad)}`,
-    default: `geo:${b.enlem},${b.boylam}?q=${b.enlem},${b.boylam}(${encodeURIComponent(b.ad)})`,
-  });
-  Linking.openURL(url).catch(() => {});
+type Tur = 'surus' | 'yolcu' | 'uyari';
+type Pin = { id: string; tur: Tur; enlem: number; boylam: number; g?: AkisGonderisi; demoAd?: string; demoYer?: string; demoZaman?: string };
+type Kume = { id: string; enlem: number; boylam: number; pinler: Pin[] };
+
+const RENK: Record<Tur, string> = { surus: kategoriRenkleri.surus, yolcu: kategoriRenkleri.yolcu, uyari: kategoriRenkleri.uyari };
+const FILTRELER: { id: Tur | 'hepsi'; ad: string }[] = [
+  { id: 'hepsi', ad: 'Tümü' },
+  { id: 'surus', ad: 'Sürüş' },
+  { id: 'yolcu', ad: 'Artçı' },
+  { id: 'uyari', ad: 'Uyarı' },
+];
+const BALON_EN = 236;
+
+/** Pin içi: tür rengi, içinde simgesi; seçiliyken büyür ve beyaz halka alır. */
+function PinGorunumu({ p, secili }: { p: Pin; secili: boolean }) {
+  const renk = RENK[p.tur];
+  const boy = secili ? 52 : 44;
+  const uyari = p.tur === 'uyari' ? uyariBilgisi(p.g?.uyariTuru) : undefined;
+  return (
+    <View style={[styles.hale, { width: boy + 22, height: boy + 22, borderRadius: (boy + 22) / 2, backgroundColor: `${renk}2E` }]}>
+      <View style={[styles.pin, { width: boy, height: boy, borderRadius: boy / 2, backgroundColor: renk, borderColor: secili ? '#FFFFFF' : 'rgba(0,0,0,0.35)', borderWidth: secili ? 3 : 2 }]}>
+        {p.tur === 'yolcu' ? (
+          <YolcuIsareti tur={p.g?.yolcuTuru === 'ol' ? 'ol' : 'al'} boyut={secili ? 24 : 21} renk="#0E1A14" />
+        ) : p.tur === 'uyari' ? (
+          <Ikon ad={uyari?.ikon ?? 'uyari'} boyut={secili ? 22 : 19} renk="#FFFFFF" />
+        ) : (
+          <Ikon ad="motor" boyut={secili ? 25 : 22} renk="#111111" />
+        )}
+      </View>
+    </View>
+  );
 }
 
-/** Harita: aktif buluşma pinleri, pine dokununca detay kartı. */
+/** Yakın pinleri ekran mesafesine göre kümeler (uzaklaştırınca üst üste binmesin). Seçili pin hep tek kalır. */
+function kumele(pinler: Pin[], bolge: Region, en: number, boy: number, seciliId: string | null): Kume[] {
+  const pxLng = en / bolge.longitudeDelta;
+  const pxLat = boy / bolge.latitudeDelta;
+  const kumeler: Kume[] = [];
+  for (const p of pinler) {
+    if (p.id === seciliId || bolge.longitudeDelta < 0.05) {
+      kumeler.push({ id: p.id, enlem: p.enlem, boylam: p.boylam, pinler: [p] });
+      continue;
+    }
+    const k = kumeler.find((x) => x.pinler[0].id !== seciliId && Math.abs((x.boylam - p.boylam) * pxLng) < 46 && Math.abs((x.enlem - p.enlem) * pxLat) < 46);
+    if (k) {
+      k.pinler.push(p);
+      k.enlem = k.pinler.reduce((t, x) => t + x.enlem, 0) / k.pinler.length;
+      k.boylam = k.pinler.reduce((t, x) => t + x.boylam, 0) / k.pinler.length;
+      k.id = `k:${k.pinler.map((x) => x.id).join(',')}`;
+    } else kumeler.push({ id: p.id, enlem: p.enlem, boylam: p.boylam, pinler: [p] });
+  }
+  return kumeler;
+}
+
+/** Harita: ekranın tamamı harita; üstte tür çipleri, sağda zil; pine dokununca yanında küçük balon. */
 export default function Harita() {
   const c = useTheme();
   const { koyu } = useTema();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: en, height: boy } = useWindowDimensions();
   const bosluk = useAltMenuBosluk();
-  // "Konumuma git": "+" düğmesinin üstünde, alttaki ipucu hapının da üstünde (kart açıkken gizlenir).
-  const konumumBottom = bosluk + 56;
+  const { okunmamis } = useBildirim();
+  const haritaRef = useRef<ComponentRef<typeof MapView>>(null);
   const [seciliId, setSeciliId] = useState<string | null>(null);
-  const haritaRef = useRef<MapView>(null);
-  // Akıştaki konum şeridinden gelinirse ilgili pine odaklan ve kartını aç.
-  const { pin, lat, lng, t } = useLocalSearchParams<{ pin?: string; lat?: string; lng?: string; t?: string }>();
+  const [filtre, setFiltre] = useState<Tur | 'hepsi'>('hepsi');
+  const [bolge, setBolge] = useState<Region>(ISTANBUL);
+  const [balonNokta, setBalonNokta] = useState<{ x: number; y: number } | null>(null);
   // Android'de pin dokunuşu haritanın onPress'ini de tetikleyebilir; pin dokunuşundan hemen sonraki harita dokunuşunu yok say.
-  const pinZamani = useRef(0);
-  // Dakikada bir yenile: 12 saati dolan buluşmalar haritadan kalksın.
+  const sonPinDokunus = useRef(0);
+  const { pin, lat, lng, t } = useLocalSearchParams<{ pin?: string; lat?: string; lng?: string; t?: string }>();
+  const { gonderiler, istekler, istekGonder, istekGeriAl, yukleniyor } = useAkis();
+
+  // Dakikada bir yenile: süresi dolan buluşmalar haritadan kalksın.
   const [dakika, setDakika] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setDakika((n) => n + 1), 60_000);
-    return () => clearInterval(t);
+    const z = setInterval(() => setDakika((n) => n + 1), 60_000);
+    return () => clearInterval(z);
   }, []);
-  const { gonderiler, istekler, istekGonder, istekGeriAl, yukleniyor } = useAkis();
-  // Harita filtresi: boşken her tür görünür; seçilince yalnız seçilen türler.
-  const [filtre, setFiltre] = useState<HaritaTuru[]>([]);
-  const [filtreAcik, setFiltreAcik] = useState(false);
-  const gorunsun = (t: HaritaTuru) => filtre.length === 0 || filtre.includes(t);
-  useEffect(() => {
-    if (!pin) return;
-    setFiltre([]); // akıştan gelinen pin, filtre yüzünden gizli kalmasın
-    setSeciliId(pin);
-    const enlem = Number(lat);
-    const boylam = Number(lng);
-    if (!Number.isFinite(enlem) || !Number.isFinite(boylam)) return;
-    // Harita henüz hazır değilse (sekme ilk kez açılıyor) kısa bir gecikmeyle dene.
-    const git = () => haritaRef.current?.animateToRegion({ latitude: enlem - 0.004, longitude: boylam, latitudeDelta: 0.03, longitudeDelta: 0.03 }, 600);
-    const z = setTimeout(git, 250);
-    return () => clearTimeout(z);
-  }, [pin, lat, lng, t]);
-  // Gerçek modda pinler, koordinatlı "Sürüş Arkadaşı" gönderilerinden üretilir.
-  const tumBulusmalar = useMemo<Bulusma[]>(
-    () =>
-      supabase
-        ? gonderiler
-            .filter((g) => g.kategori === 'surus' && g.enlem != null && g.boylam != null && !pasifMi(g))
-            .map((g) => ({
-              id: g.id,
-              ad: g.metin.length > 60 ? `${g.metin.slice(0, 57)}...` : g.metin,
-              yer: g.konum,
-              zaman: g.surusTuru === 'planli' && g.baslangic ? `Planlı • ${planliZamanYazi(g.baslangic)}` : `Anlık • ${g.zaman}`,
-              motorcu: g.geliyorum ?? 0,
-              enlem: g.enlem!,
-              boylam: g.boylam!,
-              sohbet: g.konum,
-            }))
-        : demoBulusmalar,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gonderiler, dakika],
-  );
-  const bulusmalar = useMemo(() => (gorunsun('surus') ? tumBulusmalar : []), [tumBulusmalar, filtre]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Yol uyarıları: türüne göre simgeli pinler; her türün haritadaki ömrü dolunca ya da yeterince "geçti" oyu alınca kalkar.
+
   const uyariAdaylari = useMemo(
-    () =>
-      supabase
-        ? gonderiler.filter((g) => g.kategori === 'uyari' && !!uyariBilgisi(g.uyariTuru) && g.enlem != null && g.boylam != null && !uyariPasifMi(g))
-        : [],
+    () => gonderiler.filter((g) => g.kategori === 'uyari' && !!uyariBilgisi(g.uyariTuru) && g.enlem != null && g.boylam != null && !uyariPasifMi(g)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gonderiler, dakika],
   );
-  // Yolcu ilanları: türüne göre kendi simgesiyle yeşil pin; bir kişi kabul edilince (eşleşince) ya da 12 saat dolunca kalkar.
-  const tumYolcular = useMemo(
-    () =>
-      supabase
-        ? gonderiler.filter((g) => g.kategori === 'yolcu' && !!g.yolcuTuru && g.enlem != null && g.boylam != null && !pasifMi(g) && !g.yolcuEslesti)
-        : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gonderiler, dakika],
-  );
-  const yolcular = useMemo(() => (gorunsun('yolcu') ? tumYolcular : []), [tumYolcular, filtre]); // eslint-disable-line react-hooks/exhaustive-deps
-  const seciliYolcu = yolcular.find((g) => g.id === seciliId);
-  const yolcuYer = (g: (typeof yolcular)[number]): Bulusma => ({ id: g.id, ad: g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor', yer: g.konum, zaman: g.zaman, motorcu: 0, enlem: g.enlem!, boylam: g.boylam!, sohbet: g.konum });
   const [oylar, setOylar] = useState<Record<string, UyariOyu>>({});
   const adayImza = uyariAdaylari.map((g) => g.id).join(',');
   useEffect(() => {
@@ -140,13 +142,81 @@ export default function Harita() {
       iptal = true;
     };
   }, [adayImza]);
-  const tumUyarilar = useMemo(() => uyariAdaylari.filter((g) => !oylaPasifMi(oylar[g.id])), [uyariAdaylari, oylar]);
-  const uyarilar = useMemo(() => (gorunsun('uyari') ? tumUyarilar : []), [tumUyarilar, filtre]); // eslint-disable-line react-hooks/exhaustive-deps
-  const seciliUyari = uyarilar.find((g) => g.id === seciliId);
+
+  // Tüm pinler: sürüşler, artçı ilanları (eşleşmemiş), yol uyarıları (ömrü ve oyları geçerli).
+  const tumPinler = useMemo<Pin[]>(() => {
+    if (!supabase) return demoBulusmalar.map((b) => ({ id: b.id, tur: 'surus' as Tur, enlem: b.enlem, boylam: b.boylam, demoAd: b.ad, demoYer: b.yer, demoZaman: b.zaman }));
+    const l: Pin[] = [];
+    for (const g of gonderiler) {
+      if (g.enlem == null || g.boylam == null) continue;
+      if (g.kategori === 'surus' && !pasifMi(g)) l.push({ id: g.id, tur: 'surus', enlem: g.enlem, boylam: g.boylam, g });
+      else if (g.kategori === 'yolcu' && !!g.yolcuTuru && !pasifMi(g) && !g.yolcuEslesti) l.push({ id: g.id, tur: 'yolcu', enlem: g.enlem, boylam: g.boylam, g });
+    }
+    for (const g of uyariAdaylari) if (!oylaPasifMi(oylar[g.id])) l.push({ id: g.id, tur: 'uyari', enlem: g.enlem!, boylam: g.boylam!, g });
+    return l;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gonderiler, uyariAdaylari, oylar, dakika]);
+  const adet = (tr: Tur) => tumPinler.filter((p) => p.tur === tr).length;
+  const pinler = useMemo(() => (filtre === 'hepsi' ? tumPinler : tumPinler.filter((p) => p.tur === filtre)), [tumPinler, filtre]);
+  const kumeler = useMemo(() => kumele(pinler, bolge, en, boy, seciliId), [pinler, bolge, en, boy, seciliId]);
+  const secili = pinler.find((p) => p.id === seciliId);
+
+  // Balonun yeri: seçili pinin ekrandaki noktası (harita kaydıkça yeniden hesaplanır).
+  const balonuKonumla = useCallback(async () => {
+    if (!secili || !haritaRef.current) return setBalonNokta(null);
+    try {
+      const n = await haritaRef.current.pointForCoordinate({ latitude: secili.enlem, longitude: secili.boylam });
+      setBalonNokta(n);
+    } catch {
+      setBalonNokta(null);
+    }
+  }, [secili]);
+  useEffect(() => {
+    balonuKonumla();
+  }, [balonuKonumla]);
+
+  const pineOdaklan = useCallback(
+    (p: { enlem: number; boylam: number }) => {
+      // Pin ekranın sol-ortasına gelsin, balon sağında rahatça açılsın.
+      const delta = Math.min(bolge.latitudeDelta, 0.08);
+      const ldelta = Math.min(bolge.longitudeDelta, 0.08 * (en / boy) * 1.6);
+      haritaRef.current?.animateToRegion({ latitude: p.enlem, longitude: p.boylam + ldelta * 0.27, latitudeDelta: delta, longitudeDelta: ldelta }, 450);
+    },
+    [bolge.latitudeDelta, bolge.longitudeDelta, en, boy],
+  );
+
+  // Akıştaki konum satırından gelinirse ilgili pine odaklan ve balonunu aç.
+  useEffect(() => {
+    if (!pin) return;
+    setFiltre('hepsi');
+    setSeciliId(pin);
+    const enlem = Number(lat);
+    const boylam = Number(lng);
+    if (!Number.isFinite(enlem) || !Number.isFinite(boylam)) return;
+    const z = setTimeout(() => haritaRef.current?.animateToRegion({ latitude: enlem, longitude: boylam + 0.011, latitudeDelta: 0.04, longitudeDelta: 0.04 }, 600), 250);
+    return () => clearTimeout(z);
+  }, [pin, lat, lng, t]);
+
+  const pinSec = (p: Pin) => {
+    hafifTitresim();
+    sonPinDokunus.current = Date.now();
+    setSeciliId(p.id);
+    pineOdaklan(p);
+  };
+  const kumeyeGir = (k: Kume) => {
+    hafifTitresim();
+    sonPinDokunus.current = Date.now();
+    haritaRef.current?.animateToRegion({ latitude: k.enlem, longitude: k.boylam, latitudeDelta: bolge.latitudeDelta / 3, longitudeDelta: bolge.longitudeDelta / 3 }, 450);
+  };
+  const konumumaGit = async () => {
+    const k = await anlikKoordinat();
+    if (!k) return Alert.alert('Konum alınamadı', 'Konum iznini açıp tekrar dene.');
+    haritaRef.current?.animateToRegion({ latitude: k.lat, longitude: k.lng, latitudeDelta: 0.04, longitudeDelta: 0.04 }, 600);
+  };
   const oyVer = async (postId: string, orada: boolean) => {
     const onceki = oylar[postId] ?? { orada: 0, gecti: 0, benim: null };
     if (onceki.benim === orada) return;
-    // Anında yansıt, başarısız olursa geri al.
+    hafifTitresim();
     setOylar((o) => ({
       ...o,
       [postId]: {
@@ -162,53 +232,34 @@ export default function Harita() {
     }
     olay('uyari_oyu', false);
   };
-  const secili = bulusmalar.find((b) => b.id === seciliId);
-  const konumumaGit = async () => {
-    const k = await anlikKoordinat();
-    if (!k) return Alert.alert('Konum alınamadı', 'Konum iznini açıp tekrar dene.');
-    haritaRef.current?.animateToRegion({ latitude: k.lat, longitude: k.lng, latitudeDelta: 0.04, longitudeDelta: 0.04 }, 600);
-  };
-
-  const grubaGit = async (b: Bulusma) => {
+  const grubaGit = async (id: string, ad: string) => {
     if (!supabase) return router.navigate('/mesajlar' as Href);
-    const oda = await odaIdBul(b.id);
-    if (oda) router.push({ pathname: '/sohbet/[id]', params: { id: oda, ad: b.yer } } as unknown as Href);
+    const oda = await odaIdBul(id);
+    if (oda) router.push({ pathname: '/sohbet/[id]', params: { id: oda, ad } } as unknown as Href);
   };
+  const detay = (id: string) => router.push({ pathname: '/gonderi/[id]', params: { id } } as unknown as Href);
 
-  // Gerçek modda eylemler benim isteğimin durumuna göre değişir.
-  const benimGonderim = secili ? gonderiler.find((g) => g.id === secili.id)?.benim : false;
-  const [ustYukseklik, setUstYukseklik] = useState(110);
-  const durum = secili ? istekler[secili.id] : undefined;
+  // Balon: pinin sağında (sığmazsa solunda), ekrandan taşmaz.
+  const ustSinir = insets.top + 110;
+  const altSinir = boy - bosluk - 20;
+  const BALON_BOY = 260;
+  const balonStil = (() => {
+    if (!balonNokta) return null;
+    const px = balonNokta.x;
+    const py = balonNokta.y;
+    const aralik = 30;
+    const yan = Math.max(ustSinir, Math.min(py - 70, altSinir - BALON_BOY));
+    if (px + aralik + BALON_EN <= en - 12) return { left: px + aralik, top: yan };
+    if (px - aralik - BALON_EN >= 12) return { left: px - aralik - BALON_EN, top: yan };
+    // İki yana da sığmıyorsa pini örtmeyecek şekilde üstüne ya da altına açılır.
+    const x = Math.max(12, Math.min(px - BALON_EN / 2, en - BALON_EN - 12));
+    const ust = py - BALON_BOY - 34;
+    return { left: x, top: ust >= ustSinir ? ust : Math.min(py + 34, altSinir - BALON_BOY) };
+  })();
 
   return (
     <View style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <EkranUstu
-        baslik="Harita"
-        onYukseklik={setUstYukseklik}
-        sol={<HaritaFiltreDugmesi secili={filtre.length} onPress={() => setFiltreAcik(true)} />}
-      />
-      <HaritaFiltrePopup
-        gorunur={filtreAcik}
-        secili={filtre}
-        adetler={{ uyari: tumUyarilar.length, yolcu: tumYolcular.length, surus: tumBulusmalar.length }}
-        onDegistir={(t) => {
-          setSeciliId(null);
-          setFiltre((o) => (o.includes(t) ? o.filter((x) => x !== t) : [...o, t]));
-        }}
-        onTemizle={() => setFiltre([])}
-        onKapat={() => setFiltreAcik(false)}
-      />
-      <View pointerEvents="none" style={[styles.yuzenSayac, { top: ustYukseklik + spacing.sm }]}>
-        <View style={[styles.canli, { borderColor: c.border, backgroundColor: c.surface }]}>
-          {yukleniyor && gonderiler.length === 0 ? <ActivityIndicator size="small" color={c.primary} /> : <View style={[styles.nokta, { backgroundColor: c.success }]} />}
-          <Text style={[styles.canliYazi, { color: c.text }]}>
-            {yukleniyor && gonderiler.length === 0 ? 'Sürüşler yükleniyor...' : `${bulusmalar.length} aktif sürüş${yolcular.length ? ` • ${yolcular.length} yolcu` : ''}${uyarilar.length ? ` • ${uyarilar.length} uyarı` : ''}`}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.harita}>
-        {HARITA_HAZIR ? (
+      {HARITA_HAZIR ? (
         <MapView
           ref={haritaRef}
           style={StyleSheet.absoluteFill}
@@ -219,243 +270,263 @@ export default function Harita() {
           showsMyLocationButton={false}
           showsCompass={false}
           toolbarEnabled={false}
+          mapPadding={{ top: insets.top + 50, right: 0, bottom: bosluk, left: 0 }}
+          onRegionChange={() => {
+            if (secili) balonuKonumla();
+          }}
+          onRegionChangeComplete={(r) => {
+            setBolge(r);
+            if (secili) balonuKonumla();
+          }}
           onPress={() => {
-            if (Date.now() - pinZamani.current > 600) setSeciliId(null);
+            if (Date.now() - sonPinDokunus.current > 600) setSeciliId(null);
           }}>
-          {bulusmalar.map((b) => {
-            const aktif = b.id === seciliId;
+          {kumeler.map((k) => {
+            if (k.pinler.length > 1) {
+              return (
+                <Marker key={k.id} coordinate={{ latitude: k.enlem, longitude: k.boylam }} anchor={{ x: 0.5, y: 0.5 }} onPress={(e) => { e?.stopPropagation?.(); kumeyeGir(k); }} accessibilityLabel={`${k.pinler.length} pin, yakınlaştır`}>
+                  <View style={[styles.hale, { width: 70, height: 70, borderRadius: 35, backgroundColor: 'rgba(0,0,0,0.35)' }]}>
+                    <View style={[styles.kume, { borderColor: c.primary }]}>
+                      <Text style={[styles.kumeYazi, { color: c.primary }]}>{k.pinler.length}</Text>
+                    </View>
+                  </View>
+                </Marker>
+              );
+            }
+            const p = k.pinler[0];
+            const aktif = p.id === seciliId;
             return (
               <Marker
-                key={b.id}
-                coordinate={{ latitude: b.enlem, longitude: b.boylam }}
+                key={`${p.id}:${aktif ? 1 : 0}`}
+                coordinate={{ latitude: p.enlem, longitude: p.boylam }}
                 onPress={(e) => {
-                  // Android'de pin dokunuşu haritaya da geçip kartı kapatıyordu.
                   e?.stopPropagation?.();
-                  pinZamani.current = Date.now();
-                  setSeciliId(b.id);
+                  pinSec(p);
                 }}
                 anchor={{ x: 0.5, y: 0.5 }}
-                accessibilityLabel={`${b.ad}, ${b.motorcu} motorcu`}>
-                <View style={[styles.pin, aktif ? { backgroundColor: c.bg, borderColor: c.primary } : { backgroundColor: c.primary, borderColor: c.bg }]}>
-                  <Text style={[styles.pinSayi, { color: aktif ? c.primary : c.onPrimary }]}>{b.motorcu}</Text>
-                </View>
+                zIndex={aktif ? 10 : 1}
+                accessibilityLabel={p.tur === 'uyari' ? `Yol uyarısı: ${uyariBilgisi(p.g?.uyariTuru)?.ad ?? ''}` : p.tur === 'yolcu' ? 'Artçı ilanı' : `Sürüş: ${p.g?.metin ?? p.demoAd ?? ''}`}>
+                <PinGorunumu p={p} secili={aktif} />
               </Marker>
             );
           })}
-          {yolcular.map((g) => {
-            const aktif = g.id === seciliId;
-            const yesil = kategoriRenkleri.yolcu;
-            return (
+          {/* Planlı sürüş ve artçı ilanlarının saati pinin sağında küçük bir etikette (dokunulmaz). */}
+          {kumeler
+            .filter((k) => k.pinler.length === 1 && k.pinler[0].id !== seciliId && k.pinler[0].tur !== 'uyari' && !!k.pinler[0].g?.baslangic)
+            .map((k) => (
               <Marker
-                key={g.id}
-                coordinate={{ latitude: g.enlem!, longitude: g.boylam! }}
+                key={`z:${k.id}`}
+                coordinate={{ latitude: k.enlem, longitude: k.boylam }}
+                anchor={{ x: 0, y: 0.5 }}
+                zIndex={0}
                 onPress={(e) => {
                   e?.stopPropagation?.();
-                  pinZamani.current = Date.now();
-                  setSeciliId(g.id);
-                }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                accessibilityLabel={g.yolcuTuru === 'ol' ? 'Yolculuk arayan' : 'Yolcu arayan motorcu'}>
-                <View style={[styles.uyariPin, { backgroundColor: aktif ? c.bg : yesil, borderColor: aktif ? yesil : c.bg }]}>
-                  <YolcuIsareti tur={g.yolcuTuru!} boyut={22} renk={aktif ? yesil : '#FFFFFF'} />
+                  pinSec(k.pinler[0]);
+                }}>
+                <View style={styles.saatKap} pointerEvents="none">
+                  <View style={styles.saat}>
+                    <Text style={styles.saatYazi}>{`${pinZamani(k.pinler[0].g!.baslangic!)}${(k.pinler[0].g!.geliyorum ?? 0) >= 1 ? ` · ${k.pinler[0].g!.geliyorum} kişi` : ''}`}</Text>
+                  </View>
                 </View>
               </Marker>
-            );
-          })}
-          {uyarilar.map((g) => {
-            const b = uyariBilgisi(g.uyariTuru)!;
-            const aktif = g.id === seciliId;
-            return (
-              <Marker
-                key={g.id}
-                coordinate={{ latitude: g.enlem!, longitude: g.boylam! }}
-                onPress={(e) => {
-                  e?.stopPropagation?.();
-                  pinZamani.current = Date.now();
-                  setSeciliId(g.id);
-                }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                accessibilityLabel={`Yol uyarısı: ${b.ad}`}>
-                <View style={[styles.uyariPin, { backgroundColor: aktif ? c.bg : kategoriRenkleri.uyari, borderColor: aktif ? kategoriRenkleri.uyari : c.bg }]}>
-                  <Ikon ad={b.ikon} boyut={20} renk={aktif ? kategoriRenkleri.uyari : '#FFFFFF'} />
-                </View>
-              </Marker>
-            );
-          })}
+            ))}
         </MapView>
+      ) : (
+        <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={{ paddingTop: insets.top + 70, paddingHorizontal: 16, paddingBottom: bosluk + 40, gap: 10 }}>
+          <Text style={[styles.not, { color: c.textMuted }]}>Harita bu sürümde etkin değil; haritadakiler liste olarak gösteriliyor.</Text>
+          {pinler.map((p) => (
+            <Pressable key={p.id} onPress={() => p.g && detay(p.g.id)} accessibilityRole="button" style={[styles.listeSatir, { backgroundColor: c.kart }]}>
+              <View style={[styles.listeNokta, { backgroundColor: RENK[p.tur] }]} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.balonBaslik, { color: c.text }]} numberOfLines={1}>{p.g?.metin ?? p.demoAd}</Text>
+                <Text style={[styles.balonAlt, { color: c.textMuted }]} numberOfLines={1}>{p.g?.konum ?? p.demoYer}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* Üstte tür çipleri */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.cipler, { top: insets.top + 8 }]} contentContainerStyle={styles.ciplerIc}>
+        {FILTRELER.map((f) => {
+          const on = filtre === f.id;
+          return (
+            <Pressable
+              key={f.id}
+              onPress={() => {
+                hafifTitresim();
+                setSeciliId(null);
+                setFiltre(f.id);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={f.id === 'hepsi' ? 'Tümü' : `${f.ad}, ${adet(f.id)}`}
+              style={[styles.cip, on ? { backgroundColor: '#F5F5F5', borderColor: '#F5F5F5' } : { backgroundColor: 'rgba(28,28,28,0.92)', borderColor: '#2E2E2E' }]}>
+              {f.id !== 'hepsi' ? <View style={[styles.cipNokta, { backgroundColor: RENK[f.id] }]} /> : null}
+              <Text style={[styles.cipYazi, { color: on ? '#121212' : '#F5F5F5' }]}>{f.ad}</Text>
+              {f.id !== 'hepsi' ? <Text style={[styles.cipSayi, { color: on ? '#555555' : '#8A8A8A' }]}>{adet(f.id)}</Text> : null}
+            </Pressable>
+          );
+        })}
+        {yukleniyor && gonderiler.length === 0 ? (
+          <View style={[styles.cip, { backgroundColor: 'rgba(28,28,28,0.92)', borderColor: '#2E2E2E' }]}>
+            <ActivityIndicator size="small" color={c.primary} />
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {/* Sağ üstte zil */}
+      <Pressable
+        onPress={() => router.push('/bildirimler' as Href)}
+        accessibilityRole="button"
+        accessibilityLabel={okunmamis ? `Bildirimler, ${okunmamis} okunmamış` : 'Bildirimler'}
+        style={[styles.yuvarlak, { top: insets.top + 62, right: 16 }]}>
+        <Ikon ad="zil" boyut={22} renk="#F5F5F5" />
+        {okunmamis ? <View style={[styles.zilNokta, { backgroundColor: c.danger }]} /> : null}
+      </Pressable>
+
+      {/* Konumuma git */}
+      {HARITA_HAZIR ? (
+        <Pressable onPress={konumumaGit} accessibilityRole="button" accessibilityLabel="Konumuma git" style={[styles.yuvarlak, { right: 24, bottom: bosluk + 14 }]}>
+          <Ikon ad="hedef" boyut={22} renk={c.primary} />
+        </Pressable>
+      ) : null}
+
+      {!pinler.length && !yukleniyor ? (
+        <View style={[styles.bosHap, { bottom: bosluk + 22 }]} pointerEvents="none">
+          <Text style={styles.bosYazi}>{filtre === 'hepsi' ? 'Şu an haritada sürüş, ilan ya da uyarı yok' : `Şu an haritada ${filtre === 'surus' ? 'sürüş' : filtre === 'yolcu' ? 'artçı ilanı' : 'uyarı'} yok`}</Text>
+        </View>
+      ) : null}
+
+      {secili && balonStil ? (
+        <Balon
+          p={secili}
+          stil={balonStil}
+          istek={istekler[secili.id]}
+          oy={oylar[secili.id]}
+          onKapat={() => setSeciliId(null)}
+          onDetay={() => secili.g && detay(secili.g.id)}
+          onKatil={() => secili.g && istekGonder(secili.g.id)}
+          onGeriAl={() => secili.g && istekGeriAl(secili.g.id)}
+          onGrup={() => grubaGit(secili.id, secili.g?.konum ?? secili.demoYer ?? 'Sürüş')}
+          onOy={(o) => oyVer(secili.id, o)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** Pine dokununca açılan küçük balon: başlık, kişi, saat, yer · mesafe ve tek düğme. */
+function Balon({
+  p,
+  stil,
+  istek,
+  oy,
+  onKapat,
+  onDetay,
+  onKatil,
+  onGeriAl,
+  onGrup,
+  onOy,
+}: {
+  p: Pin;
+  stil: { left: number; top: number };
+  istek?: 'pending' | 'accepted' | 'declined';
+  oy?: UyariOyu;
+  onKapat: () => void;
+  onDetay: () => void;
+  onKatil: () => void;
+  onGeriAl: () => void;
+  onGrup: () => void;
+  onOy: (orada: boolean) => void;
+}) {
+  const c = useTheme();
+  const g = p.g;
+  const renk = RENK[p.tur];
+  const ilkSatir = (g?.metin ?? p.demoAd ?? '').split('\n')[0];
+  const motorKisa = g?.motor ? g.motor.split(' ').slice(1).join(' ') || g.motor : '';
+  const kisi = g ? [g.anonim ? 'Anonim' : g.yazar, motorKisa].filter(Boolean).join(' · ') : '';
+  const zaman =
+    p.tur === 'uyari'
+      ? `${uyariBilgisi(g?.uyariTuru)?.ad ?? 'Uyarı'} · ${g?.zaman ?? ''}`
+      : g?.surusTuru === 'planli' && g.baslangic
+        ? planliZamanYazi(g.baslangic)
+        : g
+          ? 'Şimdi · anlık'
+          : (p.demoZaman ?? '');
+  const mesafe = g && g.mesafeKm < 9999 ? `${g.mesafeKm.toFixed(1).replace('.', ',')} km` : '';
+  const yer = [g?.konum ?? p.demoYer, mesafe].filter(Boolean).join(' · ');
+  const yolcu = p.tur === 'yolcu';
+
+  let eylem: { ad: string; f: () => void; tur?: 'dolu' | 'koyu'; pasif?: boolean } | null = null;
+  if (p.tur !== 'uyari') {
+    if (!g) eylem = { ad: 'Gruba katıl', f: onGrup };
+    else if (g.benim) eylem = { ad: yolcu ? 'İlanı aç' : 'Grubu aç', f: yolcu ? onDetay : onGrup };
+    else if (istek === 'accepted') eylem = { ad: 'Gruba git', f: onGrup };
+    else if (istek === 'pending') eylem = { ad: 'İsteği geri çek', f: onGeriAl, tur: 'koyu' };
+    else if (istek === 'declined') eylem = { ad: 'Reddedildi', f: () => {}, tur: 'koyu', pasif: true };
+    else eylem = { ad: yolcu ? (g.yolcuTuru === 'ol' ? 'Artçı al' : 'Artçı ol') : 'Ben de geliyorum', f: onKatil };
+  }
+
+  return (
+    <View style={[styles.balon, { backgroundColor: c.kart, left: stil.left, top: stil.top, width: BALON_EN }]}>
+      <View style={styles.balonUst}>
+        <Pressable onPress={onDetay} disabled={!g} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Gönderiyi aç">
+          <Text style={[styles.balonBaslik, { color: c.text }]} numberOfLines={2}>
+            {ilkSatir}
+          </Text>
+          {kisi ? (
+            <Text style={[styles.balonAlt, { color: c.textMuted }]} numberOfLines={1}>
+              {kisi}
+            </Text>
+          ) : null}
+        </Pressable>
+        <Pressable onPress={onKapat} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kapat">
+          <Ikon ad="kapat" boyut={17} renk="#8A8A8A" />
+        </Pressable>
+      </View>
+      <View style={styles.balonSatir}>
+        <Ikon ad={(p.tur === 'uyari' ? (uyariBilgisi(g?.uyariTuru)?.ikon ?? 'uyari') : 'saat') as IkonAdi} boyut={16} renk={renk} />
+        <Text style={[styles.balonZaman, { color: renk }]} numberOfLines={1}>
+          {zaman}
+        </Text>
+      </View>
+      {yer ? (
+        <View style={styles.balonSatir}>
+          <Ikon ad="konum" boyut={16} renk={c.textMuted} />
+          <Text style={[styles.balonYer, { color: c.text }]} numberOfLines={1}>
+            {yer}
+          </Text>
+        </View>
+      ) : null}
+      <View style={styles.balonDugmeler}>
+        {p.tur === 'uyari' ? (
+          <>
+            <Pressable onPress={() => onOy(true)} disabled={!!g?.benim} accessibilityRole="button" accessibilityState={{ selected: oy?.benim === true, disabled: !!g?.benim }} style={[styles.oy, { backgroundColor: `${renk}22`, borderColor: oy?.benim === true ? renk : 'transparent' }]}>
+              <Text style={[styles.oyYazi, { color: renk }]}>{`Hâlâ orada ${oy?.orada ?? 0}`}</Text>
+            </Pressable>
+            <Pressable onPress={() => onOy(false)} disabled={!!g?.benim} accessibilityRole="button" accessibilityState={{ selected: oy?.benim === false, disabled: !!g?.benim }} style={[styles.oy, { backgroundColor: c.surfaceAlt, borderColor: oy?.benim === false ? c.success : 'transparent' }]}>
+              <Text style={[styles.oyYazi, { color: oy?.benim === false ? c.success : c.text }]}>{`Geçti ${oy?.gecti ?? 0}`}</Text>
+            </Pressable>
+          </>
         ) : (
-          <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={{ paddingTop: ustYukseklik + 56, paddingHorizontal: spacing.lg, paddingBottom: bosluk + 160, gap: spacing.sm }}>
-            <Text style={[styles.ipucuYazi, { color: c.textMuted, textAlign: 'center' }]}>Harita bu sürümde henüz etkin değil; aktif sürüşler liste olarak gösteriliyor.</Text>
-            {uyarilar.map((g) => (
-              <Pressable key={g.id} onPress={() => setSeciliId(g.id)} accessibilityRole="button" accessibilityLabel={uyariBilgisi(g.uyariTuru)?.ad}
-                style={[styles.listeSatir, { backgroundColor: c.surface, borderColor: g.id === seciliId ? c.primary : c.border }]}>
-                <Text style={[styles.kartBaslik, { color: c.text }]}>{uyariBilgisi(g.uyariTuru)?.ad}</Text>
-                <Text style={[styles.alt, { color: c.textMuted }]}>{g.konum} • {g.zaman}</Text>
-              </Pressable>
-            ))}
-            {yolcular.map((g) => (
-              <Pressable key={g.id} onPress={() => setSeciliId(g.id)} accessibilityRole="button" accessibilityLabel={g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor'}
-                style={[styles.listeSatir, { backgroundColor: c.surface, borderColor: g.id === seciliId ? kategoriRenkleri.yolcu : c.border }]}>
-                <Text style={[styles.kartBaslik, { color: c.text }]}>{g.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor'}</Text>
-                <Text style={[styles.alt, { color: c.textMuted }]}>{g.konum} • {g.zaman}</Text>
-              </Pressable>
-            ))}
-            {bulusmalar.map((b) => (
-              <Pressable key={b.id} onPress={() => setSeciliId(b.id)} accessibilityRole="button" accessibilityLabel={b.ad}
-                style={[styles.listeSatir, { backgroundColor: c.surface, borderColor: b.id === seciliId ? c.primary : c.border }]}>
-                <Text style={[styles.kartBaslik, { color: c.text }]}>{b.ad}</Text>
-                <Text style={[styles.alt, { color: c.textMuted }]}>{b.yer} • {b.zaman}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
-
-        {seciliUyari ? (
-          <View style={[styles.kart, { backgroundColor: c.surface, borderColor: kategoriRenkleri.uyari, bottom: bosluk }]}>
-            <View style={styles.kartUst}>
-              <View style={styles.kartYazi}>
-                <View style={styles.satir}>
-                  <Ikon ad={uyariBilgisi(seciliUyari.uyariTuru)?.ikon ?? 'kaza'} boyut={18} renk={kategoriRenkleri.uyari} />
-                  <Text style={[styles.kartBaslik, { color: c.text }]}>{uyariBilgisi(seciliUyari.uyariTuru)?.ad}</Text>
-                </View>
-                <Text style={[styles.alt, { color: c.text }]} numberOfLines={3}>{seciliUyari.metin}</Text>
-                <View style={styles.satir}>
-                  <Ikon ad="konum" boyut={13} renk={kategoriRenkleri.uyari} />
-                  <Text style={[styles.alt, { color: c.textMuted }]}>{seciliUyari.konum} • {seciliUyari.zaman}</Text>
-                </View>
-              </View>
-              <Pressable onPress={() => setSeciliId(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kartı kapat">
-                <Ikon ad="kapat" boyut={18} renk={c.textMuted} />
-              </Pressable>
-            </View>
-            {!seciliUyari.benim ? (
-              <View style={styles.oyBolum}>
-                <Text style={[styles.alt, { color: c.textMuted }]}>
-                  {(oylar[seciliUyari.id]?.orada ?? 0)} kişi hâlâ orada, {(oylar[seciliUyari.id]?.gecti ?? 0)} kişi geçti diyor
-                </Text>
-                <View style={styles.oySatir}>
-                  <Dugme
-                    etiket="Hâlâ orada"
-                    tur={oylar[seciliUyari.id]?.benim === true ? undefined : 'kontur'}
-                    onPress={() => oyVer(seciliUyari.id, true)}
-                    style={styles.oyDugme}
-                  />
-                  <Dugme
-                    etiket="Geçti"
-                    tur={oylar[seciliUyari.id]?.benim === false ? undefined : 'kontur'}
-                    onPress={() => oyVer(seciliUyari.id, false)}
-                    style={styles.oyDugme}
-                  />
-                </View>
-              </View>
-            ) : null}
-            <View style={[styles.eylemler, styles.eylemlerDikey]}>
-              <Dugme etiket="Gönderiyi Aç" ikon="yorumDolu" onPress={() => router.push({ pathname: '/gonderi/[id]', params: { id: seciliUyari.id } } as unknown as Href)} />
+          <>
+            {g ? <Dugme etiket="Ayrıntı" tur="koyu" boy="kucuk" onPress={onDetay} /> : null}
+            {eylem ? (
               <Dugme
-                etiket="Konuma Git"
-                ikon="gps"
-                tur="kontur"
-                onPress={() =>
-                  konumaGit({ id: seciliUyari.id, ad: uyariBilgisi(seciliUyari.uyariTuru)?.ad ?? 'Uyarı', yer: seciliUyari.konum, zaman: seciliUyari.zaman, motorcu: 0, enlem: seciliUyari.enlem!, boylam: seciliUyari.boylam!, sohbet: '' })
-                }
+                etiket={eylem.ad}
+                tur={eylem.tur ?? 'dolu'}
+                boy="kucuk"
+                pasif={eylem.pasif}
+                onPress={eylem.f}
+                style={[{ flex: 1 }, !eylem.tur && yolcu ? { backgroundColor: renk } : null]}
               />
-            </View>
-          </View>
-        ) : null}
-
-        {HARITA_HAZIR && !secili && !seciliUyari && !seciliYolcu ? (
-          <Pressable
-            onPress={konumumaGit}
-            accessibilityRole="button"
-            accessibilityLabel="Konumuma git"
-            style={({ pressed }) => [styles.konumum, { backgroundColor: c.surface, borderColor: c.border, bottom: konumumBottom }, pressed && { opacity: 0.7 }]}>
-            <Ikon ad="gps" boyut={20} renk={c.primary} />
-          </Pressable>
-        ) : null}
-
-        {seciliYolcu ? (
-          <View style={[styles.kart, { backgroundColor: c.surface, borderColor: kategoriRenkleri.yolcu, bottom: bosluk }]}>
-            <View style={styles.kartUst}>
-              <View style={styles.kartYazi}>
-                <View style={styles.satir}>
-                  <YolcuIsareti tur={seciliYolcu.yolcuTuru!} boyut={20} renk={kategoriRenkleri.yolcu} />
-                  <Text style={[styles.kartBaslik, { color: c.text }]}>{seciliYolcu.yolcuTuru === 'ol' ? 'Yolculuk arıyor' : 'Yolcu arıyor'}</Text>
-                </View>
-                <Text style={[styles.alt, { color: c.text }]} numberOfLines={3}>{seciliYolcu.metin}</Text>
-                <View style={styles.satir}>
-                  <Ikon ad="konum" boyut={13} renk={kategoriRenkleri.yolcu} />
-                  <Text style={[styles.alt, { color: c.textMuted }]}>{seciliYolcu.konum}</Text>
-                </View>
-                <View style={styles.satir}>
-                  <Ikon ad="saat" boyut={13} renk={kategoriRenkleri.yolcu} />
-                  <Text style={[styles.alt, { color: c.textMuted }]}>
-                    {seciliYolcu.surusTuru === 'planli' && seciliYolcu.baslangic ? planliZamanYazi(seciliYolcu.baslangic) : seciliYolcu.zaman}
-                  </Text>
-                </View>
-              </View>
-              <Pressable onPress={() => setSeciliId(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kartı kapat">
-                <Ikon ad="kapat" boyut={18} renk={c.textMuted} />
-              </Pressable>
-            </View>
-            <View style={[styles.eylemler, styles.eylemlerDikey]}>
-              {seciliYolcu.benim ? (
-                <Dugme etiket="İlanı Aç" ikon="yorumDolu" onPress={() => router.push({ pathname: '/gonderi/[id]', params: { id: seciliYolcu.id } } as unknown as Href)} />
-              ) : istekler[seciliYolcu.id] === 'accepted' ? (
-                <Dugme etiket="Sohbete Git" ikon="mesaj" onPress={() => grubaGit(yolcuYer(seciliYolcu))} />
-              ) : istekler[seciliYolcu.id] === 'pending' ? (
-                <Dugme etiket="İstek gönderildi • Geri al" tur="kontur" onPress={() => istekGeriAl(seciliYolcu.id)} />
-              ) : istekler[seciliYolcu.id] === 'declined' ? (
-                <Dugme etiket="İstek reddedildi" tur="kontur" pasif onPress={() => {}} />
-              ) : (
-                <Dugme etiket={seciliYolcu.yolcuTuru === 'al' ? 'Yolcu ol' : 'Yolcu al'} ikon="el" onPress={() => istekGonder(seciliYolcu.id)} />
-              )}
-              <Dugme etiket="Konuma Git" ikon="gps" tur="kontur" onPress={() => konumaGit(yolcuYer(seciliYolcu))} />
-            </View>
-          </View>
-        ) : null}
-
-        {secili ? (
-          <View style={[styles.kart, { backgroundColor: c.surface, borderColor: c.primary, bottom: bosluk }]}>
-            <View style={styles.kartUst}>
-              <View style={styles.kartYazi}>
-                <Text style={[styles.kartBaslik, { color: c.text }]}>{secili.ad}</Text>
-                <View style={styles.satir}>
-                  <Ikon ad="konum" boyut={13} renk={c.primary} />
-                  <Text style={[styles.alt, { color: c.textMuted }]}>{secili.yer}</Text>
-                </View>
-                <View style={styles.satir}>
-                  <Ikon ad="saat" boyut={13} renk={c.primary} />
-                  <Text style={[styles.alt, { color: c.textMuted }]}>
-                    {secili.zaman} • {secili.motorcu} motorcu
-                  </Text>
-                </View>
-              </View>
-              <Pressable onPress={() => setSeciliId(null)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kartı kapat">
-                <Ikon ad="kapat" boyut={18} renk={c.textMuted} />
-              </Pressable>
-            </View>
-            <View style={[styles.eylemler, supabase ? styles.eylemlerDikey : null]}>
-              {!supabase ? (
-                <Dugme etiket="Sohbete Katıl" ikon="mesaj" onPress={() => grubaGit(secili)} style={supabase ? undefined : styles.eylem} />
-              ) : benimGonderim ? (
-                <Dugme etiket="Sürüş Grubunu Aç" ikon="mesaj" onPress={() => grubaGit(secili)} style={supabase ? undefined : styles.eylem} />
-              ) : durum === 'accepted' ? (
-                <Dugme etiket="Gruba Git" ikon="mesaj" onPress={() => grubaGit(secili)} style={supabase ? undefined : styles.eylem} />
-              ) : durum === 'pending' ? (
-                <Dugme etiket="İstek gönderildi • Geri al" tur="kontur" onPress={() => istekGeriAl(secili.id)} style={supabase ? undefined : styles.eylem} />
-              ) : durum === 'declined' ? (
-                <Dugme etiket="İstek reddedildi" tur="kontur" pasif onPress={() => {}} style={supabase ? undefined : styles.eylem} />
-              ) : (
-                <Dugme etiket="Sürüşe Katılma İsteği Gönder" ikon="el" onPress={() => istekGonder(secili.id)} style={supabase ? undefined : styles.eylem} />
-              )}
-              <Dugme etiket="Konuma Git" ikon="gps" tur="kontur" onPress={() => konumaGit(secili)} style={supabase ? undefined : styles.eylem} />
-            </View>
-          </View>
-        ) : seciliUyari || seciliYolcu ? null : (
-          <View style={[styles.ipucu, { backgroundColor: c.surface, borderColor: c.border, bottom: bosluk }]}>
-            <Text style={[styles.ipucuYazi, { color: c.textMuted }]}>{bulusmalar.length + uyarilar.length + yolcular.length > 0 ? 'Bir pine dokun, detayını gör.' : 'Şu an haritada sürüş, yolcu ilanı ya da uyarı yok.'}</Text>
-          </View>
+            ) : null}
+          </>
         )}
+      </View>
+      <View style={{ marginTop: 8 }}>
+        <Dugme etiket="Yol tarifi" ikon="navigasyon" tur="koyu" boy="kucuk" onPress={() => yolTarifi(p.enlem, p.boylam)} />
       </View>
     </View>
   );
@@ -463,29 +534,34 @@ export default function Harita() {
 
 const styles = StyleSheet.create({
   ekran: { flex: 1 },
-  harita: { ...StyleSheet.absoluteFill },
-  yuzenSayac: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 20, elevation: 20 },
-  canli: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 7, borderRadius: radius.full, borderWidth: 1 },
-  nokta: { width: 8, height: 8, borderRadius: 4 },
-  canliYazi: { fontSize: 13, fontWeight: '700' },
-  pin: { minWidth: 42, height: 42, borderRadius: radius.full, borderWidth: 3, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  oyBolum: { gap: spacing.sm },
-  oySatir: { flexDirection: 'row', gap: spacing.sm },
-  oyDugme: { flex: 1 },
-  uyariPin: { width: 42, height: 42, borderRadius: radius.full, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  pinSayi: { fontSize: 16, fontWeight: '900' },
-  kart: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.xxl + 4, borderRadius: radius.lg, borderWidth: 1.5, padding: spacing.lg, gap: spacing.md },
-  kartUst: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  kartYazi: { flex: 1, gap: 5 },
-  kartBaslik: { fontSize: 17, fontWeight: '800', lineHeight: 22 },
-  satir: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  alt: { fontSize: 13.5 },
-  eylemler: { flexDirection: 'row', gap: spacing.sm },
-  eylemlerDikey: { flexDirection: 'column' },
-  eylem: { flex: 1 },
-  listeSatir: { borderWidth: 1.5, borderRadius: radius.lg, padding: spacing.lg, gap: 4 },
-  // Sağ altta, alt menüdeki "+" düğmesinin hemen üstünde ("+" 60 px, sağ kenardan 16 px).
-  konumum: { position: 'absolute', right: 16 + 8, width: 44, height: 44, borderRadius: radius.full, borderWidth: 1, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
-  ipucu: { position: 'absolute', alignSelf: 'center', bottom: spacing.xxl + 4, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: radius.full, borderWidth: 1 },
-  ipucuYazi: { fontSize: 13.5, fontWeight: '600' },
+  hale: { alignItems: 'center', justifyContent: 'center' },
+  pin: { alignItems: 'center', justifyContent: 'center' },
+  kume: { width: 50, height: 50, borderRadius: 25, borderWidth: 3, backgroundColor: '#1C1C1C', alignItems: 'center', justifyContent: 'center' },
+  kumeYazi: { fontSize: 17, fontWeight: '800' },
+  saatKap: { paddingLeft: 34 },
+  saat: { backgroundColor: 'rgba(18,18,18,0.9)', borderWidth: 1, borderColor: '#2E2E2E', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  saatYazi: { color: '#F5F5F5', fontSize: 12, fontWeight: '700' },
+  cipler: { position: 'absolute', left: 0, right: 0 },
+  ciplerIc: { gap: 8, paddingHorizontal: 16 },
+  cip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 15, borderRadius: 19, borderWidth: 1 },
+  cipNokta: { width: 7, height: 7, borderRadius: 4 },
+  cipYazi: { fontSize: 14, fontWeight: '700' },
+  cipSayi: { fontSize: 14, fontWeight: '600' },
+  yuvarlak: { position: 'absolute', width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(28,28,28,0.92)', borderWidth: 1, borderColor: '#2E2E2E', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  zilNokta: { position: 'absolute', top: 10, right: 11, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: '#1C1C1C' },
+  bosHap: { position: 'absolute', alignSelf: 'center', backgroundColor: 'rgba(28,28,28,0.92)', borderWidth: 1, borderColor: '#2E2E2E', borderRadius: 99, paddingHorizontal: 14, paddingVertical: 9 },
+  bosYazi: { color: '#BDBDBD', fontSize: 13, fontWeight: '600' },
+  balon: { position: 'absolute', borderRadius: 18, padding: 14, paddingTop: 12, borderWidth: 1, borderColor: '#2A2A2A', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
+  balonUst: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  balonBaslik: { fontSize: 15.5, fontWeight: '800' },
+  balonAlt: { fontSize: 12.5, marginTop: 2 },
+  balonSatir: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8 },
+  balonZaman: { flex: 1, fontSize: 14, fontWeight: '700' },
+  balonYer: { flex: 1, fontSize: 13.5 },
+  balonDugmeler: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  oy: { flex: 1, height: 34, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  oyYazi: { fontSize: 12.5, fontWeight: '800' },
+  not: { fontSize: 13.5, textAlign: 'center', marginBottom: 6 },
+  listeSatir: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16 },
+  listeNokta: { width: 10, height: 10, borderRadius: 5 },
 });

@@ -1,47 +1,57 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Ikon, type IkonAdi } from '@/components/ikon';
-import { YolSeridi } from '@/components/yol-seridi';
-import { radius, spacing, useTheme } from '@/theme';
+import { Dugme } from '@/components/yol-ui';
+import { useTheme } from '@/theme';
 
-/** Boş liste ekranı: ikon, kısa başlık, açıklama ve (varsa) tek dokunuşluk eylem düğmesi. */
+/**
+ * Boş durum: neden boş olduğunu tek cümleyle anlatır, bir ya da iki düğmeyle çıkış yolu verir.
+ * Simge bağlama göre renkli, tonlu bir dairede; çizgi süsü yok.
+ */
 export function BosDurum({
   ikon,
+  simge,
   baslik,
   metin,
   eylem,
   onEylem,
+  ikinciEylem,
+  onIkinciEylem,
+  renk,
 }: {
-  ikon: IkonAdi;
+  ikon?: IkonAdi;
+  /** Hazır simge (YolcuIsareti gibi); verilirse `ikon` yerine kullanılır. */
+  simge?: React.ReactNode;
   baslik: string;
   metin: string;
   eylem?: string;
   onEylem?: () => void;
+  ikinciEylem?: string;
+  onIkinciEylem?: () => void;
+  /** Simge rengi; yoksa marka sarısı. */
+  renk?: string;
 }) {
   const c = useTheme();
+  const r = renk ?? c.primary;
   return (
     <View style={styles.kap}>
-      <YolSeridi adet={7} style={styles.seridi} />
-      <View style={[styles.ikonKap, { backgroundColor: c.surface, borderColor: c.border }]}>
-        <Ikon ad={ikon} boyut={30} renk={c.primary} />
-      </View>
+      <View style={[styles.ikonKap, { backgroundColor: `${r}14` }]}>{simge ?? (ikon ? <Ikon ad={ikon} boyut={30} renk={r} /> : null)}</View>
       <Text style={[styles.baslik, { color: c.text }]}>{baslik}</Text>
       <Text style={[styles.metin, { color: c.textMuted }]}>{metin}</Text>
-      {eylem && onEylem ? (
-        <Pressable onPress={onEylem} accessibilityRole="button" accessibilityLabel={eylem} style={[styles.dugme, { backgroundColor: c.primary }]}>
-          <Text style={[styles.dugmeYazi, { color: c.onPrimary }]}>{eylem}</Text>
-        </Pressable>
+      {(eylem && onEylem) || (ikinciEylem && onIkinciEylem) ? (
+        <View style={styles.dugmeler}>
+          {eylem && onEylem ? <Dugme etiket={eylem} onPress={onEylem} /> : null}
+          {ikinciEylem && onIkinciEylem ? <Dugme etiket={ikinciEylem} onPress={onIkinciEylem} tur="koyu" /> : null}
+        </View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  kap: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl },
-  seridi: { width: 170, alignSelf: 'center', marginBottom: spacing.md },
-  ikonKap: { width: 68, height: 68, borderRadius: 34, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
-  baslik: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
-  metin: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  dugme: { marginTop: spacing.md, paddingHorizontal: spacing.xl, paddingVertical: 12, borderRadius: radius.full },
-  dugmeYazi: { fontSize: 15, fontWeight: '700' },
+  kap: { alignItems: 'center', paddingHorizontal: 30, paddingVertical: 48 },
+  ikonKap: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  baslik: { fontSize: 19, fontWeight: '800', textAlign: 'center' },
+  metin: { fontSize: 14.5, lineHeight: 22, textAlign: 'center', marginTop: 8 },
+  dugmeler: { width: 230, gap: 8, marginTop: 20 },
 });

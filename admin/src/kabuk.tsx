@@ -6,21 +6,25 @@ import { Ikon } from './ui/ikon';
 import { Genel } from './pages/genel';
 import { Sikayetler } from './pages/sikayetler';
 import { ProfilSikayetleri } from './pages/profil-sikayetleri';
+import { MesajSikayetleri } from './pages/mesaj-sikayetleri';
 import { Gonderiler } from './pages/gonderiler';
 import { Kullanicilar, KullaniciDetay } from './pages/kullanicilar';
 import { Surusler } from './pages/surusler';
+import { Gruplar } from './pages/gruplar';
 import { Duyurular } from './pages/duyurular';
 import { Yetkililer } from './pages/yetkililer';
 import { Denetim } from './pages/denetim';
 
-type Oge = { yol: string; ad: string; kisa?: string; ikon: string; min: Rol; rozet?: boolean; sekme?: boolean };
+type Oge = { yol: string; ad: string; kisa?: string; ikon: string; min: Rol; rozet?: 'sikayet' | 'grup'; sekme?: boolean };
 const OGELER: Oge[] = [
   { yol: '/', ad: 'Genel bakış', kisa: 'Genel', ikon: 'ana', min: 'moderator', sekme: true },
-  { yol: '/sikayetler', ad: 'Şikâyetler', ikon: 'bayrak', min: 'moderator', rozet: true, sekme: true },
+  { yol: '/sikayetler', ad: 'Şikâyetler', ikon: 'bayrak', min: 'moderator', rozet: 'sikayet', sekme: true },
   { yol: '/profil-sikayetleri', ad: 'Profil şikâyetleri', ikon: 'bayrak', min: 'moderator' },
+  { yol: '/mesaj-sikayetleri', ad: 'Mesaj şikâyetleri', ikon: 'mesaj', min: 'moderator' },
   { yol: '/gonderiler', ad: 'Gönderiler', ikon: 'yazi', min: 'moderator', sekme: true },
   { yol: '/kullanicilar', ad: 'Kullanıcılar', ikon: 'kisi', min: 'moderator', sekme: true },
   { yol: '/surusler', ad: 'Sürüşler', ikon: 'yol', min: 'moderator' },
+  { yol: '/gruplar', ad: 'Gruplar', ikon: 'grup', min: 'moderator', rozet: 'grup' },
   { yol: '/duyurular', ad: 'Duyurular', ikon: 'mikrofon', min: 'admin' },
   { yol: '/yetkililer', ad: 'Yetkililer', ikon: 'kalkan', min: 'admin' },
   { yol: '/denetim', ad: 'Denetim günlüğü', ikon: 'defter', min: 'admin' },
@@ -30,12 +34,16 @@ export function Kabuk({ rol }: { rol: Rol }) {
   const { yol, parcalar } = useYol();
   const [sayfaMenu, setSayfaMenu] = useState(false);
   const [acik_sikayet, setSik] = useState(0);
+  const [grupBekleyen, setGrupBekleyen] = useState(0);
   const [kaydi, setKaydi] = useState(false);
   const [tema, setTema] = useState(document.documentElement.dataset.theme ?? 'dark');
   useEffect(() => { setSayfaMenu(false); window.scrollTo(0, 0); }, [yol]);
   useEffect(() => {
     let iptal = false;
-    const getir = () => rpc<{ reports_open: number }>('admin_stats').then((s) => !iptal && setSik(s.reports_open)).catch(() => {});
+    const getir = () => {
+      rpc<{ reports_open: number }>('admin_stats').then((s) => !iptal && setSik(s.reports_open)).catch(() => {});
+      rpc<{ basvuru: number; degisiklik: number }[]>('admin_grup_sayilar').then((g) => !iptal && setGrupBekleyen((g?.[0]?.basvuru ?? 0) + (g?.[0]?.degisiklik ?? 0))).catch(() => {});
+    };
     getir(); const t = setInterval(getir, 60_000);
     return () => { iptal = true; clearInterval(t); };
   }, [yol]);
@@ -64,9 +72,11 @@ export function Kabuk({ rol }: { rol: Rol }) {
   if (!erisim) sayfa = <div className="kart bos">Bu bölüm için yetkin yok ({ROL_AD[aktif.min]} ve üstü).</div>;
   else if (bolum === '/sikayetler') sayfa = <Sikayetler />;
   else if (bolum === '/profil-sikayetleri') sayfa = <ProfilSikayetleri />;
+  else if (bolum === '/mesaj-sikayetleri') sayfa = <MesajSikayetleri />;
   else if (bolum === '/gonderiler') sayfa = <Gonderiler />;
   else if (bolum === '/kullanicilar') sayfa = parcalar[1] ? <KullaniciDetay id={parcalar[1]} rol={rol} /> : <Kullanicilar />;
   else if (bolum === '/surusler') sayfa = <Surusler />;
+  else if (bolum === '/gruplar') sayfa = <Gruplar rol={rol} />;
   else if (bolum === '/duyurular') sayfa = <Duyurular />;
   else if (bolum === '/yetkililer') sayfa = <Yetkililer rol={rol} />;
   else if (bolum === '/denetim') sayfa = <Denetim />;
@@ -89,7 +99,8 @@ export function Kabuk({ rol }: { rol: Rol }) {
             {ogeler.map((o) => (
               <a key={o.yol} href={baglanti(o.yol)} className={'menu' + (o.yol === aktif.yol ? ' on' : '')}>
                 <span className="menu-ik"><Ikon ad={o.ikon} /></span>{o.ad}
-                {o.rozet && acik_sikayet > 0 && <span className="sayi">{acik_sikayet}</span>}
+                {o.rozet === 'sikayet' && acik_sikayet > 0 && <span className="sayi">{acik_sikayet}</span>}
+                {o.rozet === 'grup' && grupBekleyen > 0 && <span className="sayi">{grupBekleyen}</span>}
               </a>
             ))}
           </nav>
@@ -114,7 +125,7 @@ export function Kabuk({ rol }: { rol: Rol }) {
       <nav className="sekme-cubugu" aria-label="Bölümler">
         {sekmeler.map((o) => (
           <a key={o.yol} href={baglanti(o.yol)} className={'sekme-oge' + (o.yol === aktif.yol ? ' on' : '')}>
-            <span className="sekme-ik"><Ikon ad={o.ikon} boyut={22} />{o.rozet && acik_sikayet > 0 && <i className="nokta">{acik_sikayet > 99 ? '99+' : acik_sikayet}</i>}</span>
+            <span className="sekme-ik"><Ikon ad={o.ikon} boyut={22} />{o.rozet === 'sikayet' && acik_sikayet > 0 && <i className="nokta">{acik_sikayet > 99 ? '99+' : acik_sikayet}</i>}</span>
             <span>{o.kisa ?? o.ad}</span>
           </a>
         ))}
@@ -131,7 +142,7 @@ export function Kabuk({ rol }: { rol: Rol }) {
             <div className="sayfa-izgara">
               {digerleri.map((o) => (
                 <a key={o.yol} href={baglanti(o.yol)} className={'sayfa-oge' + (o.yol === aktif.yol ? ' on' : '')}>
-                  <span className="sayfa-ik"><Ikon ad={o.ikon} boyut={22} /></span>{o.ad}
+                  <span className="sayfa-ik"><Ikon ad={o.ikon} boyut={22} /></span>{o.ad}{o.rozet === 'grup' && grupBekleyen > 0 ? ` (${grupBekleyen})` : ''}
                 </a>
               ))}
             </div>

@@ -1,62 +1,94 @@
-import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BosDurum } from '@/components/bos-durum';
+import { AltCizgiSekmeler, Bolum, EkranBasligi } from '@/components/ekran';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { IskeletListe } from '@/components/iskelet';
-import { Hap } from '@/components/yol-ui';
+import { OnayKutusu } from '@/components/onay-kutusu';
+import { yolTarifi } from '@/components/surus-bileti';
+import { Avatar } from '@/components/ui/avatar';
+import { Dugme } from '@/components/yol-ui';
 import { ZaferIsareti } from '@/components/zafer-isareti';
-import { Sallan, TikCizimi } from '@/components/hareket';
-import { SISTEM_TURLERI, useBildirim, type Bildirim, type BildirimTuru } from '@/lib/bildirim';
-import { geriBildirimlerim, geriBildirimVer } from '@/lib/surus';
-import { istekYanitlaSonuc, odaIdBul, sahipIstekleri } from '@/lib/sohbet';
+import { ZenginMetin } from '@/components/zengin-metin';
+import { bulusmaMi, pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
+import { GRUP_TURLERI, SISTEM_TURLERI, useBildirim, type Bildirim, type BildirimTuru } from '@/lib/bildirim';
+import { useOturum } from '@/lib/oturum';
+import { takipDegistir } from '@/lib/profil';
+import { odaIdBul, sahipIstekleri } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
-import { radius, spacing, useTheme } from '@/theme';
+import { geriBildirimlerim, geriBildirimVer } from '@/lib/surus';
+import { hafifTitresim } from '@/lib/titresim';
+import { kalanSure } from '@/lib/zaman';
+import { useTheme } from '@/theme';
 
 const IKON: Record<BildirimTuru, IkonAdi> = {
-  ride_request: 'el',
+  ride_request: 'grupEkle',
   ride_accepted: 'tik',
   ride_declined: 'kapat',
-  salute: 'el', // gösterimde zafer işareti kullanılır
-  comment: 'yorumDolu',
-  comment_reply: 'yorumDolu',
+  salute: 'el',
+  comment: 'yorum',
+  comment_reply: 'yorum',
+  mention: 'bahset',
   follow_post: 'korna',
-  new_follower: 'kisi',
+  new_follower: 'kisiEkle',
   warning: 'uyari',
   post_removed: 'sil',
   account_suspended: 'uyari',
   account_banned: 'uyari',
   ride_cancelled: 'kapat',
-  ride_reminder: 'zil',
+  ride_reminder: 'saat',
   ride_feedback: 'tik',
-  new_ride: 'korna',
+  new_ride: 'motor',
   ride_weather: 'hava',
+  daily_weather: 'hava',
   staff_urgent: 'kalkan',
   staff_overdue: 'kalkan',
   staff_digest: 'kalkan',
   report_reviewed: 'tik',
+  announcement: 'korna',
+  group_application: 'kalkan',
+  group_approved: 'tik',
+  group_rejected: 'kapat',
+  group_change_result: 'etiket',
+  group_join_request: 'grupEkle',
+  group_join_accepted: 'tik',
+  group_join_declined: 'kapat',
+  group_removed: 'kapat',
+  group_role: 'kalkan',
+  group_transfer: 'kisiOk',
+  group_closed: 'grup',
 };
-
+const GUNLER = ['PAZ', 'PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT'];
 const gunBasi = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 function bolum(iso: string): string {
   const fark = Math.round((gunBasi(new Date()) - gunBasi(new Date(iso))) / 86400000);
   return fark <= 0 ? 'Bugün' : fark === 1 ? 'Dün' : 'Daha eski';
 }
+const kisa = (z: string) => z.replace(' önce', '').replace(/(\d+) gün$/, '$1 g');
 
-/** Bildirimler: gruplanmış liste; dokununca ilgili gönderiye ya da sürüş grubuna gider, istekler burada yanıtlanabilir. */
+/** Aynı gönderiye gelen yorumlar tek satırda toplanır. */
+type Satir = Bildirim & { digerleri: Bildirim[] };
+
+/** Bildirimler: en üstte yaklaşan sürüş bileti ve katılma istekleri kısayolu; altta çerçevesiz satırlar. */
 export default function Bildirimler() {
   const c = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { kullanici } = useOturum();
+  const { gonderiler, istekler } = useAkis();
   const { bildirimler, okunmamis, yukleniyor, yenile, okunduYap, okunduYapCok, hepsiniOkunduYap, sil } = useBildirim();
-  // Ekranda görünen bildirimler biriktirilir; ekrandan çıkınca (ya da uygulama arka plana gidince) tek seferde okundu yapılır.
-  // Böylece sen bakarken "yeni" vurgusu yerinde kalır, rozet sayısı ise çıkınca düşer.
+  const [sekme, setSekme] = useState<'hepsi' | 'okunmamis'>('hepsi');
+  const [silinecek, setSilinecek] = useState<Bildirim | null>(null);
+
+  // Ekranda görünen bildirimler biriktirilir; ekrandan çıkınca tek seferde okundu yapılır (bakarken nokta yerinde kalır).
   const goruldu = useRef(new Set<string>());
   const okunduCokRef = useRef(okunduYapCok);
-  okunduCokRef.current = okunduYapCok;
+  useEffect(() => {
+    okunduCokRef.current = okunduYapCok;
+  }, [okunduYapCok]);
   const gorulenleriIsle = useCallback(() => {
     if (!goruldu.current.size) return;
     okunduCokRef.current([...goruldu.current]);
@@ -71,14 +103,14 @@ export default function Bildirimler() {
       gorulenleriIsle();
     };
   }, [gorulenleriIsle]);
-  const gorunurlar = useRef(({ viewableItems }: { viewableItems: { item?: Bildirim | null; isViewable?: boolean }[] }) => {
+  const [gorunurlar] = useState(() => ({ viewableItems }: { viewableItems: { item?: Satir | null; isViewable?: boolean }[] }) => {
     for (const v of viewableItems) {
       const b = v.item;
-      // Etkileşim bekleyen bildirimler (istek, geri bildirim) yine de görüntülendiğinde okunmuş sayılır; eylem düğmeleri yerinde kalır.
-      if (b && v.isViewable !== false && !b.okundu) goruldu.current.add(b.id);
+      // SectionList başlık satırları da bildirilir (item bir bölümdür); yalnız gerçek bildirim satırları işlenir.
+      if (b && typeof b.id === 'string' && Array.isArray(b.digerleri) && v.isViewable !== false) for (const x of [b, ...b.digerleri]) if (!x.okundu) goruldu.current.add(x.id);
     }
-  }).current;
-  const gorunurlukAyari = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 500 }).current;
+  });
+  const [gorunurlukAyari] = useState({ itemVisiblePercentThreshold: 60, minimumViewTime: 500 });
   const [yenileniyor, setYenileniyor] = useState(false);
   const cekYenile = async () => {
     setYenileniyor(true);
@@ -88,28 +120,45 @@ export default function Bildirimler() {
       setYenileniyor(false);
     }
   };
-  const [sadeceOkunmamis, setSadeceOkunmamis] = useState(false);
-  // Sürüş sahibi olarak hâlâ bekleyen istekler ("gönderi:kullanıcı") ve bu ekranda verilen yanıtlar.
-  const [bekleyen, setBekleyen] = useState<Set<string> | null>(supabase ? null : new Set());
-  const [yanit, setYanit] = useState<Record<string, 'accepted' | 'declined'>>({});
 
-  // Sürüş sonrası geri bildirim: gönderi kimliği → verilen yanıt (true: iyiydi).
-  const [geriBildirim, setGeriBildirim] = useState<Record<string, boolean>>({});
-  const geriPostlari = useMemo(
-    () => [...new Set(bildirimler.filter((b) => b.tur === 'ride_feedback' && b.postId).map((b) => b.postId!))],
-    [bildirimler],
-  );
-  const geriImza = geriPostlari.join(',');
+  // Bekleyen katılma istekleri (sahibi olduğum buluşmalara): Mesajlar'a kısayol satırı.
+  const [bekleyenSayi, setBekleyenSayi] = useState(0);
+  const benimBuluslar = useMemo(() => gonderiler.filter((g) => g.benim && bulusmaMi(g.kategori) && !pasifMi(g)).map((g) => g.id).join(','), [gonderiler]);
   useEffect(() => {
-    if (!supabase || !geriPostlari.length) return;
+    if (!supabase || !benimBuluslar) return setBekleyenSayi(0);
     let iptal = false;
-    geriBildirimlerim(geriPostlari).then((h) => {
+    Promise.all(benimBuluslar.split(',').map((p) => sahipIstekleri(p))).then((l) => {
+      if (!iptal) setBekleyenSayi(l.flat().length);
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [benimBuluslar]);
+
+  // Yaklaşan sürüş: benim ya da katıldığım, 3 saat içinde başlayacak planlı buluşma.
+  const yaklasan = useMemo<AkisGonderisi | undefined>(() => {
+    const simdi = Date.now();
+    return gonderiler
+      .filter((g) => bulusmaMi(g.kategori) && g.surusTuru === 'planli' && g.baslangic && (g.benim || istekler[g.id] === 'accepted'))
+      .filter((g) => {
+        const t = new Date(g.baslangic!).getTime();
+        return t > simdi - 15 * 60_000 && t < simdi + 3 * 3600_000;
+      })
+      .sort((a, b) => a.baslangic!.localeCompare(b.baslangic!))[0];
+  }, [gonderiler, istekler]);
+
+  // Sürüş sonrası geri bildirim.
+  const [geriBildirim, setGeriBildirim] = useState<Record<string, boolean>>({});
+  const geriImza = useMemo(() => [...new Set(bildirimler.filter((b) => b.tur === 'ride_feedback' && b.postId).map((b) => b.postId!))].join(','), [bildirimler]);
+  useEffect(() => {
+    if (!supabase || !geriImza) return;
+    let iptal = false;
+    geriBildirimlerim(geriImza.split(',')).then((h) => {
       if (!iptal) setGeriBildirim((o) => ({ ...o, ...h }));
     });
     return () => {
       iptal = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geriImza]);
   const geriVer = async (b: Bildirim, iyi: boolean) => {
     if (!b.postId) return;
@@ -120,194 +169,231 @@ export default function Bildirimler() {
     } else Alert.alert('İşlem yapılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
   };
 
-  const istekPostlari = useMemo(
-    () => [...new Set(bildirimler.filter((b) => b.tur === 'ride_request' && b.postId).map((b) => b.postId!))],
-    [bildirimler],
-  );
-  const imza = istekPostlari.join(',');
+  // Yeni takipçiler: onları takip ediyor muyum? ("Sen de takip et")
+  const [takipEttiklerim, setTakipEttiklerim] = useState<Set<string>>(new Set());
+  const takipciImza = useMemo(() => [...new Set(bildirimler.filter((b) => b.tur === 'new_follower' && b.aktorId).map((b) => b.aktorId!))].join(','), [bildirimler]);
   useEffect(() => {
-    if (!supabase) return;
+    const db = supabase;
+    if (!db || !takipciImza || !kullanici) return;
     let iptal = false;
-    Promise.all(istekPostlari.map((p) => sahipIstekleri(p).then((l) => l.map((k) => `${p}:${k.kullaniciId}`)))).then((l) => {
-      if (!iptal) setBekleyen(new Set(l.flat()));
+    Promise.resolve(db.from('follows').select('followed_id').eq('follower_id', kullanici.id).in('followed_id', takipciImza.split(','))).then(({ data }) => {
+      if (!iptal) setTakipEttiklerim(new Set(((data ?? []) as { followed_id: string }[]).map((r) => r.followed_id)));
     });
     return () => {
       iptal = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imza]);
+  }, [takipciImza, kullanici]);
+  const geriTakip = async (aktor: string) => {
+    if (!kullanici) return;
+    hafifTitresim();
+    setTakipEttiklerim((s) => new Set([...s, aktor]));
+    if (!(await takipDegistir(kullanici.id, aktor, true))) setTakipEttiklerim((s) => new Set([...s].filter((x) => x !== aktor)));
+  };
 
-  const liste = useMemo(() => (sadeceOkunmamis ? bildirimler.filter((b) => !b.okundu) : bildirimler), [bildirimler, sadeceOkunmamis]);
+  // Liste: katılma istekleri Mesajlar'da (burada tekrar edilmez); aynı gönderiye gelen yorumlar tek satırda.
+  const satirlar = useMemo<Satir[]>(() => {
+    const kaynak = bildirimler.filter((b) => b.tur !== 'ride_request' && (sekme === 'hepsi' || !b.okundu));
+    const sonuc: Satir[] = [];
+    for (const b of kaynak) {
+      if ((b.tur === 'comment' || b.tur === 'comment_reply') && b.postId) {
+        const var_ = sonuc.find((x) => x.tur === b.tur && x.postId === b.postId && bolum(x.olusturma) === bolum(b.olusturma));
+        if (var_) {
+          var_.digerleri.push(b);
+          continue;
+        }
+      }
+      sonuc.push({ ...b, digerleri: [] });
+    }
+    return sonuc;
+  }, [bildirimler, sekme]);
   const bolumler = useMemo(() => {
-    const harita = new Map<string, Bildirim[]>();
-    for (const b of liste) harita.set(bolum(b.olusturma), [...(harita.get(bolum(b.olusturma)) ?? []), b]);
+    const harita = new Map<string, Satir[]>();
+    for (const b of satirlar) harita.set(bolum(b.olusturma), [...(harita.get(bolum(b.olusturma)) ?? []), b]);
     return ['Bugün', 'Dün', 'Daha eski'].filter((k) => harita.has(k)).map((k) => ({ title: k, data: harita.get(k)! }));
-  }, [liste]);
+  }, [satirlar]);
 
   const gonderiyeGit = (postId: string) => router.push({ pathname: '/gonderi/[id]', params: { id: postId } } as unknown as Href);
   const profileGit = (id: string) => router.push({ pathname: '/profil/[id]', params: { id } } as unknown as Href);
-
-  const ac = async (b: Bildirim) => {
-    okunduYap(b.id);
-    if (SISTEM_TURLERI.includes(b.tur)) return;
+  const grubaGit = async (postId: string) => {
+    const oda = supabase ? await odaIdBul(postId) : null;
+    if (oda) router.push({ pathname: '/sohbet/[id]', params: { id: oda } } as unknown as Href);
+    else gonderiyeGit(postId);
+  };
+  const ac = async (b: Satir) => {
+    for (const x of [b, ...b.digerleri]) okunduYap(x.id);
+    if (SISTEM_TURLERI.includes(b.tur) || b.tur === 'announcement') return;
+    if (GRUP_TURLERI.includes(b.tur)) {
+      if (b.tur === 'group_application') return router.push('/yonetim' as Href);
+      if (!b.grupId) return;
+      if (b.tur === 'group_join_request') return router.push({ pathname: '/grup/[id]/yonet', params: { id: b.grupId } } as unknown as Href);
+      return router.push({ pathname: '/grup/[id]', params: { id: b.grupId } } as unknown as Href);
+    }
     if (b.tur === 'new_follower') return b.aktorId ? profileGit(b.aktorId) : undefined;
     if (!b.postId) return;
-    if ((b.tur === 'ride_request' || b.tur === 'ride_accepted' || b.tur === 'ride_reminder') && supabase) {
-      const oda = await odaIdBul(b.postId);
-      if (oda) return router.push({ pathname: '/sohbet/[id]', params: { id: oda } } as unknown as Href);
-    }
+    if (b.tur === 'ride_accepted' || b.tur === 'ride_reminder') return grubaGit(b.postId);
     gonderiyeGit(b.postId);
   };
+  const rozetRenk = (t: BildirimTuru) => (t === 'ride_accepted' || t === 'report_reviewed' || t === 'group_approved' || t === 'group_join_accepted' ? c.success : t === 'group_rejected' || t === 'group_join_declined' || t === 'group_removed' || t === 'group_closed' || t === 'ride_declined' || t === 'account_banned' || t === 'post_removed' || t === 'ride_cancelled' || SISTEM_TURLERI.includes(t) ? c.kirmizi : c.primary);
 
-  const yanitla = async (b: Bildirim, kabul: boolean) => {
-    if (!b.postId || !b.aktorId) return;
-    const sonuc = await istekYanitlaSonuc(b.postId, b.aktorId, kabul);
-    if (sonuc === 'tamam') {
-      setYanit((o) => ({ ...o, [b.id]: kabul ? 'accepted' : 'declined' }));
-      okunduYap(b.id);
-    } else if (sonuc === 'yolcu_secildi') {
-      Alert.alert('Zaten bir kişiyi kabul ettin', 'Yolcu ilanında yalnızca bir kişi kabul edilebilir. Diğer istekleri reddedebilirsin.');
-    } else Alert.alert('İşlem yapılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
-  };
+  const yaklasanBilet = yaklasan ? (() => {
+    const d = new Date(yaklasan.baslangic!);
+    const fark = Math.round((gunBasi(d) - gunBasi(new Date())) / 86400000);
+    const kalan = kalanSure(d);
+    return (
+      <View style={[styles.bilet, { backgroundColor: '#1E1B12', borderColor: '#3A3320' }]}>
+        <View style={styles.biletSol}>
+          <Text style={[styles.biletGun, { color: c.primary }]}>{fark <= 0 ? 'BUGÜN' : fark === 1 ? 'YARIN' : GUNLER[d.getDay()]}</Text>
+          <Text style={[styles.biletSaat, { color: c.text }]}>{`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`}</Text>
+        </View>
+        <View style={[styles.biletAyrac, { borderColor: '#3A3320' }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.biletBaslik, { color: c.text }]} numberOfLines={1}>{kalan ? `${yaklasan.kategori === 'yolcu' ? 'Sürüşün' : 'Sürüşün'} ${kalan} içinde başlıyor` : 'Buluşma saati geldi'}</Text>
+          <Text style={[styles.biletAlt, { color: c.textMuted }]} numberOfLines={1}>{[yaklasan.metin.split('\n')[0], (yaklasan.konum || '').split(',')[0]].filter(Boolean).join(' · ')}</Text>
+          <View style={styles.biletDugmeler}>
+            <Dugme etiket="Grubu aç" tur="koyu" boy="kucuk" onPress={() => grubaGit(yaklasan.id)} />
+            {yaklasan.enlem != null && yaklasan.boylam != null ? <Dugme etiket="Yol tarifi" ikon="navigasyon" boy="kucuk" onPress={() => yolTarifi(yaklasan.enlem!, yaklasan.boylam!)} /> : null}
+          </View>
+        </View>
+      </View>
+    );
+  })() : null;
 
-  const sorSil = (b: Bildirim) =>
-    Alert.alert('Bildirimi sil', 'Bu bildirim listeden kaldırılsın mı?', [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Sil', style: 'destructive', onPress: () => sil(b.id) },
-    ]);
-
-  const rozetRenk = (t: BildirimTuru) => (t === 'ride_accepted' ? c.success : t === 'ride_declined' || t === 'account_banned' || t === 'post_removed' ? c.danger : c.primary);
+  const ust = (
+    <View style={{ gap: 10, paddingTop: 12 }}>
+      {sekme === 'hepsi' ? yaklasanBilet : null}
+      {bekleyenSayi > 0 ? (
+        <Pressable onPress={() => router.navigate('/mesajlar' as Href)} accessibilityRole="button" style={[styles.istekSatir, { backgroundColor: c.kart }]}>
+          <View style={[styles.istekSimge, { backgroundColor: `${c.primary}1A` }]}>
+            <Ikon ad="grupEkle" boyut={18} renk={c.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.istekBaslik, { color: c.text }]}>{`${bekleyenSayi} katılma isteği`}</Text>
+            <Text style={[styles.istekAlt, { color: c.textMuted }]}>Mesajlar’da onayını bekliyor</Text>
+          </View>
+          <Ikon ad="ileri" boyut={18} renk={c.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <View style={[styles.ust, { borderBottomColor: c.border, paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Geri" style={styles.geri}>
-          <Ikon ad="ileri" boyut={22} renk={c.text} />
-        </Pressable>
-        <Text style={[styles.baslik, { color: c.text }]} accessibilityRole="header">
-          Bildirimler
-        </Text>
-        {okunmamis > 0 ? (
-          <Pressable onPress={hepsiniOkunduYap} hitSlop={10} accessibilityRole="button">
-            <Text style={[styles.hepsi, { color: c.primary }]}>Tümünü okundu yap</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.geri} />
-        )}
-      </View>
-
-      <View style={styles.filtreler}>
-        <Hap etiket="Tümü" secili={!sadeceOkunmamis} onPress={() => setSadeceOkunmamis(false)} />
-        <Hap etiket={okunmamis ? `Okunmamış (${okunmamis})` : 'Okunmamış'} secili={sadeceOkunmamis} onPress={() => setSadeceOkunmamis(true)} />
-      </View>
-
+      <EkranBasligi
+        baslik="Bildirimler"
+        geri
+        sag={
+          okunmamis > 0 ? (
+            <Pressable onPress={hepsiniOkunduYap} hitSlop={10} accessibilityRole="button">
+              <Text style={[styles.hepsi, { color: c.primary }]}>Tümünü oku</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
+      <AltCizgiSekmeler
+        sekmeler={[
+          { id: 'hepsi' as const, ad: 'Tümü' },
+          { id: 'okunmamis' as const, ad: 'Okunmamış', sayi: okunmamis || '' },
+        ]}
+        secili={sekme}
+        onSec={setSekme}
+      />
       <SectionList
         sections={bolumler}
         keyExtractor={(b) => b.id}
         stickySectionHeadersEnabled={false}
         onViewableItemsChanged={gorunurlar}
         viewabilityConfig={gorunurlukAyari}
-        refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={cekYenile} tintColor={c.primary} colors={[c.primary]} />}
-        contentContainerStyle={[styles.liste, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl }]}
+        refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={cekYenile} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.kart} />}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 30, flexGrow: 1 }}
+        ListHeaderComponent={ust}
         ListEmptyComponent={
           yukleniyor ? (
             <IskeletListe />
-          ) : (
-          <BosDurum
-            ikon="zil"
-            baslik={sadeceOkunmamis ? 'Okunmamış bildirimin yok' : 'Henüz bildirimin yok'}
-            metin={sadeceOkunmamis ? 'Hepsini okudun.' : 'Selam, yorum ve sürüş istekleri burada görünür.'}
-          />
+          ) : yaklasan || bekleyenSayi ? undefined : (
+            <BosDurum
+              ikon="zil"
+              baslik={sekme === 'okunmamis' ? 'Okunmamış bildirimin yok' : 'Henüz bildirimin yok'}
+              metin={sekme === 'okunmamis' ? 'Hepsini okudun.' : 'Selam, yorum, yeni takipçi ve sürüş haberleri burada görünür.'}
+            />
           )
         }
-        renderSectionHeader={({ section }) => <Text style={[styles.bolum, { color: c.textMuted }]}>{section.title.toLocaleUpperCase('tr')}</Text>}
+        renderSectionHeader={({ section }) => <Bolum baslik={section.title} style={{ marginTop: 20, marginBottom: 4, marginHorizontal: 2 }} />}
         renderItem={({ item: b }) => {
-          const anahtar = b.postId && b.aktorId ? `${b.postId}:${b.aktorId}` : '';
-          const verilen = yanit[b.id];
-          const bekliyor = b.tur === 'ride_request' && !verilen && bekleyen?.has(anahtar);
-          const yanitlandi = b.tur === 'ride_request' && !bekliyor && (verilen || (bekleyen !== null && supabase));
+          const okunmadi = !b.okundu || b.digerleri.some((x) => !x.okundu);
+          const kisiler = [b.aktorAd, ...b.digerleri.map((x) => x.aktorAd)].filter((a, i, l) => l.indexOf(a) === i);
+          const yorumSayisi = b.digerleri.length + 1;
+          const baslik =
+            b.digerleri.length > 0 ? (
+              <Text>
+                <Text style={styles.kalin}>{kisiler[0]}</Text>
+                {kisiler.length > 1 ? <Text>{kisiler.length === 2 ? ' ve ' : ', '}<Text style={styles.kalin}>{kisiler.length === 2 ? kisiler[1] : `${kisiler.length - 1} kişi`}</Text></Text> : null}
+                {` gönderine ${yorumSayisi} yorum yaptı`}
+              </Text>
+            ) : b.tur === 'announcement' || GRUP_TURLERI.includes(b.tur) ? (
+              <Text style={styles.kalin}>{b.baslik ?? b.metin}</Text>
+            ) : (
+              <Text>
+                <Text style={styles.kalin}>{b.aktorAd}</Text> {(b.metin ?? '').slice((b.aktorAd ?? '').length).trim()}
+              </Text>
+            );
+          const alt = [b.gonderiOzeti ? `“${b.gonderiOzeti}”` : b.tur === 'new_follower' && b.aktorKullanici ? `@${b.aktorKullanici}` : '', kisa(b.zaman)].filter(Boolean).join(' · ');
           return (
-            <Pressable
-              onPress={() => ac(b)}
-              onLongPress={() => sorSil(b)}
-              accessibilityRole="button"
-              accessibilityLabel={`${b.metin}. ${b.zaman}`}
-              style={[styles.satir, { backgroundColor: b.okundu ? c.bg : c.surface, borderColor: b.okundu ? c.border : c.primary }]}>
-              <Pressable
-                onPress={() => (b.aktorId && !SISTEM_TURLERI.includes(b.tur) ? profileGit(b.aktorId) : ac(b))}
-                accessibilityRole="button"
-                accessibilityLabel={`${b.aktorAd} profilini aç`}
-                style={styles.avatarKap}>
-                <View style={[styles.avatar, { backgroundColor: c.surfaceAlt }]}>
-                  {b.aktorAvatar ? (
-                    <Image source={{ uri: b.aktorAvatar }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                  ) : (
-                    <Text style={[styles.avatarYazi, { color: c.primary }]}>{b.aktorAd.charAt(0).toLocaleUpperCase('tr')}</Text>
-                  )}
-                </View>
-                <View style={[styles.rozet, { backgroundColor: rozetRenk(b.tur), borderColor: b.okundu ? c.bg : c.surface }]}>
-                  {b.tur === 'salute' ? (
-                    <ZaferIsareti boyut={13} renk={c.onPrimary} />
-                  ) : b.tur === 'ride_accepted' || b.tur === 'report_reviewed' ? (
-                    <TikCizimi boyut={13} renk={c.onPrimary} kalinlik={3.5} />
-                  ) : b.tur === 'ride_weather' && !b.okundu ? (
-                    <Sallan><Ikon ad="hava" boyut={12} renk={c.onPrimary} /></Sallan>
-                  ) : (
-                    <Ikon ad={IKON[b.tur]} boyut={12} renk={c.onPrimary} />
-                  )}
-                </View>
+            <Pressable onPress={() => ac(b)} onLongPress={() => setSilinecek(b)} accessibilityRole="button" accessibilityLabel={`${b.metin ?? ''}. ${b.zaman}`} style={({ pressed }) => [styles.satir, pressed && { opacity: 0.7 }]}>
+              <Pressable onPress={() => (b.aktorId && !SISTEM_TURLERI.includes(b.tur) ? profileGit(b.aktorId) : ac(b))} accessibilityRole="button" accessibilityLabel={`${b.aktorAd}`}>
+                {b.tur === 'announcement' ? (
+                  <View style={[styles.sistem, { backgroundColor: `${c.primary}1F` }]}>
+                    <Ikon ad="korna" dolu boyut={22} renk={c.primary} />
+                  </View>
+                ) : GRUP_TURLERI.includes(b.tur) && !b.aktorId ? (
+                  <View style={[styles.sistem, { backgroundColor: `${c.primary}1F` }]}>
+                    <Ikon ad="grup" boyut={22} renk={c.primary} />
+                  </View>
+                ) : SISTEM_TURLERI.includes(b.tur) ? (
+                  <View style={[styles.sistem, { backgroundColor: `${c.kirmizi}1F` }]}>
+                    <Ikon ad="kalkan" boyut={22} renk={c.kirmizi} />
+                  </View>
+                ) : (
+                  <Avatar name={b.aktorAd} uri={b.aktorAvatar} size={44} />
+                )}
+                {b.tur !== 'announcement' ? <View style={[styles.rozet, { backgroundColor: rozetRenk(b.tur), borderColor: c.bg }]}>
+                  {b.tur === 'salute' ? <ZaferIsareti boyut={12} renk="#111111" fon={rozetRenk(b.tur)} dolu /> : <Ikon ad={IKON[b.tur] ?? 'zil'} boyut={11} renk="#111111" />}
+                </View> : null}
               </Pressable>
-
-              <View style={styles.yazilar}>
-                <Text style={[styles.metin, { color: c.text, fontWeight: b.okundu ? '500' : '700' }]}>
-                  <Text style={{ fontWeight: '900' }}>{b.aktorAd}</Text> {b.metin.slice(b.aktorAd.length).trim()}
-                </Text>
-                {b.govde ? (
-                  <Text style={[styles.ozet, { color: c.text }]} numberOfLines={4}>
-                    {b.govde}
-                  </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.metin, { color: c.text }]}>{baslik}</Text>
+                {b.govde ? <ZenginMetin metin={b.govde} etiketsiz style={[styles.govde, { color: c.text }]} numberOfLines={4} /> : null}
+                {alt ? <Text style={[styles.alt, { color: c.textMuted }]} numberOfLines={1}>{alt}</Text> : null}
+                {b.tur === 'new_follower' && b.aktorId && !takipEttiklerim.has(b.aktorId) && kullanici ? (
+                  <Dugme etiket="Sen de takip et" boy="kucuk" onPress={() => geriTakip(b.aktorId!)} style={styles.eylem} />
                 ) : null}
-                {b.gonderiOzeti && !b.govde ? (
-                  <Text style={[styles.ozet, { color: c.textMuted }]} numberOfLines={1}>
-                    “{b.gonderiOzeti}”
-                  </Text>
-                ) : null}
-                <Text style={[styles.zaman, { color: b.okundu ? c.textMuted : c.primary }]}>{b.zaman}</Text>
-
                 {b.tur === 'ride_feedback' && b.postId ? (
                   geriBildirim[b.postId] !== undefined ? (
                     <Text style={[styles.durum, { color: c.success }]}>Teşekkürler, geri bildirimin alındı</Text>
                   ) : (
                     <View style={styles.eylemler}>
-                      <Pressable onPress={() => geriVer(b, true)} accessibilityRole="button" accessibilityLabel={b.ilanTuru ? 'Yolculuk iyiydi' : 'Sürüş iyiydi'} style={[styles.eylem, { backgroundColor: c.primary }]}>
-                        <Text style={[styles.eylemYazi, { color: c.onPrimary }]}>İyiydi</Text>
-                      </Pressable>
-                      <Pressable onPress={() => geriVer(b, false)} accessibilityRole="button" accessibilityLabel={b.ilanTuru ? 'Yolculukta sorun oldu' : 'Sürüşte sorun oldu'} style={[styles.eylem, { borderColor: c.border, borderWidth: 1 }]}>
-                        <Text style={[styles.eylemYazi, { color: c.text }]}>Sorun oldu</Text>
-                      </Pressable>
+                      <Dugme etiket="İyiydi" boy="kucuk" onPress={() => geriVer(b, true)} />
+                      <Dugme etiket="Sorun oldu" tur="koyu" boy="kucuk" onPress={() => geriVer(b, false)} />
                     </View>
                   )
                 ) : null}
-                {bekliyor ? (
-                  <View style={styles.eylemler}>
-                    <Pressable onPress={() => yanitla(b, true)} accessibilityRole="button" accessibilityLabel={`${b.aktorAd} isteğini kabul et`} style={[styles.eylem, { backgroundColor: c.primary }]}>
-                      <Text style={[styles.eylemYazi, { color: c.onPrimary }]}>Kabul et</Text>
-                    </Pressable>
-                    <Pressable onPress={() => yanitla(b, false)} accessibilityRole="button" accessibilityLabel={`${b.aktorAd} isteğini reddet`} style={[styles.eylem, { borderColor: c.border, borderWidth: 1 }]}>
-                      <Text style={[styles.eylemYazi, { color: c.text }]}>Reddet</Text>
-                    </Pressable>
-                  </View>
-                ) : yanitlandi ? (
-                  <Text style={[styles.durum, { color: verilen === 'declined' ? c.danger : c.success }]}>
-                    {verilen === 'accepted' ? 'Kabul ettin' : verilen === 'declined' ? 'Reddettin' : 'Yanıtlandı'}
-                  </Text>
-                ) : null}
               </View>
-
-              {!b.okundu ? <View style={[styles.nokta, { backgroundColor: c.danger }]} /> : null}
+              {okunmadi ? <View style={[styles.nokta, { backgroundColor: c.primary }]} /> : null}
             </Pressable>
           );
         }}
+      />
+      <OnayKutusu
+        gorunur={!!silinecek}
+        ikon="sil"
+        tehlikeli
+        baslik="Bildirimi sil"
+        mesaj="Bu bildirim listeden kaldırılsın mı?"
+        onayEtiketi="Sil"
+        onOnay={() => {
+          if (silinecek) sil(silinecek.id);
+          setSilinecek(null);
+        }}
+        onKapat={() => setSilinecek(null)}
       />
     </View>
   );
@@ -315,27 +401,28 @@ export default function Bildirimler() {
 
 const styles = StyleSheet.create({
   ekran: { flex: 1 },
-  ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
-  geri: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '180deg' }] },
-  baslik: { flex: 1, fontSize: 18, fontWeight: '700', textAlign: 'center' },
-  hepsi: { fontSize: 12.5, fontWeight: '700' },
-  filtreler: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  liste: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  bolum: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginTop: spacing.md, marginBottom: spacing.xs },
-  bosKap: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl, paddingHorizontal: spacing.xl },
-  bos: { textAlign: 'center', fontSize: 15, lineHeight: 21 },
-  satir: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1 },
-  avatarKap: { width: 48, height: 48 },
-  avatar: { width: 46, height: 46, borderRadius: 23, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  avatarYazi: { fontSize: 18, fontWeight: '900' },
-  rozet: { position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  yazilar: { flex: 1, gap: 2 },
+  hepsi: { fontSize: 14, fontWeight: '700' },
+  bilet: { flexDirection: 'row', borderRadius: 18, borderWidth: 1, paddingVertical: 12, paddingRight: 12 },
+  biletSol: { width: 78, alignItems: 'center', justifyContent: 'center' },
+  biletGun: { fontSize: 10.5, fontWeight: '800', letterSpacing: 1.1 },
+  biletSaat: { fontSize: 22, fontWeight: '800' },
+  biletAyrac: { borderLeftWidth: 1.5, borderStyle: 'dashed', marginRight: 12 },
+  biletBaslik: { fontSize: 15, fontWeight: '700' },
+  biletAlt: { fontSize: 12.5, marginTop: 2 },
+  biletDugmeler: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  istekSatir: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16 },
+  istekSimge: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  istekBaslik: { fontSize: 15, fontWeight: '700' },
+  istekAlt: { fontSize: 12.5, marginTop: 1 },
+  satir: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
+  sistem: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  rozet: { position: 'absolute', right: -4, bottom: -4, width: 21, height: 21, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   metin: { fontSize: 14.5, lineHeight: 20 },
-  ozet: { fontSize: 13 },
-  zaman: { fontSize: 12, fontWeight: '600' },
-  eylemler: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  eylem: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.full },
-  eylemYazi: { fontSize: 13, fontWeight: '700' },
-  durum: { fontSize: 12.5, fontWeight: '700', marginTop: 4 },
-  nokta: { width: 10, height: 10, borderRadius: 5, marginTop: spacing.sm },
+  kalin: { fontWeight: '700' },
+  govde: { fontSize: 13.5, lineHeight: 19, marginTop: 3 },
+  alt: { fontSize: 12.5, marginTop: 3 },
+  eylem: { alignSelf: 'flex-start', marginTop: 8 },
+  eylemler: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  durum: { fontSize: 12.5, fontWeight: '700', marginTop: 6 },
+  nokta: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
 });

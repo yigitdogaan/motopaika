@@ -2,8 +2,21 @@
   // Tanıtım sitesi (roteri.app): repo kökünden, site/ klasörünü yayınlar.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "roteri-site",
+  // Cloudflare hesabı (gizli değil). wrangler başka bir hesaba girişliyse yanlış yere yayın yapmasın diye sabitlenir.
+  "account_id": "51bceca9dafe9b943ac1eed265209dc4",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./site" },
+  // Worker yalnız grup ve gönderi bağlantılarında ve uygulama doğrulama dosyalarında çalışır; geri kalan her şey site/ klasöründen sunulur.
+  "main": "site-worker/index.ts",
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/g/*", "/p/*", "/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"]
+  },
+  // Gizli değil; boşken doğrulama dosyaları 404 döner (uygulama bağlantıları tarayıcıda açılır).
+  // APPLE_TEAM_ID: Apple Developer → Membership → Team ID (10 karakter).
+  // ANDROID_SHA256: Play Console → Uygulama bütünlüğü → Uygulama imzalama anahtarı SHA-256 (virgülle birden fazla).
+  // SUPABASE_URL ve SUPABASE_ANON_KEY dosyaya yazılmaz: npx wrangler secret put SUPABASE_URL / SUPABASE_ANON_KEY
+  "vars": { "APPLE_TEAM_ID": "QZR9DNR4LT", "ANDROID_SHA256": "F3:60:36:3B:E6:64:DC:CA:B8:25:FF:54:D5:B8:15:AC:90:D4:50:F5:A1:DF:80:78:79:D1:8D:BD:14:F7:68:C9, 7E:DA:A7:7A:E7:E9:1D:95:BD:1B:4B:6E:B2:E1:E1:0B:70:76:69:6E:D8:10:C1:A8:30:F7:9D:4B:3F:6D:07:72, BA:C9:80:FB:86:F3:84:6D:7B:11:F4:BC:EA:7E:DE:23:4E:5C:3E:98:65:CF:6D:2E:47:74:40:70:56:AA:BE:88" },
   "routes": [
     { "pattern": "roteri.app", "custom_domain": true },
     { "pattern": "www.roteri.app", "custom_domain": true }

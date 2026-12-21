@@ -26,6 +26,25 @@ export function gunEtiketi(sonraki: number): string {
   return sonraki === 0 ? 'Bugün' : sonraki === 1 ? 'Yarın' : `${GUNLER[d.getDay()]} ${d.getDate()} ${AYLAR[d.getMonth()]}`;
 }
 
+/** Haritada pin yanındaki kısa zaman: "Bugün 19:00", "Yarın 10:00", "Paz 08:30", "8 Kas". */
+export function pinZamani(iso: string | Date): string {
+  const d = new Date(iso);
+  const fark = Math.round((gunBasi(d) - gunBasi(new Date())) / 86400000);
+  if (fark <= 0) return `Bugün ${saatYazi(d)}`;
+  if (fark === 1) return `Yarın ${saatYazi(d)}`;
+  if (fark < 7) return `${GUNLER[d.getDay()]} ${saatYazi(d)}`;
+  return `${d.getDate()} ${AYLAR[d.getMonth()]}`;
+}
+
+/** Başlangıca kalan süre: "2 sa 15 dk", "40 dk", "3 gün"; geçtiyse null. */
+export function kalanSure(iso: string | Date): string | null {
+  const dk = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+  if (dk <= 0) return null;
+  if (dk < 60) return `${dk} dk`;
+  if (dk < 1440) return dk % 60 ? `${Math.floor(dk / 60)} sa ${dk % 60} dk` : `${dk / 60} sa`;
+  return `${Math.round(dk / 1440)} gün`;
+}
+
 /** Sohbet listesi saati: bugün "14:32", dün "Dün", daha eski "8 Kas". */
 export function listeZamani(iso: string): string {
   const d = new Date(iso);

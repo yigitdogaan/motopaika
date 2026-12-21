@@ -111,6 +111,16 @@ export async function demo(ad: string, a: Record<string, any>): Promise<unknown>
     }
     case 'admin_user_reports': return gecikme([]);
     case 'admin_dismiss_user_reports': return gecikme(0);
+    case 'admin_mesaj_sikayetleri': return gecikme(a.p_status === 'handled' ? [] : [
+      { message_id: 'm1', user_id: kullanicilar[1].id, username: kullanicilar[1].username, display_name: kullanicilar[1].display_name, avatar_path: null, oda_turu: 'club', icerik_turu: 'text',
+        ozet: 'Bu gruptaki herkes acemi, yoldan çekilin.', media_path: null, kova: 'chat-media', silindi: false, mesaj_zamani: new Date(Date.now() - 5.4e6).toISOString(),
+        report_count: 2, open_count: 2, reasons: { 'Hakaret / nefret söylemi': 2 }, details: ['Sürekli böyle yazıyor'], last_report_at: new Date(Date.now() - 1.8e6).toISOString(), total_count: 2 },
+      { message_id: 'm2', user_id: kullanicilar[2].id, username: kullanicilar[2].username, display_name: kullanicilar[2].display_name, avatar_path: null, oda_turu: 'dm', icerik_turu: 'audio',
+        ozet: 'Sesli mesaj', media_path: 'x/y.m4a', kova: 'chat-media', silindi: false, mesaj_zamani: new Date(Date.now() - 9e6).toISOString(),
+        report_count: 1, open_count: 1, reasons: { 'Uygunsuz içerik': 1 }, details: [], last_report_at: new Date(Date.now() - 7.2e6).toISOString(), total_count: 2 },
+    ]);
+    case 'admin_dismiss_message_reports': return gecikme(1);
+    case 'admin_remove_message': return gecikme(null);
     case 'admin_reports': {
       const ids = [...new Set(sikayetler.map((s) => s.post_id))];
       const satirlar = ids.map((id) => {
@@ -206,6 +216,10 @@ export async function demo(ad: string, a: Record<string, any>): Promise<unknown>
       return gecikme(sayfala(liste, a));
     }
     case 'admin_announcements_all': return gecikme(duyurular);
+    // Gruplar: demo modunda boş listeler.
+    case 'admin_grup_sayilar': return gecikme([{ basvuru: 0, degisiklik: 0, sikayet: 0, en_eski: null }]);
+    case 'admin_grup_basvurulari': case 'admin_grup_listesi': case 'admin_ayrilmis_etiketler': return gecikme([]);
+    case 'admin_grup_detay': return gecikme(null);
   }
   throw new Error('Demo: bilinmeyen çağrı ' + ad);
 }

@@ -1,19 +1,30 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { typography, useTheme } from '@/theme';
+import { adRengi } from '@/components/ekran';
+import { Ikon } from '@/components/ikon';
+import { useTheme } from '@/theme';
 
 const SIZES = { sm: 32, md: 48, lg: 80 } as const;
-type Props = { name: string; uri?: string; size?: keyof typeof SIZES };
+type Props = { name: string; uri?: string; size?: keyof typeof SIZES | number; anonim?: boolean };
 
-export function Avatar({ name, uri, size = 'md' }: Props) {
+/** Yuvarlak profil resmi: fotoğraf, yoksa ada göre renkli baş harf; anonimde maske simgesi. */
+export function Avatar({ name, uri, size = 'md', anonim }: Props) {
   const c = useTheme();
-  const d = SIZES[size];
+  const d = typeof size === 'number' ? size : SIZES[size];
   const box = { width: d, height: d, borderRadius: d / 2 };
-  if (uri) return <Image accessibilityLabel={name} source={{ uri }} style={box} />;
+  if (anonim)
+    return (
+      <View accessible accessibilityLabel="Anonim" style={[styles.center, box, { backgroundColor: c.surfaceAlt }]}>
+        <Ikon ad="anonim" boyut={Math.round(d * 0.52)} renk={c.textMuted} />
+      </View>
+    );
+  if (uri) return <Image accessibilityLabel={name} source={{ uri }} style={box} contentFit="cover" transition={150} />;
   const initial = name.trim().charAt(0).toLocaleUpperCase('tr-TR');
+  const { renk, yazi } = adRengi(name);
   return (
-    <View accessible accessibilityLabel={name} style={[styles.center, box, { backgroundColor: c.surfaceAlt }]}>
-      <Text style={[size === 'lg' ? typography.title : typography.bodyStrong, { color: c.text }]}>{initial}</Text>
+    <View accessible accessibilityLabel={name} style={[styles.center, box, { backgroundColor: renk }]}>
+      <Text style={{ color: yazi, fontSize: Math.round(d * 0.4), fontWeight: '700' }}>{initial}</Text>
     </View>
   );
 }

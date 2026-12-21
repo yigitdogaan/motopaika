@@ -12,3 +12,12 @@ supabase/.temp/
 supabase/.branches/
 *.log
 .DS_Store
+
+# Geçici ve hesaba özel dosyalar
+.wrangler/
+**/supabase/.temp/
+_t/
+_to_delete/
+senk-tmp/
+# app/google-services.json bilerek burada DEĞİL: EAS, .gitignore'daki dosyaları derlemeye göndermez ve Android bildirimleri bozulur.
+# Depo herkese açık olduğu için commit'e de eklenmez.

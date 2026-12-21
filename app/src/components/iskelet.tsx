@@ -1,116 +1,210 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Animated, Easing, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useHareketAzalt } from '@/components/hareket';
-import { radius, spacing, useTema, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
-/** Yavaşça beliren/sönen yer tutucu blok: içerik gelene kadar boş ekran yerine gösterilir. */
-export function IskeletBlok({ style }: { style?: StyleProp<ViewStyle> }) {
-  const c = useTheme();
-  const { koyu } = useTema();
+/**
+ * İskelet: içerik gelene kadar gerçek düzenin silueti. Çerçeve ve parlayan şerit yok; tüm bloklar
+ * birlikte yavaşça solup belirir (1,2 sn). Veri 300 ms içinde gelirse hiç görünmez (ekran titremesin).
+ */
+const IcIcerik = createContext(false);
+
+function Nabiz({ children, style, etiket = 'Yükleniyor' }: { children: ReactNode; style?: StyleProp<ViewStyle>; etiket?: string }) {
   const azalt = useHareketAzalt();
-  const [w, setW] = useState(0);
-  const x = useRef(new Animated.Value(0)).current;
+  const [goster, setGoster] = useState(false);
+  const [deger] = useState(() => new Animated.Value(1));
   useEffect(() => {
-    if (!w || azalt) return;
+    const t = setTimeout(() => setGoster(true), 300);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!goster || azalt) return;
     const d = Animated.loop(
       Animated.sequence([
-        Animated.timing(x, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.delay(250),
-        Animated.timing(x, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(deger, { toValue: 0.45, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(deger, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]),
     );
     d.start();
     return () => d.stop();
-  }, [w, azalt, x]);
+  }, [goster, azalt, deger]);
+  if (!goster) return <View style={style} />;
   return (
-    <View style={[{ backgroundColor: c.surfaceAlt, borderRadius: radius.sm, overflow: 'hidden' }, style]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      {w > 0 && !azalt ? (
-        <Animated.View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            width: w * 0.5,
-            backgroundColor: koyu ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.65)',
-            transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-w * 0.5, w] }) }],
-          }}
-        />
-      ) : null}
-    </View>
+    <Animated.View style={[style, { opacity: deger }]} accessible accessibilityLabel={etiket}>
+      {children}
+    </Animated.View>
   );
 }
 
-/** Gönderi kartının iskeleti: avatar, iki satır başlık ve üç satır metin. */
-export function IskeletKart() {
+/** Tek blok. `w`/`h` ile boyut, `r` ile köşe. Kart içindeyse bir ton açık. */
+export function IskeletBlok({ w, h = 12, r = 6, style }: { w?: DimensionValue; h?: number; r?: number; style?: StyleProp<ViewStyle> }) {
+  const c = useTheme();
+  const ic = useContext(IcIcerik);
+  return <View style={[{ width: w, height: h, borderRadius: r, backgroundColor: ic ? c.surfaceAlt : c.kartIc }, style]} />;
+}
+
+function KartZemin({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
   return (
-    <View style={[styles.kart, { backgroundColor: c.surface, borderColor: c.border }]} accessibilityLabel="Yükleniyor" accessible>
-      <View style={styles.ust}>
-        <IskeletBlok style={styles.avatar} />
-        <View style={styles.kimlik}>
-          <IskeletBlok style={{ height: 14, width: '45%' }} />
-          <IskeletBlok style={{ height: 11, width: '70%' }} />
-        </View>
-      </View>
-      <IskeletBlok style={{ height: 13, width: '100%' }} />
-      <IskeletBlok style={{ height: 13, width: '92%' }} />
-      <IskeletBlok style={{ height: 13, width: '60%' }} />
-    </View>
+    <IcIcerik.Provider value={false}>
+      <View style={[styles.kart, { backgroundColor: c.kart }, style]}>{children}</View>
+    </IcIcerik.Provider>
   );
 }
 
-/** Liste satırı iskeleti (mesajlar, bildirimler): yuvarlak avatar + iki satır. */
+/** Akış kartının silueti: avatar, ad, etiket, iki satır yazı, bilgi bloğu, alt satır. */
+function KartSiluet({ bilgi = 1 }: { bilgi?: number }) {
+  const c = useTheme();
+  return (
+    <KartZemin>
+      <View style={styles.satir}>
+        <IskeletBlok w={40} h={40} r={20} />
+        <View style={styles.kimlik}>
+          <IskeletBlok w="46%" h={13} />
+          <IskeletBlok w="32%" h={10} />
+        </View>
+        <IskeletBlok w={78} h={24} r={12} />
+      </View>
+      <View style={{ gap: 8, marginTop: 14 }}>
+        <IskeletBlok w="92%" h={13} />
+        <IskeletBlok w="64%" h={13} />
+      </View>
+      <View style={[styles.bilgi, { backgroundColor: c.kartIc }]}>
+        <IcIcerik.Provider value>
+          {Array.from({ length: bilgi }, (_, i) => (
+            <View key={i} style={[styles.bilgiSatir, i > 0 && { borderTopWidth: 1, borderTopColor: c.ayirac }]}>
+              <IskeletBlok w={18} h={18} r={9} />
+              <IskeletBlok w={i ? '58%' : '46%'} h={12} />
+            </View>
+          ))}
+        </IcIcerik.Provider>
+      </View>
+      <View style={[styles.satir, { marginTop: 12, gap: 16 }]}>
+        <IskeletBlok w={38} h={14} />
+        <IskeletBlok w={38} h={14} />
+        <View style={{ flex: 1 }} />
+        <IskeletBlok w={22} h={14} />
+      </View>
+    </KartZemin>
+  );
+}
+
+/** Akış yüklenirken: üç kart silueti. */
+export function IskeletKart() {
+  return (
+    <Nabiz style={{ gap: 10 }}>
+      <KartSiluet bilgi={2} />
+      <KartSiluet />
+      <KartSiluet />
+    </Nabiz>
+  );
+}
+
+/** Liste satırı silueti (sohbet, bildirim, takip): 48'lik avatar ve iki satır. */
 export function IskeletSatir() {
   return (
-    <View style={styles.satir}>
-      <IskeletBlok style={styles.avatarBuyuk} />
+    <View style={[styles.satir, { paddingVertical: 10, paddingHorizontal: 4, gap: 13 }]}>
+      <IskeletBlok w={48} h={48} r={24} />
       <View style={styles.kimlik}>
-        <IskeletBlok style={{ height: 14, width: '50%' }} />
-        <IskeletBlok style={{ height: 12, width: '82%' }} />
+        <IskeletBlok w="52%" h={13} />
+        <IskeletBlok w="72%" h={11} />
       </View>
+      <IskeletBlok w={34} h={10} />
     </View>
   );
 }
 
-/** Birkaç iskelet satırı; ekran ilk veriyi beklerken boş sayfa yerine gösterilir. */
 export function IskeletListe({ adet = 6 }: { adet?: number }) {
   return (
-    <View accessible accessibilityLabel="Yükleniyor">
+    <Nabiz style={{ paddingHorizontal: 14 }}>
       {Array.from({ length: adet }, (_, i) => (
         <IskeletSatir key={i} />
       ))}
-    </View>
+    </Nabiz>
   );
 }
 
-/** Profil sayfası iskeleti: büyük avatar, ad, üç sayaç. */
-export function IskeletProfil() {
+/** Mesajlar yüklenirken: istek kartı ve sohbet satırları. */
+export function IskeletMesajlar() {
+  const c = useTheme();
   return (
-    <View style={styles.profil} accessible accessibilityLabel="Profil yükleniyor">
-      <IskeletBlok style={{ width: 96, height: 96, borderRadius: radius.full }} />
-      <IskeletBlok style={{ height: 18, width: 160 }} />
-      <IskeletBlok style={{ height: 12, width: 110 }} />
-      <View style={styles.sayaclar}>
-        <IskeletBlok style={styles.sayac} />
-        <IskeletBlok style={styles.sayac} />
-        <IskeletBlok style={styles.sayac} />
+    <Nabiz style={{ paddingHorizontal: 14 }}>
+      <View style={{ flexDirection: 'row', gap: 10, overflow: 'hidden' }}>
+        {[0, 1].map((i) => (
+          <KartZemin key={i} style={{ width: 296 }}>
+            <View style={styles.satir}>
+              <IskeletBlok w={42} h={42} r={21} />
+              <View style={styles.kimlik}>
+                <IskeletBlok w="50%" h={13} />
+                <IskeletBlok w="35%" h={10} />
+              </View>
+            </View>
+            <IskeletBlok w="70%" h={13} style={{ marginTop: 14 }} />
+            <View style={[styles.bilgi, { backgroundColor: c.kartIc }]}>
+              <IcIcerik.Provider value>
+                <View style={styles.bilgiSatir}>
+                  <IskeletBlok w={18} h={18} r={9} />
+                  <IskeletBlok w="55%" h={12} />
+                </View>
+              </IcIcerik.Provider>
+            </View>
+            <View style={[styles.satir, { marginTop: 12, gap: 8 }]}>
+              <IskeletBlok w="38%" h={38} r={19} />
+              <IskeletBlok w="58%" h={38} r={19} />
+            </View>
+          </KartZemin>
+        ))}
       </View>
-      <IskeletBlok style={{ height: 46, width: '100%', borderRadius: radius.lg }} />
-      <IskeletBlok style={{ height: 120, width: '100%', borderRadius: radius.lg }} />
-    </View>
+      <View style={{ height: 18 }} />
+      {Array.from({ length: 4 }, (_, i) => (
+        <IskeletSatir key={i} />
+      ))}
+    </Nabiz>
+  );
+}
+
+/** Profil yüklenirken: kapak, avatar, ad, lig şeridi ve yol karnesi. */
+export function IskeletProfil() {
+  const c = useTheme();
+  return (
+    <Nabiz etiket="Profil yükleniyor">
+      <View style={{ height: 300, backgroundColor: c.kart }} />
+      <View style={{ marginTop: -74, paddingHorizontal: 18 }}>
+        <View style={[styles.satir, { alignItems: 'flex-end', gap: 14 }]}>
+          <IskeletBlok w={84} h={84} r={42} style={{ borderWidth: 3, borderColor: c.bg }} />
+          <View style={[styles.kimlik, { paddingBottom: 10 }]}>
+            <IskeletBlok w="62%" h={20} r={8} />
+            <IskeletBlok w="48%" h={12} />
+          </View>
+        </View>
+        <IskeletBlok w="80%" h={13} style={{ marginTop: 18 }} />
+        <IskeletBlok w="42%" h={12} style={{ marginTop: 8 }} />
+        <IskeletBlok w="100%" h={50} r={16} style={{ marginTop: 14 }} />
+        <View style={styles.karne}>
+          {[0, 1, 2, 3].map((i) => (
+            <KartZemin key={i} style={styles.karneKutu}>
+              <View style={[styles.satir, { gap: 11 }]}>
+                <IskeletBlok w={34} h={34} r={11} />
+                <View style={styles.kimlik}>
+                  <IskeletBlok w="40%" h={16} />
+                  <IskeletBlok w="70%" h={10} />
+                </View>
+              </View>
+            </KartZemin>
+          ))}
+        </View>
+      </View>
+    </Nabiz>
   );
 }
 
 const styles = StyleSheet.create({
-  satir: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  avatarBuyuk: { width: 52, height: 52, borderRadius: radius.full },
-  profil: { alignItems: 'center', gap: spacing.md, padding: spacing.lg },
-  sayaclar: { flexDirection: 'row', gap: spacing.md, alignSelf: 'stretch' },
-  sayac: { flex: 1, height: 64, borderRadius: radius.lg },
-  kart: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.md },
-  ust: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  avatar: { width: 44, height: 44, borderRadius: radius.full },
-  kimlik: { flex: 1, gap: 8 },
+  kart: { borderRadius: 22, paddingTop: 15, paddingHorizontal: 16, paddingBottom: 12 },
+  satir: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  kimlik: { flex: 1, gap: 7 },
+  bilgi: { borderRadius: 14, marginTop: 12, paddingVertical: 4, paddingHorizontal: 12 },
+  bilgiSatir: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 36 },
+  karne: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 28 },
+  karneKutu: { width: '48.5%', height: 60, borderRadius: 16, paddingTop: 0, paddingBottom: 0, justifyContent: 'center', paddingHorizontal: 12 },
 });

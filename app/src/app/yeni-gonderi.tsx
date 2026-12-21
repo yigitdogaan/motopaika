@@ -1,67 +1,122 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Ikon } from '@/components/ikon';
+import { AltSayfa, Anahtar, EkranBasligi } from '@/components/ekran';
+import { EtiketOnerileri, useEtiketleme, type EtiketAdayi } from '@/components/etiket-onerisi';
+import { Ikon, type IkonAdi } from '@/components/ikon';
 import { KonumHaritasi } from '@/components/konum-haritasi';
 import { SaatCarki } from '@/components/saat-carki';
-import { Dugme, Hap } from '@/components/yol-ui';
-import { gonderiKategorileri, type KategoriId } from '@/demo/akis';
+import { Avatar } from '@/components/ui/avatar';
+import { YolcuIsareti } from '@/components/yolcu-isareti';
+import { Dugme, Secmeli } from '@/components/yol-ui';
+import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
 import { MAKS_FOTO, useAkis, type YolcuTuru } from '@/lib/akis';
 import { mevcutKonum, yerAdindanKonum } from '@/lib/konum';
-import { UYARI_TURLERI, type UyariTuru } from '@/lib/uyari';
 import { suz } from '@/lib/moderasyon/uygula';
-import { gunEtiketi, planliZamanYazi } from '@/lib/zaman';
-import { radius, spacing, useTheme } from '@/theme';
+import { useOturum } from '@/lib/oturum';
+import { motorlariGetir, useBenimAvatarim } from '@/lib/profil';
+import { supabase } from '@/lib/supabase';
+import { hafifTitresim } from '@/lib/titresim';
+import { UYARI_TURLERI, type UyariTuru } from '@/lib/uyari';
+import { useTema, useTheme } from '@/theme';
 
 const MAKS = 280;
+const KIMSE: EtiketAdayi[] = [];
+const SIRA: KategoriId[] = ['geyik', 'uyari', 'surus', 'yolcu', 'teknik'];
+const KATEGORI_SIMGE: Record<KategoriId, IkonAdi | 'yolcu'> = { geyik: 'sohbet', uyari: 'uyari', surus: 'motor', yolcu: 'yolcu', teknik: 'garaj' };
+const ACIKLAMA: Record<KategoriId, string> = {
+  geyik: 'Muhabbet, paylaşım, derdini anlatma; motor üzerine rahat sohbet.',
+  uyari: 'Tehlike, kaza, radar, yol çalışması: herkesin bilmesi gerekenler.',
+  surus: 'Buluşma kur; haritada görünür, katılmak isteyenler istek gönderir.',
+  yolcu: 'Arkana artçı al ya da bir sürüşte artçı ol; onaylarsan sohbet açılır.',
+  teknik: 'Bakım, arıza, aksesuar; deneyimli sürücüler yanıtlar.',
+};
+const YER_TUTUCU: Record<KategoriId, string> = {
+  geyik: 'Aklında ne var?',
+  uyari: 'Yolda ne var? Ör. Köprü çıkışında radar var.',
+  surus: 'Nereye, nasıl bir sürüş? Ör. Şile’ye kahvaltıya, sakin tempo.',
+  yolcu: 'Nereden nereye? Ör. Ümraniye’den Şile’ye, arkam boş.',
+  teknik: 'Sorunu ya da sorunu yaz. Ör. Zincir kaç km’de bir yağlanmalı?',
+};
+const UYARI_OMUR: Record<UyariTuru, string> = { polis: '6 sa haritada', kaza: '3 sa haritada', yol_calismasi: '2 gün haritada' };
 
-/** Hazır buluşma zamanları: {gün farkı, saat, dakika} döndürür. */
-const HAZIR_ZAMANLAR: { ad: string; hesapla: () => { gun: number; saat: number; dakika: number } }[] = [
+const GUN_KISA = ['PAZ', 'PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT'];
+const GUN_UZUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const iki = (n: number) => String(n).padStart(2, '0');
+const tarihKur = (gun: number, saat: number, dakika: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + gun);
+  d.setHours(saat, dakika, 0, 0);
+  return d;
+};
+const gunKisa = (gun: number) => (gun === 0 ? 'BUGÜN' : gun === 1 ? 'YARIN' : GUN_KISA[tarihKur(gun, 0, 0).getDay()]);
+const tarihUzun = (d: Date) => `${GUN_UZUN[d.getDay()]}, ${d.getDate()} ${AYLAR[d.getMonth()]}`;
+/** "3 sa 40 dk sonra", "1 gün 10 sa sonra". */
+function kalanUzun(d: Date): string {
+  const dk = Math.round((d.getTime() - Date.now()) / 60000);
+  if (dk <= 0) return 'geçti';
+  const g = Math.floor(dk / 1440);
+  const s = Math.floor((dk % 1440) / 60);
+  const m = dk % 60;
+  if (g) return `${g} gün${s ? ` ${s} sa` : ''} sonra`;
+  if (s) return `${s} sa${m ? ` ${m} dk` : ''} sonra`;
+  return `${m} dk sonra`;
+}
+/** Hızlı saatler: gün farkı, saat ve dakika. */
+const HIZLI: { ad: string; hesapla: () => { gun: number; saat: number; dakika: number } }[] = [
+  { ad: 'Bu akşam 19:00', hesapla: () => ({ gun: new Date().getHours() >= 18 ? 1 : 0, saat: 19, dakika: 0 }) },
   {
     ad: '1 saat sonra',
     hesapla: () => {
       const d = new Date(Date.now() + 60 * 60_000);
-      const dk = Math.ceil(d.getMinutes() / 15) * 15;
+      const dk = Math.ceil(d.getMinutes() / 5) * 5;
       if (dk === 60) d.setHours(d.getHours() + 1, 0);
       else d.setMinutes(dk);
       return { gun: d.getDate() === new Date().getDate() ? 0 : 1, saat: d.getHours(), dakika: d.getMinutes() };
     },
   },
-  { ad: 'Bu akşam 19:00', hesapla: () => ({ gun: new Date().getHours() >= 18 ? 1 : 0, saat: 19, dakika: 0 }) },
   { ad: 'Yarın 09:00', hesapla: () => ({ gun: 1, saat: 9, dakika: 0 }) },
-  {
-    ad: 'Cumartesi 10:00',
-    hesapla: () => {
-      const bugun = new Date().getDay();
-      let fark = (6 - bugun + 7) % 7;
-      if (fark === 0 && new Date().getHours() >= 9) fark = 7;
-      return { gun: fark, saat: 10, dakika: 0 };
-    },
-  },
-  {
-    ad: 'Pazar 10:00',
-    hesapla: () => {
-      const bugun = new Date().getDay();
-      let fark = (7 - bugun) % 7;
-      if (fark === 0 && new Date().getHours() >= 9) fark = 7;
-      return { gun: fark, saat: 10, dakika: 0 };
-    },
-  },
+];
+const GUN_ICI: { ad: string; saat: number; dakika: number }[] = [
+  { ad: 'Sabah 09:30', saat: 9, dakika: 30 },
+  { ad: 'Öğlen 13:00', saat: 13, dakika: 0 },
+  { ad: 'Akşam 19:00', saat: 19, dakika: 0 },
 ];
 
-/** Gönderi Paylaş: anonim anahtarı, kategori, konum, metin, fotoğraf ve "Paylaş". */
+/** Kart başlığı ve sağında küçük etiket ("Zorunlu", "İsteğe bağlı"). */
+function KartBasligi({ baslik, etiket, vurgu }: { baslik: string; etiket?: string; vurgu?: boolean }) {
+  const c = useTheme();
+  return (
+    <View style={styles.kartBaslik}>
+      <Text style={[styles.kartBaslikYazi, { color: c.text }]}>{baslik}</Text>
+      {etiket ? (
+        <View style={[styles.kucukEtiket, { backgroundColor: vurgu ? `${c.primary}1F` : c.kartIc }]}>
+          <Text style={[styles.kucukEtiketYazi, { color: vurgu ? c.primary : c.textMuted }]}>{etiket}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Gönderi paylaş: önce tür, sonra yazı; türe özel ayarlar tek kartta, konum küçük haritayla. */
 export default function YeniGonderi() {
   const c = useTheme();
+  const { koyu } = useTema();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { ekle } = useAkis();
+  const { kullanici } = useOturum();
+  const benimAvatar = useBenimAvatarim(kullanici?.id);
+  const { kategori: kategoriParam } = useLocalSearchParams<{ kategori?: string }>();
 
   const [anonim, setAnonim] = useState(false);
-  const [kategori, setKategori] = useState<KategoriId | null>(null);
+  const [kategori, setKategori] = useState<KategoriId>(() => (SIRA.includes(kategoriParam as KategoriId) ? (kategoriParam as KategoriId) : 'geyik'));
   const [uyariTuru, setUyariTuru] = useState<UyariTuru | null>(null);
   const [yolcuTuru, setYolcuTuru] = useState<YolcuTuru | null>(null);
   const [konum, setKonum] = useState('');
@@ -71,69 +126,79 @@ export default function YeniGonderi() {
   const [mesgul, setMesgul] = useState(false);
   const [planli, setPlanli] = useState(false);
   const [gun, setGun] = useState(0);
-  const [saat, setSaat] = useState(() => Math.min(23, new Date().getHours() + 1));
+  const [saat, setSaat] = useState(19);
   const [dakika, setDakika] = useState(0);
+  const [hizliSecili, setHizliSecili] = useState<string | null>(null);
   const [uyari, setUyari] = useState<string | null>(null);
   const [haritaAcik, setHaritaAcik] = useState(false);
+  const [zamanAcik, setZamanAcik] = useState(false);
+  const [gecici, setGecici] = useState({ gun: 0, saat: 19, dakika: 0 });
+  const [motor, setMotor] = useState('');
+
+  useEffect(() => {
+    if (!supabase || !kullanici) return;
+    motorlariGetir(kullanici.id)
+      .then((l) => l[0] && setMotor(`${l[0].marka} ${l[0].model}`))
+      .catch(() => {});
+  }, [kullanici]);
 
   const surus = kategori === 'surus';
   const yolcu = kategori === 'yolcu';
-  // Sürüş ve yolcu ilanları zamanlıdır (anlık ya da planlı) ve anonim olamaz.
   const zamanli = surus || yolcu;
   const yolUyarisi = kategori === 'uyari';
-  const baslangic = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + gun);
-    d.setHours(saat, dakika, 0, 0);
-    return d;
-  }, [gun, saat, dakika]);
-  // Planlı sürüş: konum şart, saat en az 10 dk sonrası.
+  const renk = kategoriRenkleri[kategori];
+  const baslangic = useMemo(() => tarihKur(gun, saat, dakika), [gun, saat, dakika]);
   const zamanGecerli = baslangic.getTime() > Date.now() + 10 * 60_000;
-  const planliEksik = zamanli && planli && (!konum.trim() || !zamanGecerli);
-  // Uyarı ve sürüş paylaşımlarında konum (pin) zorunlu: harita ve akıştaki konum şeridi buna dayanır.
+  const planliEksik = zamanli && planli && !zamanGecerli;
   const konumZorunlu = surus || yolUyarisi || yolcu;
   const konumEksik = konumZorunlu && !nokta;
-  const hazir = !!kategori && metin.trim().length > 0 && !planliEksik && !konumEksik && (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru);
+  const anonimOlur = !zamanli;
+  const hazir = metin.trim().length > 0 && !planliEksik && !konumEksik && (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru);
+  const eksik = !metin.trim()
+    ? 'Bir şeyler yaz.'
+    : yolUyarisi && !uyariTuru
+      ? 'Uyarının türünü seç.'
+      : yolcu && !yolcuTuru
+        ? 'İlan türünü seç.'
+        : planliEksik
+          ? 'Saat en az 10 dakika sonrası olmalı.'
+          : konumEksik
+            ? yolUyarisi ? 'Uyarı için konumu seç.' : yolcu ? 'İlan için buluşma konumunu seç.' : 'Sürüş için buluşma konumunu seç.'
+            : '';
 
-  const zamanUygula = (z: { gun: number; saat: number; dakika: number }) => {
-    setGun(Math.min(7, z.gun));
+  // Anonim gönderide etiketleme kapalıdır.
+  const metinGirdi = useRef<ComponentRef<typeof TextInput>>(null);
+  const etiketleme = useEtiketleme({ metin, metinDegis: setMetin, yakindakiler: KIMSE, ara: true, kapali: anonim && anonimOlur, benId: kullanici?.id, girdi: metinGirdi });
+
+  const zamanUygula = (z: { gun: number; saat: number; dakika: number }, ad?: string) => {
+    hafifTitresim();
+    setGun(Math.min(5, z.gun));
     setSaat(z.saat);
     setDakika(z.dakika);
+    setHizliSecili(ad ?? null);
   };
-
   const konumumuAl = async () => {
     setUyari(null);
     const k = await mevcutKonum();
-    if (!k) return setUyari('Konum izni verilmedi. Haritadan pinleyebilirsin.');
+    if (!k) return setUyari('Konum izni verilmedi. Haritadan seçebilirsin.');
     setKonum(k.yer);
     setNokta({ lat: k.lat, lng: k.lng, sehir: k.sehir });
   };
-
   const fotoSec = async () => {
     const kalan = MAKS_FOTO - fotoUriler.length;
     if (kalan <= 0) return;
-    const r = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-      allowsEditing: false,
-      allowsMultipleSelection: true,
-      selectionLimit: kalan,
-    });
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: true, selectionLimit: kalan });
     if (r.canceled) return;
-    // Aynı fotoğraf iki kez eklenmesin; sınırı aşan fazlalık kesilir.
     setFotoUriler((o) => [...o, ...r.assets.map((a) => a.uri).filter((u) => !o.includes(u))].slice(0, MAKS_FOTO));
   };
-
   const paylas = async () => {
-    if (!kategori || !hazir || mesgul) return;
-    const baglam = anonim && !zamanli ? 'notDuvari' : 'forum';
-    const temiz = suz(metin, baglam);
+    if (!hazir || mesgul) return;
+    const temiz = suz(metin, anonim && anonimOlur ? 'notDuvari' : 'forum');
     if (temiz === null) return;
     setMesgul(true);
-    // Elle yazılan yer için koordinat bul: buluşma pini haritada görünsün.
     const n = nokta ?? (konum.trim() ? await yerAdindanKonum(konum.trim()) : null);
     await ekle({
-      anonim: anonim && !zamanli,
+      anonim: anonim && anonimOlur,
       kategori,
       konum,
       metin: temiz,
@@ -141,222 +206,258 @@ export default function YeniGonderi() {
       baslangic: zamanli ? (planli ? baslangic.toISOString() : new Date().toISOString()) : undefined,
       yolcuTuru: yolcu ? (yolcuTuru ?? undefined) : undefined,
       uyariTuru: yolUyarisi ? (uyariTuru ?? undefined) : undefined,
-      fotoUriler, enlem: n?.lat, boylam: n?.lng, sehir: n?.sehir });
+      fotoUriler,
+      enlem: n?.lat,
+      boylam: n?.lng,
+      sehir: n?.sehir,
+    });
     setMesgul(false);
     router.back();
   };
+  const zamanAc = () => {
+    setGecici({ gun, saat, dakika });
+    setZamanAcik(true);
+  };
+  const geciciTarih = tarihKur(gecici.gun, gecici.saat, gecici.dakika);
+  const geciciGecerli = geciciTarih.getTime() > Date.now() + 10 * 60_000;
+
+  const zamanKarti = (
+    <>
+      <Secmeli
+        secenekler={[
+          { id: 'simdi', ad: 'Şimdi' },
+          { id: 'planli', ad: yolcu ? 'İleri bir saat' : 'Planlı' },
+        ]}
+        deger={planli ? 'planli' : 'simdi'}
+        onDegis={(d) => setPlanli(d === 'planli')}
+        renk={renk}
+      />
+      {planli ? (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hizlilar}>
+            {HIZLI.map((h) => {
+              const on = hizliSecili === h.ad;
+              return (
+                <Pressable key={h.ad} onPress={() => zamanUygula(h.hesapla(), h.ad)} accessibilityRole="button" style={[styles.hizli, on ? { backgroundColor: `${renk}1F`, borderColor: renk } : { backgroundColor: c.kartIc, borderColor: 'transparent' }]}>
+                  {on ? <Ikon ad="tik" boyut={14} renk={renk} /> : null}
+                  <Text style={[styles.hizliYazi, { color: on ? renk : c.text }]}>{h.ad}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <View style={[styles.bilet, { backgroundColor: c.kartIc }]}>
+            <View style={styles.biletSol}>
+              <Text style={[styles.biletGun, { color: renk }]}>{gunKisa(gun)}</Text>
+              <Text style={[styles.biletSaat, { color: c.text }]}>{`${iki(saat)}:${iki(dakika)}`}</Text>
+            </View>
+            <View style={[styles.biletAyrac, { backgroundColor: '#333333' }]} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.biletTarih, { color: c.text }]} numberOfLines={1}>{tarihUzun(baslangic)}</Text>
+              <Text style={[styles.biletKalan, { color: zamanGecerli ? c.textMuted : c.kirmizi }]}>{zamanGecerli ? kalanUzun(baslangic) : 'En az 10 dk sonrası olmalı'}</Text>
+            </View>
+            <Dugme etiket="Değiştir" ikon="takvimSaat" tur="koyu" boy="kucuk" onPress={zamanAc} />
+          </View>
+        </>
+      ) : null}
+    </>
+  );
 
   return (
-    <KeyboardAvoidingView style={[styles.ekran, { backgroundColor: c.bg }]} behavior="padding">
-      <View style={[styles.ust, { borderBottomColor: c.border, paddingTop: Platform.OS === 'ios' ? spacing.lg : insets.top + spacing.sm }]}>
-        <Text style={[styles.baslik, { color: c.text }]} accessibilityRole="header">
-          Gönderi Paylaş
-        </Text>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Kapat" style={[styles.kapat, { top: Platform.OS === 'ios' ? spacing.lg : insets.top + spacing.sm }]}>
-          <Ikon ad="kapat" boyut={22} renk={c.textMuted} />
-        </Pressable>
-      </View>
-
+    <KeyboardAvoidingView style={[styles.ekran, { backgroundColor: c.bg }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <EkranBasligi baslik="Yeni gönderi" tur="kucuk" kapat style={Platform.OS === 'ios' ? { paddingTop: 10 } : undefined} />
       <ScrollView contentContainerStyle={styles.icerik} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
-        {zamanli ? (
-          <Text style={[styles.altYazi, { color: c.textMuted }]}>{yolcu ? 'Yolcu ilanları anonim olamaz: adın görünür.' : 'Sürüş paylaşımları anonim olamaz: adın ve motorun görünür.'}</Text>
-        ) : (
-        <View style={[styles.anonim, { backgroundColor: c.surface, borderColor: anonim ? c.primary : c.border }]}>
-          <View style={[styles.anonimIkon, { backgroundColor: anonim ? c.primary : c.surfaceAlt }]}>
-            <Ikon ad="anonim" boyut={20} renk={anonim ? c.onPrimary : c.textMuted} />
-          </View>
-          <View style={styles.anonimYazi}>
-            <Text style={[styles.anonimBaslik, { color: c.text }]}>Anonim Olarak Paylaş</Text>
-            <Text style={[styles.altYazi, { color: c.textMuted }]}>
-              {anonim ? 'Adın gizlenir, motorun görünür.' : 'Adın ve motorun görünür.'}
-            </Text>
-          </View>
-          <Switch
-            value={anonim}
-            onValueChange={setAnonim}
-            trackColor={{ false: c.surfaceAlt, true: c.primary }}
-            thumbColor={anonim ? c.onPrimary : c.textMuted}
-            accessibilityLabel="Anonim olarak paylaş"
-          />
-        </View>
-        )}
-
-        <Text style={[styles.etiket, { color: c.textMuted }]}>KATEGORİ</Text>
-        <View style={[styles.segment, { backgroundColor: c.surface, borderColor: c.border }]}>
-          {[...gonderiKategorileri].sort((a, b) => (a.id === 'geyik' ? -1 : b.id === 'geyik' ? 1 : 0)).map((k) => {
-            const secili = kategori === k.id;
+        {/* Tür: beş eşit kare */}
+        <View style={styles.turler}>
+          {SIRA.map((id) => {
+            const k = gonderiKategorileri.find((x) => x.id === id)!;
+            const on = kategori === id;
+            const r = on ? k.renk : c.textMuted;
+            const simge = KATEGORI_SIMGE[id];
             return (
               <Pressable
-                key={k.id}
-                onPress={() => setKategori(k.id)}
-                accessibilityRole="button"
+                key={id}
+                onPress={() => {
+                  hafifTitresim();
+                  setKategori(id);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
                 accessibilityLabel={k.ad}
-                accessibilityState={{ selected: secili }}
-                style={[
-                  styles.segmentHucre,
-                  secili && { backgroundColor: k.renk + '2E', borderColor: k.renk },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={[styles.segmentYazi, { color: secili ? k.renk : c.textMuted }]}
-                >
-                  {k.kisa}
-                </Text>
+                style={[styles.tur, on ? { backgroundColor: `${k.renk}1A`, borderColor: k.renk } : { backgroundColor: c.kart, borderColor: 'transparent' }]}>
+                {simge === 'yolcu' ? <YolcuIsareti tur="al" boyut={20} renk={r} /> : <Ikon ad={simge} boyut={20} renk={r} />}
+                <Text style={[styles.turYazi, { color: on ? k.renk : c.textMuted, fontWeight: on ? '700' : '600' }]} numberOfLines={1}>{k.kisa}</Text>
               </Pressable>
             );
           })}
         </View>
-        {kategori ? (
-          <Text style={[styles.altYazi, { color: c.textMuted }]}>
-            {gonderiKategorileri.find((k) => k.id === kategori)?.aciklama}
-          </Text>
-        ) : (
-          <Text style={[styles.altYazi, { color: c.textMuted }]}>Gönderinin türünü seç.</Text>
-        )}
+        <Text style={[styles.aciklama, { color: c.textMuted }]}>{ACIKLAMA[kategori]}</Text>
 
-        {yolUyarisi ? (
-          <>
-            <Text style={[styles.etiket, { color: c.textMuted }]}>UYARI TÜRÜ</Text>
-            <View style={styles.uyariSatiri}>
-              {UYARI_TURLERI.map((t) => (
-                <Hap key={t.id} etiket={t.ad} secili={uyariTuru === t.id} onPress={() => setUyariTuru(t.id)} style={styles.uyariHap} />
-              ))}
+        {/* Yazı kartı */}
+        <View style={[styles.kart, { backgroundColor: c.kart }]}>
+          <View style={styles.kimlik}>
+            <Avatar name={kullanici?.ad ?? 'Ben'} uri={benimAvatar} size={36} anonim={anonim && anonimOlur} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.ad, { color: c.text }]} numberOfLines={1}>{anonim && anonimOlur ? 'Anonim sürücü' : (kullanici?.ad ?? 'Sen')}</Text>
+              <Text style={[styles.motor, { color: c.textMuted }]} numberOfLines={1}>{anonim && anonimOlur ? 'Adın ve motorun gizli' : motor || 'Motorun garajından gelir'}</Text>
             </View>
-            <Text style={[styles.altYazi, { color: c.textMuted }]}>
-              {uyariTuru ? 'Konum eklersen uyarı haritada bu simgeyle görünür.' : 'Uyarının türünü seç.'}
-            </Text>
-          </>
-        ) : null}
-
-        {yolcu ? (
-          <>
-            <Text style={[styles.etiket, { color: c.textMuted }]}>İLAN TÜRÜ</Text>
-            <View style={styles.uyariSatiri}>
-              <Hap etiket="Yolcu arıyorum" secili={yolcuTuru === 'al'} onPress={() => setYolcuTuru('al')} style={styles.uyariHap} />
-              <Hap etiket="Yolcu olmak istiyorum" secili={yolcuTuru === 'ol'} onPress={() => setYolcuTuru('ol')} style={styles.uyariHap} />
-            </View>
-            <Text style={[styles.altYazi, { color: c.textMuted }]}>
-              {yolcuTuru === 'al'
-                ? 'Motorunda yolcu almak istiyorsun. İstek gelince profile bakıp onaylarsın.'
-                : yolcuTuru === 'ol'
-                  ? 'Bir motorcunun arkasında yolcu olmak istiyorsun. İlana yanıt veren motorcular sana yazar.'
-                  : 'İlanın türünü seç.'}
-            </Text>
-            <Text style={[styles.altYazi, { color: c.textMuted }]}>Buluşmayı halka açık bir yerde yap, kask kullan. Ücret karşılığı taşıma yapılmaz; ilanlar gönüllüdür.</Text>
-          </>
-        ) : null}
-
-        {zamanli ? (
-          <>
-            <Text style={[styles.etiket, { color: c.textMuted }]}>{yolcu ? 'ZAMAN' : 'SÜRÜŞ TÜRÜ'}</Text>
-            <View style={styles.hapler}>
-              <Hap etiket={yolcu ? 'Şimdi' : 'Anlık Sürüş'} ikon="gps" secili={!planli} onPress={() => setPlanli(false)} />
-              <Hap etiket={yolcu ? 'İleri bir saat' : 'Planlı Sürüş'} ikon="saat" secili={planli} onPress={() => setPlanli(true)} />
-            </View>
-            <Text style={[styles.altYazi, { color: c.textMuted }]}>
-              {yolcu ? (planli ? 'İleri bir saat ve buluşma konumu seç.' : 'Şimdi çıkıyorsun: ilan hemen akışta görünür.') : planli ? 'İleri bir saatte, belirlediğin konumda buluşma kur.' : 'Şimdi çıkıyorsun: buluşma hemen haritada görünür.'}
-            </Text>
-            {planli ? (
-              <>
-                <Text style={[styles.etiket, { color: c.textMuted }]}>HIZLI SEÇ</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hapler}>
-                  {HAZIR_ZAMANLAR.map((z) => (
-                    <Hap key={z.ad} etiket={z.ad} ikon="saat" secili={false} onPress={() => zamanUygula(z.hesapla())} />
-                  ))}
-                </ScrollView>
-
-                <Text style={[styles.etiket, { color: c.textMuted }]}>GÜN</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hapler}>
-                  {Array.from({ length: 8 }, (_, i) => (
-                    <Hap key={i} etiket={gunEtiketi(i)} secili={gun === i} onPress={() => setGun(i)} />
-                  ))}
-                </ScrollView>
-
-                <Text style={[styles.etiket, { color: c.textMuted }]}>SAAT</Text>
-                <SaatCarki saat={saat} dakika={dakika} onSaat={setSaat} onDakika={setDakika} />
-                <Text style={[styles.altYazi, { color: zamanGecerli ? c.primary : c.warning }]}>
-                  {zamanGecerli ? `Buluşma: ${planliZamanYazi(baslangic)}` : 'Saat en az 10 dakika sonrası olmalı.'}
-                </Text>
-              </>
+            {anonimOlur ? (
+              <View style={styles.anonim}>
+                <Ikon ad="anonim" boyut={16} renk={anonim ? c.text : c.textMuted} />
+                <Text style={[styles.anonimYazi, { color: anonim ? c.text : c.textMuted }]}>Anonim</Text>
+                <Anahtar deger={anonim} onDegis={setAnonim} etiket="Anonim paylaş" kucuk />
+              </View>
             ) : null}
-          </>
-        ) : null}
-
-        <Text style={[styles.etiket, { color: c.textMuted }]}>{konumZorunlu ? 'KONUM (ZORUNLU)' : 'KONUM'}</Text>
-        <View style={styles.konumSatiri}>
-          <Pressable
-            onPress={() => setHaritaAcik(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Haritadan konum pinle"
-            style={[styles.girdiKap, { backgroundColor: c.surface, borderColor: nokta ? c.primary : c.border }]}>
-            <Ikon ad="konum" boyut={16} renk={c.primary} />
-            <Text style={[styles.girdi, { color: konum ? c.text : c.textMuted }]} numberOfLines={1}>
-              {konum || 'Haritadan konum pinle'}
-            </Text>
-            <Ikon ad="harita" boyut={16} renk={c.textMuted} />
-          </Pressable>
-          <Pressable
-            onPress={konumumuAl}
-            accessibilityRole="button"
-            accessibilityLabel="Konumumu otomatik ekle"
-            style={[styles.gps, { backgroundColor: c.primary }]}>
-            <Ikon ad="gps" boyut={20} renk={c.onPrimary} />
-          </Pressable>
-        </View>
-
-        {uyari ? <Text style={[styles.altYazi, { color: c.warning }]}>{uyari}</Text> : null}
-
-        <Text style={[styles.etiket, { color: c.textMuted }]}>YOLDA NE VAR?</Text>
-        <View style={[styles.metinKap, { backgroundColor: c.surface, borderColor: c.border }]}>
+          </View>
           <TextInput
+            ref={metinGirdi}
             value={metin}
-            onChangeText={setMetin}
-            placeholder="Yol durumu, buluşma planı, sorun ya da sadece sohbet..."
-            placeholderTextColor={c.textMuted}
+            {...etiketleme.alan}
+            placeholder={YER_TUTUCU[kategori]}
+            placeholderTextColor="#6A6A6A"
             style={[styles.metin, { color: c.text }]}
             multiline
             maxLength={MAKS}
             textAlignVertical="top"
+            accessibilityLabel="Gönderi metni"
           />
-          <Text style={[styles.sayac, { color: metin.length > MAKS - 30 ? c.warning : c.textMuted }]}>
-            {metin.length}/{MAKS}
-          </Text>
+          <EtiketOnerileri oneriler={etiketleme.oneriler} onSec={etiketleme.sec} style={{ marginTop: 6 }} />
+          {fotoUriler.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.fotolar} keyboardShouldPersistTaps="handled">
+              {fotoUriler.map((uri, i) => (
+                <View key={uri} style={styles.foto}>
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  <Pressable onPress={() => setFotoUriler((o) => o.filter((u) => u !== uri))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${i + 1}. fotoğrafı kaldır`} style={styles.fotoSil}>
+                    <Ikon ad="kapat" boyut={13} renk="#FFFFFF" />
+                  </Pressable>
+                </View>
+              ))}
+              {fotoUriler.length < MAKS_FOTO ? (
+                <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.foto, styles.fotoEkle, { borderColor: '#3A3A3A' }]}>
+                  <Ikon ad="arti" boyut={22} renk={c.textMuted} />
+                </Pressable>
+              ) : null}
+            </ScrollView>
+          ) : null}
+          <View style={styles.kartAlt}>
+            {!fotoUriler.length ? (
+              <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
+                <Ikon ad="resimEkle" boyut={16} renk={c.textMuted} />
+                <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Fotoğraf</Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+            <Text style={[styles.sayac, { color: metin.length > MAKS - 30 ? c.kirmizi : c.textMuted }]}>{`${metin.length}/${MAKS}`}</Text>
+          </View>
         </View>
 
-        {fotoUriler.length > 0 ? (
-          <View style={styles.fotoSerit}>
-            {fotoUriler.map((uri, i) => (
-              <View key={uri} style={[styles.fotoKutu, { borderColor: i === 0 ? c.primary : c.border }]}>
-                <Image source={{ uri }} style={styles.fotoKucuk} contentFit="cover" />
-                <Pressable
-                  onPress={() => setFotoUriler((o) => o.filter((u) => u !== uri))}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${i + 1}. fotoğrafı kaldır`}
-                  style={[styles.fotoSil, { backgroundColor: c.bg }]}>
-                  <Ikon ad="kapat" boyut={14} renk={c.text} />
-                </Pressable>
-              </View>
-            ))}
+        {/* Türe özel kart */}
+        {yolUyarisi ? (
+          <View style={[styles.kart, { backgroundColor: c.kart }]}>
+            <KartBasligi baslik="Uyarı türü" />
+            <View style={styles.uyarilar}>
+              {UYARI_TURLERI.map((t) => {
+                const on = uyariTuru === t.id;
+                return (
+                  <Pressable key={t.id} onPress={() => setUyariTuru(t.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={[styles.uyari, on ? { backgroundColor: `${renk}1A`, borderColor: renk } : { backgroundColor: c.kartIc, borderColor: 'transparent' }]}>
+                    <View style={[styles.uyariSimge, { backgroundColor: `${renk}26` }]}>
+                      <Ikon ad={t.ikon} boyut={16} renk={renk} />
+                    </View>
+                    <Text style={[styles.uyariAd, { color: c.text }]} numberOfLines={1}>{t.ad}</Text>
+                    <Text style={[styles.uyariAlt, { color: c.textMuted }]}>{UYARI_OMUR[t.id]}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         ) : null}
-        {fotoUriler.length < MAKS_FOTO ? (
-          <Dugme etiket={fotoUriler.length ? `Fotoğraf Ekle (${fotoUriler.length}/${MAKS_FOTO})` : 'Fotoğraf Ekle'} ikon="foto" tur="kontur" onPress={fotoSec} />
-        ) : (
-          <Text style={[styles.altYazi, { color: c.textMuted }]}>En fazla {MAKS_FOTO} fotoğraf ekleyebilirsin.</Text>
-        )}
+        {surus ? (
+          <View style={[styles.kart, { backgroundColor: c.kart }]}>
+            <KartBasligi baslik="Ne zaman?" />
+            {zamanKarti}
+          </View>
+        ) : null}
+        {yolcu ? (
+          <View style={[styles.kart, { backgroundColor: c.kart }]}>
+            <KartBasligi baslik="İlan" />
+            <View style={styles.ilanlar}>
+              {(['al', 'ol'] as const).map((t) => {
+                const on = yolcuTuru === t;
+                return (
+                  <Pressable key={t} onPress={() => setYolcuTuru(t)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={[styles.ilan, on ? { backgroundColor: `${renk}1A`, borderColor: renk } : { backgroundColor: c.kartIc, borderColor: 'transparent' }]}>
+                    <View style={[styles.uyariSimge, { backgroundColor: `${renk}26` }]}>
+                      <YolcuIsareti tur={t} boyut={17} renk={renk} />
+                    </View>
+                    <Text style={[styles.uyariAd, { color: c.text }]}>{t === 'al' ? 'Artçı arıyorum' : 'Artçı olmak istiyorum'}</Text>
+                    <Text style={[styles.uyariAlt, { color: c.textMuted }]}>{t === 'al' ? 'Arkam boş, artçı alırım' : 'Bir sürüşte arkada giderim'}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {zamanKarti}
+            <View style={styles.guvenlik}>
+              <Ikon ad="kalkan" boyut={16} renk={renk} />
+              <Text style={[styles.guvenlikYazi, { color: c.textMuted }]}>Halka açık bir yerde buluş, kask kullan. Ücretli taşıma yapılmaz.</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Konum */}
+        <View style={[styles.kart, { backgroundColor: c.kart }]}>
+          <KartBasligi baslik="Konum" etiket={konumZorunlu ? 'Zorunlu' : 'İsteğe bağlı'} vurgu={konumZorunlu} />
+          {nokta ? (
+            <>
+              <Pressable onPress={() => setHaritaAcik(true)} accessibilityRole="button" accessibilityLabel="Konumu değiştir" style={styles.miniHarita}>
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                  liteMode
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                  rotateEnabled={false}
+                  pitchEnabled={false}
+                  toolbarEnabled={false}
+                  userInterfaceStyle={koyu ? 'dark' : 'light'}
+                  region={{ latitude: nokta.lat, longitude: nokta.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
+                  <Marker coordinate={{ latitude: nokta.lat, longitude: nokta.lng }}>
+                    <Ikon ad="konum" dolu boyut={30} renk={c.primary} />
+                  </Marker>
+                </MapView>
+              </Pressable>
+              <View style={styles.yerSatir}>
+                <Ikon ad="konum" boyut={17} renk={c.primary} />
+                <Text style={[styles.yer, { color: c.text }]} numberOfLines={1}>{konum}</Text>
+                <Pressable onPress={() => setHaritaAcik(true)} hitSlop={8} accessibilityRole="button">
+                  <Text style={[styles.degistir, { color: c.primary }]}>Değiştir</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <View style={[styles.konumSec, { backgroundColor: c.kartIc }]}>
+              <Pressable onPress={() => setHaritaAcik(true)} accessibilityRole="button" accessibilityLabel="Haritadan konum seç" style={styles.konumSecSol}>
+                <Ikon ad="konum" boyut={17} renk={c.textMuted} />
+                <Text style={[styles.konumSecYazi, { color: c.textMuted }]}>Haritadan konum seç</Text>
+              </Pressable>
+              <Pressable onPress={konumumuAl} accessibilityRole="button" accessibilityLabel="Şu anki konumumu kullan" style={[styles.konumum, { backgroundColor: c.primary }]}>
+                <Ikon ad="hedef" boyut={15} renk="#111111" />
+                <Text style={styles.konumumYazi}>Konumum</Text>
+              </Pressable>
+            </View>
+          )}
+          {uyari ? <Text style={[styles.uyariMetni, { color: c.kirmizi }]}>{uyari}</Text> : null}
+        </View>
       </ScrollView>
 
-      <View style={[styles.alt, { borderTopColor: c.border, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-        <Dugme etiket={mesgul ? 'Paylaşılıyor...' : 'Paylaş'} ikon="gonder" onPress={paylas} pasif={!hazir || mesgul} />
-        {!hazir ? (
-          <Text style={[styles.ipucu, { color: c.textMuted }]}>
-            {konumEksik ? (yolUyarisi ? 'Uyarı için haritadan konum pinle.' : yolcu ? 'Yolcu ilanı için buluşma konumunu pinle.' : 'Sürüş için haritadan konum pinle.') : planliEksik ? 'Planlı sürüş için ileri bir saat seç.' : yolUyarisi && !uyariTuru ? 'Uyarının türünü seç.' : yolcu && !yolcuTuru ? 'İlan türünü seç.' : 'Kategori seç ve bir şeyler yaz.'}
-          </Text>
+      <View style={[styles.alt, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
+        {!hazir && eksik ? (
+          <View style={styles.eksik}>
+            <Ikon ad="bilgi" boyut={14} renk={c.textMuted} />
+            <Text style={[styles.eksikYazi, { color: c.textMuted }]}>{eksik}</Text>
+          </View>
         ) : null}
+        <Dugme etiket="Paylaş" ikon="gonder" boy="buyuk" onPress={paylas} pasif={!hazir} yukleniyor={mesgul} />
       </View>
+
       <KonumHaritasi
         gorunur={haritaAcik}
         onKapat={() => setHaritaAcik(false)}
@@ -367,39 +468,127 @@ export default function YeniGonderi() {
           setNokta({ lat: k.lat, lng: k.lng, sehir: k.sehir });
         }}
       />
+
+      {/* Tarih ve saat */}
+      <AltSayfa
+        gorunur={zamanAcik}
+        onKapat={() => setZamanAcik(false)}
+        baslik={yolcu ? 'Ne zaman buluşalım?' : 'Sürüş ne zaman?'}
+        kapatSimgesi
+        kaydir={false}
+        altBilgi={
+          <View style={{ gap: 10 }}>
+            <Dugme
+              etiket="Tamam"
+              boy="buyuk"
+              pasif={!geciciGecerli}
+              onPress={() => {
+                setGun(gecici.gun);
+                setSaat(gecici.saat);
+                setDakika(gecici.dakika);
+                setHizliSecili(null);
+                setZamanAcik(false);
+              }}
+            />
+            <View style={styles.eksik}>
+              <Ikon ad="bilgi" boyut={14} renk={c.textMuted} />
+              <Text style={[styles.eksikYazi, { color: c.textMuted }]}>En erken 10 dakika sonrasına kurulabilir.</Text>
+            </View>
+          </View>
+        }>
+        <View style={styles.gunler}>
+          {Array.from({ length: 6 }, (_, i) => {
+            const on = gecici.gun === i;
+            const d = tarihKur(i, 0, 0);
+            return (
+              <Pressable key={i} onPress={() => setGecici((g) => ({ ...g, gun: i }))} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={tarihUzun(d)} style={[styles.gun, on ? { backgroundColor: `${c.primary}1A`, borderColor: c.primary } : { backgroundColor: c.kartIc, borderColor: 'transparent' }]}>
+                <Text style={[styles.gunUst, { color: on ? c.primary : c.textMuted }]}>{gunKisa(i)}</Text>
+                <Text style={[styles.gunSayi, { color: on ? c.primary : c.text }]}>{d.getDate()}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.gunIci}>
+          {GUN_ICI.map((z) => {
+            const on = gecici.saat === z.saat && gecici.dakika === z.dakika;
+            return (
+              <Pressable key={z.ad} onPress={() => setGecici((g) => ({ ...g, saat: z.saat, dakika: z.dakika }))} accessibilityRole="button" style={[styles.hizli, on ? { backgroundColor: `${c.primary}1F`, borderColor: c.primary } : { backgroundColor: c.kartIc, borderColor: 'transparent' }]}>
+                <Text style={[styles.hizliYazi, { color: on ? c.primary : c.text }]}>{z.ad}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <SaatCarki saat={gecici.saat} dakika={gecici.dakika} onSaat={(s) => setGecici((g) => ({ ...g, saat: s }))} onDakika={(d) => setGecici((g) => ({ ...g, dakika: d }))} />
+        <Text style={[styles.ozet, { color: c.text }]}>{`${tarihUzun(geciciTarih)} · ${iki(gecici.saat)}:${iki(gecici.dakika)}`}</Text>
+        <Text style={[styles.ozetAlt, { color: geciciGecerli ? c.textMuted : c.kirmizi }]}>{geciciGecerli ? kalanUzun(geciciTarih) : 'Bu saat geçti ya da çok yakın'}</Text>
+      </AltSayfa>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   ekran: { flex: 1 },
-  ust: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
-  kapat: { position: 'absolute', right: spacing.lg },
-  baslik: { fontSize: 20, fontWeight: '900', letterSpacing: 0.3 },
-  icerik: { padding: spacing.lg, gap: spacing.md },
-  anonim: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1.5 },
-  anonimIkon: { width: 42, height: 42, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  anonimYazi: { flex: 1, gap: 2 },
-  anonimBaslik: { fontSize: 16, fontWeight: '800' },
-  altYazi: { fontSize: 13 },
-  etiket: { fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginTop: spacing.sm },
-  segment: { flexDirection: 'row', gap: spacing.xs, padding: 4, borderRadius: radius.lg, borderWidth: 1 },
-  segmentHucre: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1.5, borderColor: 'transparent', paddingHorizontal: 2 },
-  segmentYazi: { fontSize: 14, fontWeight: '800', textAlign: 'center' },
-  hapler: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  uyariSatiri: { flexDirection: 'row', gap: spacing.sm },
-  uyariHap: { flex: 1, paddingHorizontal: spacing.sm, justifyContent: 'center' },
-  konumSatiri: { flexDirection: 'row', gap: spacing.sm },
-  girdiKap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, borderRadius: radius.md, borderWidth: 1, paddingHorizontal: spacing.md },
-  girdi: { flex: 1, fontSize: 15, paddingVertical: 0 },
-  gps: { width: 50, height: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  metinKap: { borderRadius: radius.md, borderWidth: 1, padding: spacing.md },
-  metin: { minHeight: 120, fontSize: 16, lineHeight: 22 },
-  sayac: { alignSelf: 'flex-end', fontSize: 12, fontWeight: '700' },
-  fotoSerit: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  fotoKutu: { width: 76, height: 76, borderRadius: radius.sm, borderWidth: 1.5, overflow: 'hidden' },
-  fotoKucuk: { width: '100%', height: '100%' },
-  fotoSil: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  alt: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
-  ipucu: { textAlign: 'center', fontSize: 12.5 },
+  icerik: { paddingHorizontal: 14, paddingBottom: 24, gap: 10 },
+  turler: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  tur: { flex: 1, height: 64, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 5 },
+  turYazi: { fontSize: 12.5 },
+  aciklama: { fontSize: 12.5, lineHeight: 17, marginHorizontal: 4 },
+  kart: { borderRadius: 20, padding: 14 },
+  kimlik: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  ad: { fontSize: 15, fontWeight: '700' },
+  motor: { fontSize: 12, marginTop: 1 },
+  anonim: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 16, paddingLeft: 9, height: 32 },
+  anonimYazi: { fontSize: 13, fontWeight: '600' },
+  metin: { minHeight: 70, fontSize: 17, lineHeight: 23, marginTop: 12, paddingTop: 0 },
+  fotolar: { gap: 8, marginTop: 8 },
+  foto: { width: 66, height: 66, borderRadius: 12, overflow: 'hidden' },
+  fotoSil: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  fotoEkle: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  kartAlt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
+  fotoHap: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 10 },
+  fotoHapYazi: { fontSize: 13, fontWeight: '600' },
+  sayac: { fontSize: 12, fontWeight: '600' },
+  kartBaslik: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  kartBaslikYazi: { fontSize: 14.5, fontWeight: '700' },
+  kucukEtiket: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 },
+  kucukEtiketYazi: { fontSize: 11.5, fontWeight: '700' },
+  uyarilar: { flexDirection: 'row', gap: 8 },
+  uyari: { flex: 1, borderRadius: 14, borderWidth: 1.5, padding: 10, gap: 4 },
+  uyariSimge: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  uyariAd: { fontSize: 13.5, fontWeight: '700' },
+  uyariAlt: { fontSize: 11.5 },
+  ilanlar: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  ilan: { flex: 1, borderRadius: 14, borderWidth: 1.5, padding: 10, gap: 4 },
+  hizlilar: { gap: 8, marginTop: 10 },
+  hizli: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5 },
+  hizliYazi: { fontSize: 13, fontWeight: '600' },
+  bilet: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, padding: 12, marginTop: 10 },
+  biletSol: { alignItems: 'center', minWidth: 58 },
+  biletGun: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  biletSaat: { fontSize: 22, fontWeight: '800' },
+  biletAyrac: { width: 1, alignSelf: 'stretch' },
+  biletTarih: { fontSize: 14.5, fontWeight: '700' },
+  biletKalan: { fontSize: 12.5, marginTop: 2 },
+  guvenlik: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 10 },
+  guvenlikYazi: { flex: 1, fontSize: 12.5, lineHeight: 17 },
+  miniHarita: { height: 92, borderRadius: 14, overflow: 'hidden' },
+  yerSatir: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  yer: { flex: 1, fontSize: 15, fontWeight: '700' },
+  degistir: { fontSize: 14, fontWeight: '700' },
+  konumSec: { flexDirection: 'row', alignItems: 'center', height: 50, borderRadius: 14, paddingLeft: 13, paddingRight: 6 },
+  konumSecSol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, height: '100%' },
+  konumSecYazi: { fontSize: 15 },
+  konumum: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18 },
+  konumumYazi: { color: '#111111', fontSize: 13, fontWeight: '800' },
+  uyariMetni: { fontSize: 12.5, marginTop: 8 },
+  alt: { paddingHorizontal: 14, paddingTop: 8, gap: 10 },
+  eksik: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  eksikYazi: { fontSize: 12.5 },
+  gunler: { flexDirection: 'row', gap: 6 },
+  gun: { flex: 1, height: 62, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  gunUst: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.8 },
+  gunSayi: { fontSize: 20, fontWeight: '800' },
+  gunIci: { flexDirection: 'row', gap: 8, marginTop: 12, marginBottom: 6 },
+  ozet: { fontSize: 15, fontWeight: '800', textAlign: 'center', marginTop: 6 },
+  ozetAlt: { fontSize: 12.5, textAlign: 'center', marginTop: 2 },
 });

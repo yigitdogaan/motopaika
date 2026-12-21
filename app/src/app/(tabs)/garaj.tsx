@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAltMenuBosluk } from '@/components/alt-menu';
-import { EkranUstu } from '@/components/ekran-ustu';
+import { EkranBasligi, BaslikSimgesi } from '@/components/ekran';
 import { Ikon } from '@/components/ikon';
 import { Dugme, Hap } from '@/components/yol-ui';
 import { ben } from '@/demo/akis';
@@ -47,25 +47,10 @@ function MotorKarti({ m, onSil }: { m: Motor; onSil?: () => void }) {
 export default function Garaj() {
   const { kullanici } = useOturum();
   const c = useTheme();
-  const router = useRouter();
-  const [ust, setUst] = useState(110);
   if (supabase && kullanici) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg }}>
-        <EkranUstu
-          baslik="Profil ve Garaj"
-          onYukseklik={setUst}
-          sol={
-            <Pressable
-              onPress={() => router.push('/ayarlar' as Href)}
-              accessibilityRole="button"
-              accessibilityLabel="Ayarlar"
-              style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-              <Ikon ad="ayarlar" boyut={20} renk={c.text} />
-            </Pressable>
-          }
-        />
-        <ProfilEkrani id={kullanici.id} ustBosluk={ust} />
+        <ProfilEkrani id={kullanici.id} sekmede />
       </View>
     );
   }
@@ -76,7 +61,6 @@ function DemoGaraj() {
   const c = useTheme();
   const router = useRouter();
   const bosluk = useAltMenuBosluk();
-  const [ustD, setUstD] = useState(110);
   const { gonderiler } = useAkis();
   const { motorlar, motorEkle, motorSil, cikisYap } = useOturum();
   const [sekme, setSekme] = useState<Sekme>('garaj');
@@ -103,20 +87,8 @@ function DemoGaraj() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <EkranUstu
-        baslik="Profil ve Garaj"
-        onYukseklik={setUstD}
-        sol={
-          <Pressable
-            onPress={() => router.push('/ayarlar' as Href)}
-            accessibilityRole="button"
-            accessibilityLabel="Ayarlar"
-            style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-            <Ikon ad="ayarlar" boyut={20} renk={c.text} />
-          </Pressable>
-        }
-      />
-      <ScrollView contentContainerStyle={[styles.icerik, { paddingTop: ustD + spacing.sm, paddingBottom: bosluk }]} keyboardShouldPersistTaps="handled">
+      <EkranBasligi baslik="Profil" sag={<BaslikSimgesi ad="ayarlar" etiket="Ayarlar" onPress={() => router.push('/ayarlar' as Href)} />} />
+      <ScrollView contentContainerStyle={[styles.icerik, { paddingBottom: bosluk }]} keyboardShouldPersistTaps="handled">
         <View style={styles.profil}>
           <View style={[styles.avatar, { borderColor: c.primary, backgroundColor: c.surface }]}>
             <Text style={[styles.avatarYazi, { color: c.primary }]}>{ben.ad.charAt(0)}</Text>

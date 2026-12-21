@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Modal, StyleSheet, Text, View } from 'react-native';
 
 import { Ikon } from '@/components/ikon';
 import { Dugme } from '@/components/yol-ui';
 import { surumKontrolEt, type SurumDurumu } from '@/lib/surum-kontrol';
-import { radius, spacing, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 /**
  * Sürüm kapısı: en düşük sürümün altındaki uygulama kapatılamayan bir "Güncelle" ekranıyla kilitlenir;
@@ -38,9 +38,9 @@ export function GuncellemeKapisi() {
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => (zorunlu ? undefined : setGizlendi(true))}>
       <View style={[styles.kap, { backgroundColor: zorunlu ? c.bg : 'rgba(0,0,0,0.6)' }]}>
-        <View style={[styles.kutu, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <View style={[styles.ikon, { backgroundColor: c.primary }]}>
-            <Ikon ad="motor" boyut={30} renk={c.onPrimary} />
+        <View style={[styles.kutu, { backgroundColor: c.kart }]}>
+          <View style={[styles.ikon, { backgroundColor: `${c.primary}1F` }]}>
+            <Ikon ad="indir" boyut={28} renk={c.primary} />
           </View>
           <Text style={[styles.baslik, { color: c.text }]} accessibilityRole="header">
             {zorunlu ? 'Güncelleme gerekli' : 'Yeni sürüm var'}
@@ -50,12 +50,8 @@ export function GuncellemeKapisi() {
               ? 'Roteri’yi kullanmaya devam etmek için uygulamanın son sürümünü yüklemen gerekiyor.'
               : `Roteri ${durum.son} yayında. Yeni özellikler ve düzeltmeler için güncellemeni öneririz.`}
           </Text>
-          <Dugme etiket="Mağazada güncelle" onPress={ac} />
-          {!zorunlu ? (
-            <Pressable onPress={() => setGizlendi(true)} accessibilityRole="button" hitSlop={10} style={styles.sonra}>
-              <Text style={[styles.sonraYazi, { color: c.textMuted }]}>Şimdi değil</Text>
-            </Pressable>
-          ) : null}
+          <Dugme etiket="Mağazada güncelle" boy="orta" onPress={ac} />
+          {!zorunlu ? <Dugme etiket="Şimdi değil" tur="koyu" onPress={() => setGizlendi(true)} /> : null}
         </View>
       </View>
     </Modal>
@@ -63,11 +59,9 @@ export function GuncellemeKapisi() {
 }
 
 const styles = StyleSheet.create({
-  kap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  kutu: { width: '100%', maxWidth: 380, borderRadius: radius.lg, borderWidth: 1, padding: spacing.xl, gap: spacing.md, alignItems: 'stretch' },
-  ikon: { alignSelf: 'center', width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
-  baslik: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  metin: { fontSize: 14.5, lineHeight: 21, textAlign: 'center', marginBottom: spacing.sm },
-  sonra: { alignSelf: 'center', paddingVertical: spacing.sm },
-  sonraYazi: { fontSize: 14, fontWeight: '600' },
+  kap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  kutu: { width: '100%', maxWidth: 360, borderRadius: 24, padding: 22, gap: 10, alignItems: 'stretch' },
+  ikon: { alignSelf: 'center', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  baslik: { fontSize: 18, fontWeight: '800', textAlign: 'center' },
+  metin: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 8 },
 });

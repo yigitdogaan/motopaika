@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { useOturum } from './oturum';
 import { supabase } from './supabase';
 
-export type SikayetTuru = 'gonderi' | 'profil';
+export type SikayetTuru = 'gonderi' | 'profil' | 'mesaj';
 export type KuyrukDurumu = 'open' | 'handled';
 
 export type Sayilar = { acik: number; acil: number; gecikmis: number; ortBeklemeDk: number };
@@ -29,7 +29,7 @@ export type KuyrukSatiri = {
   geriAlinabilir: boolean;
 };
 export type SikayetDetayi = {
-  icerik: { metin: string | null; kategori: string | null; yer?: string | null; foto?: boolean; tarih: string; kaldirildi: boolean; kaldirmaNedeni?: string | null; anonim: boolean };
+  icerik: { /** Şikâyet edilen mesajın türü ve dosyası (yalnız 'mesaj'). */ mesaj_turu?: string; medya?: string | null; kova?: string; metin: string | null; kategori: string | null; yer?: string | null; foto?: boolean; tarih: string; kaldirildi: boolean; kaldirmaNedeni?: string | null; anonim: boolean };
   sikayetler: { neden: string; not: string | null; kullanici: string; zaman: string; durum: string }[];
   yazar: { id: string; kullanici: string; ad: string | null; uyelik: string; gonderi: number; kaldirilan: number; sikayetAlinan: number; yaptirim: number; kisitli: boolean };
   ustlenen: { ad: string; ben: boolean } | null;
@@ -106,8 +106,20 @@ async function rpc(ad: string, args: Record<string, unknown>) {
 
 export const sikayetUstlen = (tur: SikayetTuru, id: string, birak = false) => rpc('yonetim_ustlen', { p_tur: tur, p_ref: id, p_birak: birak });
 export const sikayetReddet = (tur: SikayetTuru, id: string) =>
-  tur === 'gonderi' ? rpc('admin_dismiss_reports', { p_post: id, p_note: null }) : rpc('admin_dismiss_user_reports', { p_user: id, p_note: null });
-export const sikayetKaldir = (id: string, neden: string) => rpc('admin_remove_post', { p_post: id, p_reason: neden });
+  tur === 'gonderi'
+    ? rpc('admin_dismiss_reports', { p_post: id, p_note: null })
+    : tur === 'mesaj'
+      ? rpc('admin_dismiss_message_reports', { p_message: id, p_note: null })
+      : rpc('admin_dismiss_user_reports', { p_user: id, p_note: null });
+export const sikayetKaldir = (tur: SikayetTuru, id: string, neden: string) =>
+  tur === 'mesaj' ? rpc('admin_remove_message', { p_message: id, p_reason: neden }) : rpc('admin_remove_post', { p_post: id, p_reason: neden });
+
+/** Şikâyet edilen mesajdaki fotoğraf ya da sesin geçici adresi (yalnız yetkili ve yalnız şikâyet açıkken). */
+export async function sikayetMedyaAdresi(kova: string, yol: string): Promise<string | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.storage.from(kova).createSignedUrl(yol, 600);
+  return data?.signedUrl ?? null;
+}
 export const sikayetUyar = (tur: SikayetTuru, id: string, neden: string) => rpc('yonetim_uyar', { p_tur: tur, p_ref: id, p_neden: neden });
 export const sikayetGeriAl = async (tur: SikayetTuru, id: string): Promise<boolean> => !!(await rpc('yonetim_geri_al', { p_tur: tur, p_ref: id }));
 

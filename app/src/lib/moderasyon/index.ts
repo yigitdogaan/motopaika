@@ -1,3 +1,5 @@
+import { metniParcala } from '../metin';
+
 /** Temel içerik süzme. Kural kaynağı: ofis/bilgi/hukuk/moderasyon-kaliplari.md (ilk tahmin, gerçek veriyle ayarlanır). */
 
 export type Karar = 'SERBEST' | 'MASKELE' | 'INCELEME' | 'ENGELLE';
@@ -60,13 +62,23 @@ export function denetle(metin: string, baglam: Baglam): Sonuc {
 
   // Kişisel veri: önce maskele (not duvarında engelle).
   const katiBaglam = baglam === 'notDuvari';
-  let cikti = metin;
+  // Linklerin içindeki rakamlar (ilan numarası gibi) telefon ya da TC sanılıp bozulmasın; numara taşıyan WhatsApp linkleri hariç.
+  const parcalar = metniParcala(metin).map((p) => ({ metin: p.metin, dokunma: p.tur === 'link' && !/^https?:\/\/(?:wa\.me|api\.whatsapp\.com)\//i.test(p.adres) }));
+  const duz: typeof parcalar = [];
+  for (const p of parcalar) {
+    const son = duz[duz.length - 1];
+    if (son && !son.dokunma && !p.dokunma) son.metin += p.metin;
+    else duz.push({ ...p });
+  }
   const maskele = (re: RegExp, n: string, engelle = false, dogrula?: (m: string) => boolean) => {
-    cikti = cikti.replace(re, (m) => {
-      if (dogrula && !dogrula(m)) return m;
-      isaretle(engelle ? 'ENGELLE' : 'MASKELE', n);
-      return '***';
-    });
+    for (const p of duz) {
+      if (p.dokunma) continue;
+      p.metin = p.metin.replace(re, (m) => {
+        if (dogrula && !dogrula(m)) return m;
+        isaretle(engelle ? 'ENGELLE' : 'MASKELE', n);
+        return '***';
+      });
+    }
   };
   maskele(EPOSTA, 'E-posta', katiBaglam);
   maskele(IBAN, 'IBAN', katiBaglam);
@@ -79,5 +91,5 @@ export function denetle(metin: string, baglam: Baglam): Sonuc {
     if (k.baglamlar && !k.baglamlar.includes(baglam)) continue;
     if (k.re.test(n)) isaretle(k.karar, k.ad);
   }
-  return { karar: durum.karar, metin: durum.karar === 'ENGELLE' ? '' : cikti, neden: durum.neden };
+  return { karar: durum.karar, metin: durum.karar === 'ENGELLE' ? '' : duz.map((p) => p.metin).join(''), neden: durum.neden };
 }

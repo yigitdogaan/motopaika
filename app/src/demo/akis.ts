@@ -14,11 +14,27 @@ export const gonderiKategorileri: { id: KategoriId; ad: string; kisa: string; re
   { id: 'uyari', ad: 'Yol / Trafik Uyarısı', kisa: 'Uyarı', renk: kategoriRenkleri.uyari, aciklama: 'Yoldaki tehlike, kaza, radar, yol çalışması gibi herkesin bilmesi gereken durumlar.' },
   { id: 'surus', ad: 'Sürüş Arkadaşı', kisa: 'Sürüş', renk: kategoriRenkleri.surus, aciklama: 'Birlikte sürmek için buluşma kur; haritada görünür, katılmak isteyenler sana istek gönderir.' },
   { id: 'geyik', ad: 'Sohbet', kisa: 'Sohbet', renk: kategoriRenkleri.geyik, aciklama: 'Muhabbet, paylaşım, derdini anlatma. Motor üzerine rahat sohbet.' },
-  { id: 'yolcu', ad: 'Yolcu', kisa: 'Yolcu', renk: kategoriRenkleri.yolcu, aciklama: 'Motorun arkasında yolcu almak ya da bir sürüşte yolcu olmak için ilan aç; istek gelince onaylarsan sohbet açılır.' },
+  { id: 'yolcu', ad: 'Artçı', kisa: 'Artçı', renk: kategoriRenkleri.yolcu, aciklama: 'Motorun arkasında artçı almak ya da bir sürüşte artçı olmak için ilan aç; istek gelince onaylarsan sohbet açılır.' },
   { id: 'teknik', ad: 'Teknik Soru', kisa: 'Teknik', renk: kategoriRenkleri.teknik, aciklama: 'Bakım, arıza, aksesuar gibi motoruna dair sorular; toplulukta deneyimli sürücüler yanıtlar.' },
 ];
 
-export type Yorum = { yazar: string; metin: string; /** Yazarın profil kimliği; varsa isme dokununca profile gidilir. */ yazarId?: string };
+export type Yorum = {
+  /** Sunucudaki kimlik (düzenleme ve silme için). */
+  id?: string;
+  yazar: string;
+  metin: string;
+  /** Yazarın profil kimliği; varsa isme dokununca profile gidilir. */
+  yazarId?: string;
+  /** Yazılma zamanı (ISO). */
+  zaman?: string;
+  avatarUrl?: string;
+  /** Yazarın kullanıcı adı (yanıtlarken @etiket için). */
+  kullanici?: string;
+  /** Yorumcunun motoru (kısa model adı). */
+  motor?: string;
+  /** Yazıldıktan sonra düzenlendi. */
+  duzenlendi?: boolean;
+};
 
 export type Gonderi = {
   id: string;

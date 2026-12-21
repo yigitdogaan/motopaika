@@ -29,6 +29,11 @@ export const palette = {
     warning: '#FFB800',
     danger: '#FF5A4F',
     info: '#4DA3FF',
+    /** Yeni tasarım: kart zemini, kart içindeki blok ve ince ayırıcı. */
+    kart: '#1C1C1C',
+    kartIc: '#252525',
+    ayirac: '#262626',
+    kirmizi: '#FF5A36',
   },
   light: {
     primary: '#C28600',
@@ -56,6 +61,10 @@ export const palette = {
     warning: '#8A6400',
     danger: '#C62828',
     info: '#1D6FD1',
+    kart: '#F4F5F7',
+    kartIc: '#E9EBEF',
+    ayirac: '#E2E4E8',
+    kirmizi: '#E0461F',
   },
 } as const;
 

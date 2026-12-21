@@ -1,11 +1,16 @@
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Ikon } from '@/components/ikon';
+import { AltSayfa, Bolum, EkranBasligi, EtiketliAlan } from '@/components/ekran';
+import { Avatar } from '@/components/ui/avatar';
+import { Dugme, Hap } from '@/components/yol-ui';
+import { sesCal, sesDurdur, useSes } from '@/lib/ses';
 import {
   sikayetKaldir,
+  sikayetMedyaAdresi,
   sikayetReddet,
   sikayetUstlen,
   sikayetUyar,
@@ -16,35 +21,42 @@ import {
   type SikayetDetayi,
   type SikayetTuru,
 } from '@/lib/yonetim-takip';
-import { radius, spacing, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 const NEDENLER = ['Spam / reklam', 'Hakaret / nefret söylemi', 'Dolandırıcılık', 'Çocuk güvenliği', 'Uygunsuz içerik', 'Tehlikeli / yanıltıcı bilgi', 'Kişisel veri paylaşımı', 'Diğer'];
 
-const tarih = (iso: string) => new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
-
-function Bolum({ baslik, children }: { baslik: string; children: React.ReactNode }) {
-  const c = useTheme();
-  return (
-    <View style={styles.bolum}>
-      <Text style={[styles.bolumBaslik, { color: c.textMuted }]}>{baslik}</Text>
-      <View style={[styles.kutu, { backgroundColor: c.surface }]}>{children}</View>
-    </View>
-  );
-}
 
 function Satir({ ad, deger, renk, ilk, onPress }: { ad: string; deger: string; renk?: string; ilk?: boolean; onPress?: () => void }) {
   const c = useTheme();
   return (
-    <View style={[styles.satir, !ilk && { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
+    <View style={[styles.satir, !ilk && { borderTopColor: c.ayirac, borderTopWidth: 1 }]}>
       <Text style={[styles.satirAd, { color: c.textMuted }]}>{ad}</Text>
-      <Text
-        onPress={onPress}
-        accessibilityRole={onPress ? 'link' : undefined}
-        style={[styles.satirDeger, { color: onPress ? c.primary : (renk ?? c.text) }]}>
+      <Text onPress={onPress} accessibilityRole={onPress ? 'link' : undefined} style={[styles.satirDeger, { color: onPress ? c.primary : (renk ?? c.text) }]}>
         {deger}
       </Text>
     </View>
   );
+}
+
+/** Şikâyet edilen mesajdaki fotoğraf ya da ses. Fotoğraf istenmeden görünmesin diye dokununca açılır. */
+function SikayetMedyasi({ id, tur, kova, yol }: { id: string; tur?: string; kova: string; yol: string }) {
+  const c = useTheme();
+  const ses = useSes();
+  const [adres, setAdres] = useState<string | null>(null);
+  useEffect(() => sesDurdur, []);
+  const sesMi = tur === 'audio';
+  const caliyor = sesMi && ses.id === id && ses.caliyor;
+  const ac = async () => {
+    if (sesMi) {
+      if (!(await sesCal(id, () => sikayetMedyaAdresi(kova, yol)))) Alert.alert('Ses açılamadı', 'Dosya silinmiş ya da şikâyet kapanmış olabilir.');
+      return;
+    }
+    const a = await sikayetMedyaAdresi(kova, yol);
+    if (a) setAdres(a);
+    else Alert.alert('Fotoğraf açılamadı', 'Dosya silinmiş ya da şikâyet kapanmış olabilir.');
+  };
+  if (adres) return <Image source={{ uri: adres }} style={styles.medya} contentFit="contain" cachePolicy="none" accessibilityLabel="Şikâyet edilen fotoğraf" />;
+  return <Dugme etiket={sesMi ? (caliyor ? 'Duraklat' : 'Sesi dinle') : 'Fotoğrafı göster'} ikon={sesMi ? (caliyor ? 'duraklat' : 'oynat') : 'goz'} tur="koyu" boy="kucuk" onPress={ac} style={{ alignSelf: 'flex-start', marginTop: 10 }} />;
 }
 
 /** Şikâyet ayrıntısı: içerik, şikâyet nedenleri ve yazarın geçmişi tek ekranda; Reddet · Uyar · Kaldır. */
@@ -90,7 +102,7 @@ export default function YonetimDetay() {
     else Alert.alert('Profil bulunamadı', 'Bu kullanıcı silinmiş olabilir.');
   };
 
-  const kaldirilabilir = tur === 'gonderi' && d && !d.icerik.kaldirildi;
+  const kaldirilabilir = tur !== 'profil' && d && !d.icerik.kaldirildi;
   const baskin = d ? Object.entries(d.sikayetler.reduce<Record<string, number>>((a, s) => ({ ...a, [s.neden]: (a[s.neden] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
 
   const panelAc = (p: 'uyar' | 'kaldir') => {
@@ -114,7 +126,7 @@ export default function YonetimDetay() {
   const reddet = () => bitir('Şikâyet reddedildi', () => sikayetReddet(tur, id));
   const onayla = () => {
     const metin = (neden === 'Diğer' && not.trim() ? not.trim() : neden).slice(0, 300);
-    if (panel === 'kaldir') return bitir('Gönderi kaldırıldı', () => sikayetKaldir(id, metin));
+    if (panel === 'kaldir') return bitir(tur === 'mesaj' ? 'Mesaj kaldırıldı' : 'Gönderi kaldırıldı', () => sikayetKaldir(tur, id, metin));
     return bitir('Uyarı gönderildi', () => sikayetUyar(tur, id, metin));
   };
 
@@ -128,173 +140,177 @@ export default function YonetimDetay() {
 
   const ustlenen = d?.ustlenen;
 
+  // Nedenler gruplanır: aynı nedenden kaç şikâyet, ilk notuyla.
+  const gruplar = d
+    ? Object.values(
+        d.sikayetler.reduce<Record<string, { neden: string; sayi: number; not: string | null }>>((a, s) => {
+          const g = a[s.neden] ?? { neden: s.neden, sayi: 0, not: null };
+          g.sayi += 1;
+          if (!g.not && s.not) g.not = s.not;
+          return { ...a, [s.neden]: g };
+        }, {}),
+      ).sort((x, y) => y.sayi - x.sayi)
+    : [];
+  const acil = !!baskin && ['Hakaret / nefret söylemi', 'Çocuk güvenliği'].includes(baskin);
+  const ilkZaman = d?.sikayetler.reduce<string | null>((t, s) => (!t || s.zaman < t ? s.zaman : t), null);
+  const notGerekli = neden === 'Diğer' && not.trim().length < 3;
+
   return (
     <View style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <View style={[styles.ust, { borderBottomColor: c.border, paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Geri">
-          <Ikon ad="kapat" boyut={22} renk={c.text} />
-        </Pressable>
-        <Text style={[styles.baslik, { color: c.text }]}>Şikâyet</Text>
-        <Ikon ad="kalkan" boyut={22} renk={c.primary} />
-      </View>
+      <EkranBasligi
+        baslik="Şikâyet"
+        tur="kucuk"
+        geri
+        sag={
+          ilkZaman ? (
+            <View style={[styles.durumHap, { backgroundColor: `${c.kirmizi}1F` }]}>
+              <Text style={[styles.durumYazi, { color: c.kirmizi }]}>{`Açık · ${beklemeMetni(ilkZaman)}`}</Text>
+            </View>
+          ) : undefined
+        }
+      />
 
       {!d ? (
         <View style={styles.orta}>{hata ? <Text style={{ color: c.textMuted }}>Yüklenemedi. Geri dönüp tekrar dene.</Text> : <ActivityIndicator color={c.primary} />}</View>
       ) : (
-        <ScrollView contentContainerStyle={[styles.icerik, { paddingBottom: insets.bottom + spacing.xxl }]} keyboardShouldPersistTaps="handled">
-          {ustlenen ? (
-            <View style={[styles.bak, { borderColor: c.primary }]}>
-              <Text style={[styles.bakYazi, { color: c.primary }]}>{ustlenen.ben ? 'Sen bakıyorsun' : `${ustlenen.ad} bakıyor`}</Text>
-              {ustlenen.ben ? (
-                <Pressable onPress={birak} hitSlop={10} accessibilityRole="button" accessibilityLabel="Bırak">
-                  <Text style={[styles.bakYazi, { color: c.primary }]}>Bırak</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
+        <>
+          <ScrollView contentContainerStyle={[styles.icerik, { paddingBottom: 30 }]} keyboardShouldPersistTaps="handled">
+            {ustlenen ? (
+              <View style={styles.bak}>
+                <Text style={[styles.bakYazi, { color: c.primary }]}>{ustlenen.ben ? 'Sen bakıyorsun' : `${ustlenen.ad} bakıyor`}</Text>
+                {ustlenen.ben ? (
+                  <Pressable onPress={birak} hitSlop={10} accessibilityRole="button" accessibilityLabel="Bırak">
+                    <Text style={[styles.bakYazi, { color: c.textMuted }]}>Bırak</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
-          <Bolum baslik="İÇERİK">
-            {d.icerik.kaldirildi ? <Text style={[styles.gizli, { color: c.danger }]}>Gizli{d.icerik.kaldirmaNedeni ? ` · ${d.icerik.kaldirmaNedeni}` : ''}</Text> : null}
-            <Text style={[styles.icerikMetin, { color: c.text }]}>{d.icerik.metin?.trim() ? d.icerik.metin : tur === 'profil' ? 'Biyografi boş.' : 'Fotoğraflı gönderi.'}</Text>
-            <Text style={[styles.icerikAlt, { color: c.textMuted }]}>
-              {[d.icerik.kategori, d.icerik.yer, d.icerik.foto ? 'fotoğraflı' : null, d.icerik.anonim ? 'anonim' : null, tarih(d.icerik.tarih)].filter(Boolean).join(' · ')}
-            </Text>
-          </Bolum>
-
-          <Bolum baslik={`ŞİKÂYETLER (${d.sikayetler.length})`}>
-            {d.sikayetler.map((s, i) => (
-              <View key={`${s.kullanici}-${i}`} style={[styles.sikayet, i > 0 && { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
-                <View style={styles.sikayetUst}>
-                  <Text style={[styles.sikayetNeden, { color: c.danger }]}>{s.neden}</Text>
-                  <Text style={[styles.icerikAlt, { color: c.textMuted }]}>
-                    <Text
-                      onPress={() => kullaniciProfilineGit(s.kullanici)}
-                      accessibilityRole="link"
-                      accessibilityLabel={`Şikâyet eden ${s.kullanici} profilini aç`}
-                      style={{ color: c.primary, fontWeight: '700' }}>
-                      @{s.kullanici}
-                    </Text>
-                    {` · ${beklemeMetni(s.zaman)} önce`}
+            <View style={[styles.kart, { backgroundColor: c.kart }]}>
+              <View style={styles.kartUst}>
+                <View style={[styles.nokta, { backgroundColor: acil ? c.kirmizi : c.primary }]} />
+                <Text style={[styles.kartBaslik, { color: c.text }]} numberOfLines={1}>{`${acil ? 'Acil · ' : ''}${baskin ?? 'Şikâyet'}`}</Text>
+                <Text style={[styles.kartSag, { color: c.textMuted }]}>{`${d.sikayetler.length} şikâyet`}</Text>
+              </View>
+              <Pressable onPress={() => profileGit(d.yazar.id)} accessibilityRole="button" style={styles.yazar}>
+                <Avatar name={d.yazar.kullanici} size={34} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.yazarAd, { color: c.text }]}>{`@${d.yazar.kullanici}`}</Text>
+                  <Text style={[styles.yazarAlt, { color: c.textMuted }]} numberOfLines={1}>
+                    {[tur === 'gonderi' ? 'Gönderi' : tur === 'mesaj' ? (d.icerik.yer ?? 'Mesaj') : 'Profil', d.icerik.kategori, `${beklemeMetni(d.icerik.tarih)} önce`].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
-                {s.not ? <Text style={[styles.not, { color: c.text }]}>{s.not}</Text> : null}
+              </Pressable>
+              <View style={[styles.alinti, { borderLeftColor: acil ? c.kirmizi : c.primary }]}>
+                {d.icerik.kaldirildi ? <Text style={[styles.gizli, { color: c.kirmizi }]}>{`Gizli${d.icerik.kaldirmaNedeni ? ` · ${d.icerik.kaldirmaNedeni}` : ''}`}</Text> : null}
+                <Text style={[styles.alintiYazi, { color: c.text }]}>{d.icerik.metin?.trim() ? `“${d.icerik.metin.trim()}”` : tur === 'profil' ? 'Biyografi boş.' : 'Fotoğraflı gönderi.'}</Text>
               </View>
-            ))}
-          </Bolum>
-
-          <Bolum baslik="YAZAR">
-            <Satir ilk ad="Kullanıcı" deger={`@${d.yazar.kullanici}`} onPress={() => profileGit(d.yazar.id)} />
-            <Satir ad="Üyelik" deger={beklemeMetni(d.yazar.uyelik)} />
-            <Satir ad="Gönderi" deger={String(d.yazar.gonderi)} />
-            <Satir ad="Kaldırılan gönderi" deger={String(d.yazar.kaldirilan)} renk={d.yazar.kaldirilan ? c.danger : undefined} />
-            <Satir ad="Aldığı şikâyet" deger={String(d.yazar.sikayetAlinan)} />
-            <Satir ad="Önceki yaptırım" deger={d.yazar.yaptirim ? String(d.yazar.yaptirim) : 'Yok'} renk={d.yazar.yaptirim ? c.danger : undefined} />
-            {d.yazar.kisitli ? <Satir ad="Durum" deger="Hesap kısıtlı" renk={c.danger} /> : null}
-          </Bolum>
-
-          {panel ? (
-            <View style={[styles.panel, { backgroundColor: c.surface, borderColor: panel === 'kaldir' ? c.danger : c.primary }]}>
-              <Text style={[styles.panelBaslik, { color: c.text }]}>{panel === 'kaldir' ? 'Gönderiyi kaldır' : 'Yazarı uyar'}</Text>
-              <Text style={[styles.icerikAlt, { color: c.textMuted }]}>Neden{panel === 'kaldir' ? ' (yazara gösterilir)' : ' (uyarıda yazara gösterilir)'}</Text>
-              <View style={styles.cipler}>
-                {NEDENLER.map((n) => (
-                  <Pressable
-                    key={n}
-                    onPress={() => setNeden(n)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: neden === n }}
-                    style={[styles.cip, { borderColor: neden === n ? c.primary : c.border, backgroundColor: neden === n ? c.primary : c.surfaceAlt }]}>
-                    <Text style={{ color: neden === n ? c.onPrimary : c.text, fontSize: 12.5, fontWeight: '700' }}>{n}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {neden === 'Diğer' ? (
-                <TextInput
-                  value={not}
-                  onChangeText={setNot}
-                  placeholder="Kısa açıklama (en az 3 karakter)"
-                  placeholderTextColor={c.textMuted}
-                  maxLength={200}
-                  style={[styles.girdi, { color: c.text, borderColor: c.border, backgroundColor: c.surfaceAlt }]}
-                />
-              ) : null}
-              <View style={styles.eylemler}>
-                <Pressable onPress={() => setPanel(null)} style={[styles.eylem, { borderColor: c.border, backgroundColor: c.surfaceAlt }]} accessibilityRole="button">
-                  <Text style={[styles.eylemYazi, { color: c.text }]}>Vazgeç</Text>
-                </Pressable>
-                <Pressable
-                  onPress={onayla}
-                  disabled={calisiyor || (neden === 'Diğer' && not.trim().length < 3)}
-                  accessibilityRole="button"
-                  style={[styles.eylem, { flex: 2, borderColor: panel === 'kaldir' ? c.danger : c.primary, backgroundColor: panel === 'kaldir' ? c.danger : c.primary, opacity: calisiyor || (neden === 'Diğer' && not.trim().length < 3) ? 0.5 : 1 }]}>
-                  <Text style={[styles.eylemYazi, { color: panel === 'kaldir' ? c.onAccent : c.onPrimary }]}>{panel === 'kaldir' ? 'Kaldır' : 'Uyarı gönder'}</Text>
-                </Pressable>
-              </View>
+              {tur === 'mesaj' && d.icerik.medya && d.icerik.kova ? <SikayetMedyasi id={id} tur={d.icerik.mesaj_turu} kova={d.icerik.kova} yol={d.icerik.medya} /> : null}
             </View>
-          ) : (
-            <>
-              <View style={styles.eylemler}>
-                <Pressable onPress={reddet} disabled={calisiyor} accessibilityRole="button" style={[styles.eylem, { borderColor: c.border, backgroundColor: c.surface }]}>
-                  <Text style={[styles.eylemYazi, { color: c.text }]}>Reddet</Text>
+
+            <Bolum baslik="Şikâyet nedenleri" style={{ marginTop: 20, marginBottom: 8 }} />
+            <View style={{ gap: 8 }}>
+              {gruplar.map((g) => (
+                <View key={g.neden} style={[styles.neden, { backgroundColor: c.kart }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.nedenAd, { color: c.text }]}>{g.neden}</Text>
+                    <Text style={[styles.nedenAlt, { color: c.textMuted }]} numberOfLines={2}>{`${g.sayi} kişi${g.not ? ` · “${g.not}”` : ''}`}</Text>
+                  </View>
+                  {g.sayi > 1 ? <Text style={[styles.nedenSayi, { color: c.kirmizi }]}>{`×${g.sayi}`}</Text> : null}
+                </View>
+              ))}
+            </View>
+            <View style={styles.sikayetciler}>
+              {d.sikayetler.map((s, i) => (
+                <Text key={`${s.kullanici}-${i}`} onPress={() => kullaniciProfilineGit(s.kullanici)} style={[styles.sikayetci, { color: c.textMuted }]}>
+                  <Text style={{ color: c.primary, fontWeight: '600' }}>{`@${s.kullanici}`}</Text>
+                  {` · ${beklemeMetni(s.zaman)} önce`}
+                </Text>
+              ))}
+            </View>
+
+            <Bolum baslik="Yazarın geçmişi" style={{ marginTop: 20, marginBottom: 8 }} />
+            <View style={[styles.kart, { backgroundColor: c.kart, paddingVertical: 2 }]}>
+              <Satir ilk ad="Üyelik" deger={beklemeMetni(d.yazar.uyelik)} />
+              <Satir ad="Gönderi" deger={String(d.yazar.gonderi)} />
+              <Satir ad="Kaldırılan" deger={String(d.yazar.kaldirilan)} renk={d.yazar.kaldirilan ? c.kirmizi : undefined} />
+              <Satir ad="Aldığı şikâyet" deger={String(d.yazar.sikayetAlinan)} />
+              <Satir ad="Önceki yaptırım" deger={d.yazar.yaptirim ? String(d.yazar.yaptirim) : 'Yok'} renk={d.yazar.yaptirim ? c.kirmizi : undefined} />
+              {d.yazar.kisitli ? <Satir ad="Durum" deger="Hesap kısıtlı" renk={c.kirmizi} /> : null}
+            </View>
+            <View style={styles.baglar}>
+              <Pressable onPress={() => profileGit(d.yazar.id)} accessibilityRole="button" hitSlop={8}>
+                <Text style={[styles.bag, { color: c.primary }]}>Yazarın profili</Text>
+              </Pressable>
+              {tur === 'gonderi' && !d.icerik.kaldirildi ? (
+                <Pressable onPress={() => router.push({ pathname: '/gonderi/[id]', params: { id } } as unknown as Href)} accessibilityRole="button" hitSlop={8}>
+                  <Text style={[styles.bag, { color: c.primary }]}>Gönderiyi aç</Text>
                 </Pressable>
-                <Pressable onPress={() => panelAc('uyar')} disabled={calisiyor} accessibilityRole="button" style={[styles.eylem, { borderColor: c.primary, backgroundColor: c.primary }]}>
-                  <Text style={[styles.eylemYazi, { color: c.onPrimary }]}>Uyar</Text>
-                </Pressable>
-                {kaldirilabilir ? (
-                  <Pressable onPress={() => panelAc('kaldir')} disabled={calisiyor} accessibilityRole="button" style={[styles.eylem, { borderColor: c.danger, backgroundColor: c.danger }]}>
-                    <Text style={[styles.eylemYazi, { color: c.onAccent }]}>Kaldır</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              <View style={styles.baglar}>
-                <Pressable onPress={() => router.push({ pathname: '/profil/[id]', params: { id: d.yazar.id } } as unknown as Href)} accessibilityRole="button" hitSlop={8}>
-                  <Text style={[styles.bag, { color: c.primary }]}>Yazarın profili</Text>
-                </Pressable>
-                {tur === 'gonderi' && !d.icerik.kaldirildi ? (
-                  <Pressable onPress={() => router.push({ pathname: '/gonderi/[id]', params: { id } } as unknown as Href)} accessibilityRole="button" hitSlop={8}>
-                    <Text style={[styles.bag, { color: c.primary }]}>Gönderiyi aç</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              <Text style={[styles.not2, { color: c.textMuted }]}>Yasaklama ve uzun askıya alma için web paneli</Text>
-            </>
-          )}
-        </ScrollView>
+              ) : null}
+            </View>
+            <Text style={[styles.not2, { color: c.textMuted }]}>Yasaklama ve uzun askıya alma için web paneli</Text>
+          </ScrollView>
+          <View style={[styles.eylemler, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
+            <Dugme etiket="Reddet" tur="koyu" boy="buyuk" onPress={reddet} pasif={calisiyor} style={{ flex: 1 }} />
+            <Dugme etiket="Uyar" tur="sariton" boy="buyuk" onPress={() => panelAc('uyar')} pasif={calisiyor} style={{ flex: 1 }} />
+            {kaldirilabilir ? <Dugme etiket="Kaldır" tur="kirmizi" boy="buyuk" onPress={() => panelAc('kaldir')} pasif={calisiyor} style={{ flex: 1 }} /> : null}
+          </View>
+        </>
       )}
+
+      <AltSayfa
+        gorunur={!!panel}
+        onKapat={() => setPanel(null)}
+        baslik={panel === 'kaldir' ? 'Gönderiyi kaldır' : 'Yazarı uyar'}
+        kapatSimgesi
+        altBilgi={<Dugme etiket={panel === 'kaldir' ? 'Kaldır' : 'Uyarı gönder'} tur={panel === 'kaldir' ? 'kirmizi' : 'dolu'} boy="buyuk" onPress={onayla} pasif={notGerekli} yukleniyor={calisiyor} />}>
+        <Text style={[styles.panelNot, { color: c.textMuted }]}>Neden yazara gösterilir.</Text>
+        <View style={styles.cipler}>
+          {NEDENLER.map((n) => (
+            <Hap key={n} etiket={n} secili={neden === n} onPress={() => setNeden(n)} renk={panel === 'kaldir' ? c.kirmizi : undefined} />
+          ))}
+        </View>
+        {neden === 'Diğer' ? (
+          <EtiketliAlan etiket="Kısa açıklama · en az 3 karakter" value={not} onChangeText={setNot} maxLength={200} style={{ backgroundColor: c.kartIc, marginTop: 12 }} />
+        ) : null}
+      </AltSayfa>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  medya: { width: '100%', height: 260, borderRadius: 12, marginTop: 10, backgroundColor: '#000000' },
   ekran: { flex: 1 },
-  ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
-  baslik: { fontSize: 17, fontWeight: '800' },
   orta: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  icerik: { padding: spacing.lg, gap: spacing.lg },
-  bak: { borderWidth: 1, borderRadius: radius.md, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, flexDirection: 'row', justifyContent: 'space-between' },
+  durumHap: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
+  durumYazi: { fontSize: 12, fontWeight: '800' },
+  icerik: { paddingHorizontal: 16, paddingTop: 6 },
+  bak: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8, marginHorizontal: 4 },
   bakYazi: { fontSize: 13, fontWeight: '700' },
-  bolum: { gap: 6 },
-  bolumBaslik: { fontSize: 11, fontWeight: '800', letterSpacing: 1.5, marginLeft: 2 },
-  kutu: { borderRadius: radius.md, padding: spacing.md },
-  gizli: { fontSize: 12, fontWeight: '800', marginBottom: 6 },
-  icerikMetin: { fontSize: 14.5, lineHeight: 21 },
-  icerikAlt: { fontSize: 12, marginTop: 6 },
-  sikayet: { paddingVertical: spacing.sm },
-  sikayetUst: { gap: 2 },
-  sikayetNeden: { fontSize: 13.5, fontWeight: '800' },
-  not: { fontSize: 13.5, lineHeight: 19, marginTop: 4 },
-  satir: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7 },
-  satirAd: { fontSize: 13 },
-  satirDeger: { fontSize: 13, fontWeight: '700' },
-  eylemler: { flexDirection: 'row', gap: spacing.sm },
-  eylem: { flex: 1, borderWidth: 1.5, borderRadius: radius.md, paddingVertical: 13, alignItems: 'center' },
-  eylemYazi: { fontSize: 14, fontWeight: '800' },
-  baglar: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xl },
-  bag: { fontSize: 13.5, fontWeight: '700' },
-  not2: { fontSize: 12, textAlign: 'center' },
-  panel: { borderWidth: 1.5, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  panelBaslik: { fontSize: 16, fontWeight: '800' },
-  cipler: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  cip: { borderWidth: 1.5, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 7 },
-  girdi: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 14 },
+  kart: { borderRadius: 18, padding: 14 },
+  kartUst: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nokta: { width: 7, height: 7, borderRadius: 4 },
+  kartBaslik: { flex: 1, fontSize: 14.5, fontWeight: '700' },
+  kartSag: { fontSize: 12.5 },
+  yazar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  yazarAd: { fontSize: 15, fontWeight: '700' },
+  yazarAlt: { fontSize: 12.5, marginTop: 1 },
+  alinti: { borderLeftWidth: 3, paddingLeft: 12, marginTop: 12 },
+  alintiYazi: { fontSize: 16, lineHeight: 23 },
+  gizli: { fontSize: 12, fontWeight: '800', marginBottom: 4 },
+  neden: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, padding: 14 },
+  nedenAd: { fontSize: 15, fontWeight: '700' },
+  nedenAlt: { fontSize: 12.5, marginTop: 2 },
+  nedenSayi: { fontSize: 16, fontWeight: '800' },
+  sikayetciler: { gap: 4, marginTop: 10, marginHorizontal: 4 },
+  sikayetci: { fontSize: 12.5 },
+  satir: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 46, paddingHorizontal: 2 },
+  satirAd: { fontSize: 14.5 },
+  satirDeger: { fontSize: 14.5, fontWeight: '700' },
+  baglar: { flexDirection: 'row', justifyContent: 'center', gap: 28, marginTop: 18 },
+  bag: { fontSize: 14, fontWeight: '700' },
+  not2: { fontSize: 12, textAlign: 'center', marginTop: 10 },
+  eylemler: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 10 },
+  panelNot: { fontSize: 13, marginBottom: 10 },
+  cipler: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

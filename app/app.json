@@ -2,7 +2,7 @@
   "expo": {
     "name": "Roteri",
     "slug": "motopaika",
-    "version": "1.0.1",
+    "version": "1.0.5",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -16,7 +16,10 @@
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "associatedDomains": [
+        "applinks:roteri.app"
+      ]
     },
     "android": {
       "package": "app.roteri.mobil",
@@ -25,7 +28,29 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "roteri.app",
+              "pathPrefix": "/g/"
+            },
+            {
+              "scheme": "https",
+              "host": "roteri.app",
+              "pathPrefix": "/p/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "output": "single",
@@ -52,7 +77,15 @@
         {
           "photosPermission": "Roteri, gönderilerine, profiline ve motorlarına fotoğraf eklemen için fotoğraf arşivine erişir.",
           "cameraPermission": "Roteri, sohbette ve motorlarına fotoğraf çekip eklemen için kamerayı kullanır.",
-          "microphonePermission": false
+          "microphonePermission": "Roteri, sohbette sesli mesaj kaydetmen için mikrofonu kullanır."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Roteri, sohbette sesli mesaj kaydetmen için mikrofonu kullanır.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ],
       "expo-notifications",
@@ -70,7 +103,7 @@
     },
     "updates": {
       "url": "https://u.expo.dev/f4de9c95-58f1-45ab-8ed5-33e34754da24",
-      "enabled": false
+      "enabled": true
     },
     "description": "Roteri, motosiklet sürücülerinin yol uyarısı, sürüş buluşması, teknik soru ve sohbet için bir araya geldiği topluluk uygulaması."
   }

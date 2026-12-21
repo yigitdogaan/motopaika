@@ -1,5 +1,5 @@
 {
-  "guncelleme": "Kasım 2026",
+  "guncelleme": "Aralık 2026",
   "iletisim": "Sorularını ve taleplerini destek@roteri.app adresine yazabilirsin.",
   "kosullar": {
     "baslik": "Kullanım Koşulları",
@@ -49,7 +49,7 @@
     "bolumler": [
       {
         "baslik": "1. Topladığımız veriler",
-        "metin": "Hesap bilgileri: e-posta adresin, kullanıcı adın ve (Apple veya Google ile giriş yaparsan) bu hizmetlerin paylaştığı ad ve e-posta bilgisi. Profil bilgileri: görünen ad, biyografi, şehir ve profil fotoğrafın. Garaj: eklediğin motorların marka, model, yıl, kilometre, takma ad ve fotoğrafları. İçerik: gönderilerin, yorumların, selamların, sürüş katılma isteklerin ve mesajların. Konum: izin verirsen cihazının konumu ve gönderine eklediğin yer. Bildirim: anlık bildirim jetonu ve platform bilgisi. Teknik: uygulamanın çalışması için gereken temel cihaz ve hata bilgileri."
+        "metin": "Hesap bilgileri: e-posta adresin, kullanıcı adın ve (Apple veya Google ile giriş yaparsan) bu hizmetlerin paylaştığı ad ve e-posta bilgisi. Profil bilgileri: görünen ad, biyografi, şehir ve profil fotoğrafın. Garaj: eklediğin motorların marka, model, yıl, kilometre, takma ad ve fotoğrafları. İçerik: gönderilerin, yorumların, selamların, sürüş katılma isteklerin ve mesajların (yazı, fotoğraf, konum ve ses kaydı). Mikrofon: yalnızca sesli mesaj kaydederken kullanılır; kaydettiğin ses, gönderdiğin sohbete iletilir. Konum: izin verirsen cihazının konumu ve gönderine eklediğin yer. Bildirim: anlık bildirim jetonu ve platform bilgisi. Teknik: uygulamanın çalışması için gereken temel cihaz ve hata bilgileri. Gruplar: kurduğun ya da üyesi olduğun grupların adı, etiketi, fotoğrafı ve açıklaması, gruptaki rolün ve grup sohbetindeki mesajların."
       },
       {
         "baslik": "2. Verileri neden kullanıyoruz",
@@ -61,11 +61,11 @@
       },
       {
         "baslik": "4. Verilerin paylaşımı",
-        "metin": "Profilin, gönderilerin, yorumların ve garajın diğer kullanıcılara görünür; anonim paylaşımlarda adın ve motorun gösterilmez. Mesajlar yalnızca sohbetin katılımcılarına görünür. Verilerin; uygulamanın çalışması için kullandığımız altyapı hizmetlerinde (veri tabanı ve kimlik doğrulama, dosya depolama, anlık bildirim, harita ve adres çözümleme hizmetleri, uygulama hatalarını izleme hizmeti) işlenir. Yasal bir yükümlülük olmadıkça verilerini üçüncü kişilere satmaz veya reklam amacıyla paylaşmayız."
+        "metin": "Profilin, gönderilerin, yorumların ve garajın diğer kullanıcılara görünür; anonim paylaşımlarda adın ve motorun gösterilmez. Mesajlar yalnızca sohbetin katılımcılarına görünür; bir mesaj şikâyet edilirse yalnızca o mesajın içeriği inceleme için yönetim ekibine açılır. Paylaşılan fotoğraflar (tek seferlik olanlar dahil) kötüye kullanımı önlemek için otomatik denetimden geçer. Bir gönderinin bağlantısı paylaşıldığında, bağlantıyı açan herkes gönderinin türünü ve metninin başını görebilir; yazanın adı, fotoğraf ve konum görünmez. Verilerin; uygulamanın çalışması için kullandığımız altyapı hizmetlerinde (veri tabanı ve kimlik doğrulama, dosya depolama, anlık bildirim, harita ve adres çözümleme hizmetleri, uygulama hatalarını izleme hizmeti) işlenir. Yasal bir yükümlülük olmadıkça verilerini üçüncü kişilere satmaz veya reklam amacıyla paylaşmayız. Üyesi olduğun gruplar profilinde, görünen grubunun etiketi adının yanında diğer kullanıcılara görünür; anonim paylaşımlarda görünmez. Aktif bir grubun adı, etiketi, fotoğrafı, şehri, açıklaması ve üye sayısı grup bağlantısının sayfasında (roteri.app/g/ETİKET) giriş yapmayanlara da görünür; üye listesi görünmez. Uygulamayı Android'de bir grup bağlantısından indirdiysen Google Play'in ilettiği grup etiketi yalnızca o grubu açmak için cihazında kullanılır."
       },
       {
         "baslik": "5. Saklama ve silme",
-        "metin": "Verilerini hesabın açık olduğu sürece saklarız. Ayarlar > Oturum > Hesabımı sil ile hesabını sildiğinde profilin, gönderilerin, yorumların, mesajların ve motorların kalıcı olarak silinir."
+        "metin": "Verilerini hesabın açık olduğu sürece saklarız. Tek seferlik fotoğraflar, alıcılar açtıktan sonra ya da en geç 15 gün içinde sunucudan silinir. Şikâyet edilen içerik, inceleme bitene kadar saklanır. Ayarlar > Oturum > Hesabımı sil ile hesabını sildiğinde profilin, gönderilerin, yorumların, mesajların ve motorların kalıcı olarak silinir."
       },
       {
         "baslik": "6. Hakların",

@@ -9,7 +9,7 @@ export type HaritaTuru = 'uyari' | 'yolcu' | 'surus';
 
 const TURLER: { id: HaritaTuru; ad: string; aciklama: string }[] = [
   { id: 'uyari', ad: 'Uyarı', aciklama: 'Polis, kaza, yol çalışması' },
-  { id: 'yolcu', ad: 'Yolcu', aciklama: 'Yolcu arayan ve yolculuk arayanlar' },
+  { id: 'yolcu', ad: 'Yolcu', aciklama: 'Artçı arayanlar ve artçı olmak isteyenler' },
   { id: 'surus', ad: 'Sürüş', aciklama: 'Birlikte sürüş buluşmaları' },
 ];
 

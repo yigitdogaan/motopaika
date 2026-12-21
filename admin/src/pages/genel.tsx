@@ -1,5 +1,5 @@
 import { rpc } from '../api';
-import { kategori } from '../format';
+import { goreli, kategori } from '../format';
 import { baglanti } from '../router';
 import { CizgiGrafik, Halka, HataKutusu, Istatistik, SayfaBasligi, Yukleniyor, YatayCubuklar, useYukle } from '../ui';
 
@@ -12,6 +12,9 @@ const RENKLER = ['#ffb800', '#5aa9ff', '#3ecf8e', '#ff5c5c', '#b58cff', '#ff8fb1
 export function Genel() {
   const s = useYukle(() => rpc<Stats>('admin_stats'), []);
   const g = useYukle(() => rpc<Gun[]>('admin_daily', { p_days: 14 }), []);
+  const gr = useYukle(() => rpc<{ basvuru: number; degisiklik: number; sikayet: number; en_eski: string | null }[]>('admin_grup_sayilar'), []);
+  const grup = gr.veri?.[0];
+  const grupBekleyen = (grup?.basvuru ?? 0) + (grup?.degisiklik ?? 0);
   if (s.hata) return <HataKutusu m={s.hata} yeniden={s.yenile} />;
   if (!s.veri) return <Yukleniyor />;
   const d = s.veri;
@@ -23,6 +26,11 @@ export function Genel() {
       {d.reports_open > 0 && (
         <a href={baglanti('/sikayetler')} className="duyuru warning row" style={{ marginBottom: 14 }}>
           <b>{d.reports_open} gönderi</b> inceleme bekliyor. <span className="right" style={{ color: 'var(--accent)', fontWeight: 600 }}>Şikâyetlere git →</span>
+        </a>
+      )}
+      {grupBekleyen > 0 && (
+        <a href={baglanti('/gruplar')} className="duyuru info row" style={{ marginBottom: 14 }}>
+          <b>{grupBekleyen} grup başvurusu</b>&nbsp;bekliyor{grup?.en_eski ? ` · en eskisi ${goreli(grup.en_eski)}` : ''}. <span className="right" style={{ color: 'var(--accent)', fontWeight: 600 }}>Gruplara git →</span>
         </a>
       )}
       <div className="izgara g4">

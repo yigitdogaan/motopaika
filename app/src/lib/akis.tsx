@@ -1,5 +1,6 @@
 import { listeAnimasyonu } from '@/components/hareket';
 import { Alert } from 'react-native';
+import { duzenlemeHatasi } from './duzenleme';
 import { moderasyonUyarisi } from './moderasyon/uygula';
 import { hizUyarisi, kisitUyarisi } from './yonetim';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -16,10 +17,10 @@ import { zamanYazi } from './zaman';
 import { istekGeriAl, istekGonder, type IstekDurumu } from './sohbet';
 import { supabase } from './supabase';
 
-/** Yolcu ilanı: 'al' = motorcu yolcu arıyor, 'ol' = yolcu olmak isteyen motorcu arıyor. */
+/** Artçı ilanı: 'al' = motorcu yolcu arıyor, 'ol' = yolcu olmak isteyen motorcu arıyor. */
 export type YolcuTuru = 'al' | 'ol';
 
-/** Buluşma gönderileri (sürüş ve yolcu ilanı): katılma isteği alır, kabulde sohbet odası açılır, 12 saat sonra biter. */
+/** Buluşma gönderileri (sürüş ve artçı ilanı): katılma isteği alır, kabulde sohbet odası açılır, 12 saat sonra biter. */
 export const bulusmaMi = (kategori: string): boolean => kategori === 'surus' || kategori === 'yolcu';
 
 export type AkisGonderisi = Gonderi & {
@@ -41,9 +42,9 @@ export type AkisGonderisi = Gonderi & {
   baslangic?: string;
   /** Yol / trafik uyarısının türü (haritada simge olur). */
   uyariTuru?: UyariTuru;
-  /** Yolcu ilanının türü (yalnız 'yolcu' kategorisinde). */
+  /** Artçı ilanının türü (yalnız 'yolcu' kategorisinde). */
   yolcuTuru?: YolcuTuru;
-  /** Yolcu ilanında bir kişi kabul edilmiş (eşleşmiş): yeni istek alınmaz, haritadan kalkar. */
+  /** Artçı ilanında bir kişi kabul edilmiş (eşleşmiş): yeni istek alınmaz, haritadan kalkar. */
   yolcuEslesti?: boolean;
 };
 
@@ -73,7 +74,7 @@ export type YeniGonderi = {
   baslangic?: string;
   /** Yol / trafik uyarısı türü (yalnız 'uyari' kategorisinde). */
   uyariTuru?: UyariTuru;
-  /** Yolcu ilanı türü (yalnız 'yolcu' kategorisinde). */
+  /** Artçı ilanı türü (yalnız 'yolcu' kategorisinde). */
   yolcuTuru?: YolcuTuru;
   /** Telefondaki fotoğraf adresleri (yüklenir, en çok 4). */
   fotoUriler?: string[];
@@ -100,6 +101,10 @@ type Baglam = {
   geliyorumDegistir: (id: string) => void | Promise<void>;
   yorumlariYukle: (id: string) => Promise<void>;
   yorumEkle: (id: string, metin: string) => Promise<void>;
+  /** Kendi yorumunu (ilk 15 dakika) düzenler; başarılıysa true. */
+  yorumDuzenle: (postId: string, yorumId: string, metin: string) => Promise<boolean>;
+  /** Yorumu kalıcı siler (yazan ya da gönderinin sahibi); başarılıysa true. */
+  yorumSil: (postId: string, yorumId: string) => Promise<boolean>;
   /** Sürüş gönderisi başına benim katılma isteği durumum. */
   istekler: Record<string, IstekDurumu>;
   canli: { istek: number; mesaj: number };
@@ -120,7 +125,7 @@ type Baglam = {
 const AkisBaglami = createContext<Baglam | null>(null);
 
 /** Kartların kullandığı, kendisi nadiren değişen eylemler: liste verisi değişince kartlar bu yüzden yeniden çizilmez. */
-type Eylemler = Pick<Baglam, 'selamDegistir' | 'geliyorumDegistir' | 'yorumlariYukle' | 'yorumEkle' | 'istekGeriAl' | 'gonderiSil' | 'gonderiSikayet'>;
+type Eylemler = Pick<Baglam, 'selamDegistir' | 'geliyorumDegistir' | 'yorumlariYukle' | 'yorumEkle' | 'yorumDuzenle' | 'yorumSil' | 'istekGeriAl' | 'gonderiSil' | 'gonderiSikayet'>;
 const AkisEylemBaglami = createContext<Eylemler | null>(null);
 
 type Satir = {
@@ -219,6 +224,14 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     selamVerdi: r.saluted,
     geliyorumDedi: r.rsvped,
   };
+}
+
+/** Kimlikleri verilen gönderileri getirir (grup profilindeki Sürüşler sekmesi gibi akış dışı listeler için). */
+export async function gonderileriGetirIdIle(idler: string[]): Promise<AkisGonderisi[]> {
+  if (!supabase || !idler.length) return [];
+  const { data } = await supabase.from('feed_posts').select('*').in('id', idler.slice(0, 50));
+  const sira = new Map(idler.map((id, i) => [id, i]));
+  return ((data ?? []) as Satir[]).map((r) => satirdanGonderi(r, null)).sort((a, b) => (sira.get(a.id) ?? 0) - (sira.get(b.id) ?? 0));
 }
 
 /** Akış durumu tüm ekranlarda ortak: gönderi, selam, "Ben de geliyorum" ve yorumlar tek yerde tutulur. */
@@ -550,7 +563,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       if (supabase && uid) {
         const g = son.current.find((x) => x.id === id);
         if (g && pasifMi(g)) return;
-        // Sürüş ve yolcu ilanında "Ben de Geliyorum!" / "Yolcu ol" / "Yolcu al" = katılma isteği (sahibi kabul eder).
+        // Sürüş ve artçı ilanında "Ben de Geliyorum!" / "Artçı ol" / "Artçı al" = katılma isteği (sahibi kabul eder).
         if (g && bulusmaMi(g.kategori) && !g.benim) {
           const d = istekRef.current[id];
           if (d === 'accepted' || d === 'declined') return;
@@ -587,16 +600,48 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     [uid, istekGonderFn, istekGeriAlFn, gonderiSil, gonderiSikayet, konumum, konumNokta, konumGps],
   );
 
+  // Canlı silme olayı yalnız yorumun kimliğini taşır: hangi gönderiye ait olduğu buradan bulunur.
+  const yorumGonderisi = useRef(new Map<string, string>());
   const yorumlariYukle = useCallback(async (id: string) => {
     if (!supabase) return;
-    const { data } = await supabase
+    type YSatir = {
+      id: string;
+      body: string;
+      edited_at?: string | null;
+      created_at: string;
+      author_id: string | null;
+      profiles: { username: string; display_name: string | null; avatar_path?: string | null; motorcycles?: { model: string; created_at: string }[] | null } | null;
+    };
+    // Yorumcunun avatarı ve motoru da gelir; bu ek alanlar okunamazsa sade sorguya düşülür.
+    const ilk = await supabase
       .from('post_comments')
-      .select('body, created_at, author_id, profiles(username, display_name)')
+      .select('id, body, created_at, edited_at, author_id, profiles(username, display_name, avatar_path, motorcycles(model, created_at))')
       .eq('post_id', id)
       .order('created_at', { ascending: true });
-    const yorumlar = ((data ?? []) as unknown as { body: string; author_id: string | null; profiles: { username: string; display_name: string | null } | null }[]).map(
-      (y) => ({ yazar: y.profiles?.display_name ?? y.profiles?.username ?? 'Sürücü', metin: y.body, yazarId: y.author_id ?? undefined }),
-    );
+    let data: unknown[] | null = ilk.data;
+    if (ilk.error) {
+      const sade = await supabase
+        .from('post_comments')
+        .select('id, body, created_at, author_id, profiles(username, display_name)')
+        .eq('post_id', id)
+        .order('created_at', { ascending: true });
+      data = sade.data;
+    }
+    const yorumlar = ((data ?? []) as YSatir[]).map((y) => {
+      const motorlar = [...(y.profiles?.motorcycles ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      yorumGonderisi.current.set(y.id, id);
+      return {
+        id: y.id,
+        duzenlendi: !!y.edited_at,
+        yazar: y.profiles?.display_name ?? y.profiles?.username ?? 'Sürücü',
+        metin: y.body,
+        kullanici: y.profiles?.username,
+        yazarId: y.author_id ?? undefined,
+        zaman: y.created_at,
+        avatarUrl: avatarAdresi(y.profiles?.avatar_path),
+        motor: motorlar[0]?.model,
+      };
+    });
     setGonderiler((o) => o.map((g) => (g.id === id ? { ...g, yorumlar, yorumSayisi: yorumlar.length } : g)));
   }, []);
 
@@ -612,12 +657,45 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       }
       setGonderiler((o) =>
         o.map((g) =>
-          g.id === id ? { ...g, yorumlar: [...g.yorumlar, { yazar: ben.ad, metin: t, yazarId: uid }], yorumSayisi: g.yorumSayisi + 1 } : g,
+          g.id === id ? { ...g, yorumlar: [...g.yorumlar, { yazar: ben.ad, metin: t, yazarId: uid, zaman: new Date().toISOString() }], yorumSayisi: g.yorumSayisi + 1 } : g,
         ),
       );
     },
     [uid, yorumlariYukle],
   );
+
+  const yorumDuzenle = useCallback(
+    async (postId: string, yorumId: string, metin: string) => {
+      const t = metin.trim();
+      if (!t || !supabase) return false;
+      const { error } = await supabase.rpc('yorum_duzenle', { p_id: yorumId, p_body: t });
+      if (error) {
+        await duzenlemeHatasi(error, 'yorum');
+        return false;
+      }
+      setGonderiler((o) =>
+        o.map((g) => (g.id === postId ? { ...g, yorumlar: g.yorumlar.map((y) => (y.id === yorumId ? { ...y, metin: t, duzenlendi: true } : y)) } : g)),
+      );
+      return true;
+    },
+    [],
+  );
+
+  const yorumSil = useCallback(async (postId: string, yorumId: string) => {
+    if (!supabase) return false;
+    const { data, error } = await supabase.from('post_comments').delete().eq('id', yorumId).select('id');
+    if (error || !data?.length) {
+      if (error) await duzenlemeHatasi(error, 'yorum');
+      else Alert.alert('Silinemedi', 'Bu yorumu silme yetkin yok ya da yorum zaten silinmiş.');
+      await yorumlariYukle(postId);
+      return false;
+    }
+    yorumGonderisi.current.delete(yorumId);
+    setGonderiler((o) =>
+      o.map((g) => (g.id === postId ? { ...g, yorumlar: g.yorumlar.filter((y) => y.id !== yorumId), yorumSayisi: Math.max(0, g.yorumSayisi - 1) } : g)),
+    );
+    return true;
+  }, [yorumlariYukle]);
 
   // Anlık akış: yeni gönderi, selam, "geliyorum" ve yorumlar sayfa yenilemeden düşer.
   const yenileZamanlayici = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -638,7 +716,8 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'post_rsvps' }, yenileSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ride_requests' }, yenileSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'post_comments' }, (p) => {
-        const postId = ((p.new as { post_id?: string }).post_id ?? (p.old as { post_id?: string }).post_id) || undefined;
+        const eski = p.old as { id?: string; post_id?: string };
+        const postId = ((p.new as { post_id?: string }).post_id ?? eski.post_id ?? (eski.id ? yorumGonderisi.current.get(eski.id) : undefined)) || undefined;
         if (postId) yorumlariYukle(postId);
         else yenileSoon();
       })
@@ -663,6 +742,8 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       geliyorumDegistir,
       yorumlariYukle,
       yorumEkle,
+      yorumDuzenle,
+      yorumSil,
       istekler,
       canli,
       istekGonder: istekGonderFn,
@@ -673,11 +754,11 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       konumNokta,
       konumGps,
     }),
-    [gonderiler, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, gonderiGetir, ekle, selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekler, canli, istekGonderFn, istekGeriAlFn, gonderiSil, gonderiSikayet, konumum, konumNokta, konumGps],
+    [gonderiler, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, gonderiGetir, ekle, selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, yorumDuzenle, yorumSil, istekler, canli, istekGonderFn, istekGeriAlFn, gonderiSil, gonderiSikayet, konumum, konumNokta, konumGps],
   );
   const eylemler = useMemo<Eylemler>(
-    () => ({ selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekGeriAl: istekGeriAlFn, gonderiSil, gonderiSikayet }),
-    [selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, istekGeriAlFn, gonderiSil, gonderiSikayet],
+    () => ({ selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, yorumDuzenle, yorumSil, istekGeriAl: istekGeriAlFn, gonderiSil, gonderiSikayet }),
+    [selamDegistir, geliyorumDegistir, yorumlariYukle, yorumEkle, yorumDuzenle, yorumSil, istekGeriAlFn, gonderiSil, gonderiSikayet],
   );
   return (
     <AkisBaglami.Provider value={deger}>

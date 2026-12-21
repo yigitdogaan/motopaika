@@ -2,6 +2,9 @@
 // İki webhook aynı fonksiyonu çağırır:
 //   1) public.posts INSERT         → gönderi fotoğrafları (photo_paths, bucket post-photos)
 //   2) public.chat_messages INSERT → sohbet fotoğrafları (kind = image, media_path, bucket chat-media)
+//      Tek seferlik fotoğrafın yolu mesajda durmaz; anlik_fotolar tablosundan okunur (bucket chat-anlik). Aynı çağrıda süresi dolan
+//      tek seferlik dosyalar da silinir.
+//   3) public.groups UPDATE        → grup fotoğrafı (photo_path, bucket avatars); yalnız aktif grupta fotoğraf değişince
 // Karar ENGELLE ise: gönderi `removed_at` ile kaldırılır (yönetim panelinden geri alınabilir),
 // sohbet mesajı silinir; kullanıcıya bildirim gider. API hatasında içerik yayında kalır (fail-open) ve günlüğe HATA yazılır.
 // Dağıtım: supabase functions deploy foto-moderasyon --no-verify-jwt
@@ -20,6 +23,11 @@ type Kayit = {
   sender_id?: string;
   kind?: string;
   media_path?: string | null;
+  tek_sefer?: boolean | null;
+  photo_path?: string | null;
+  status?: string;
+  owner_id?: string | null;
+  chat_room_id?: string | null;
 };
 type Karar = { karar: 'ENGELLE' | 'SERBEST'; kategori?: string; neden?: string };
 
@@ -72,6 +80,13 @@ async function denetle(resimler: { veri: string; tur: string }[]): Promise<Karar
   return k.karar === 'ENGELLE' ? k : { karar: 'SERBEST' };
 }
 
+/** Açılmış, silinmiş ya da 14 günü dolmuş tek seferlik fotoğrafların dosyalarını siler (şikâyet edilenler incelenene kadar durur). */
+async function anlikTemizle() {
+  const { data } = await db.rpc('anlik_temizlenecek', { p_limit: 200 });
+  const adlar = ((data ?? []) as { ad: string }[]).map((x) => x.ad);
+  if (adlar.length) await db.storage.from('chat-anlik').remove(adlar);
+}
+
 async function gunluk(kind: string, refId: string, userId: string | null, decision: string, kategori?: string, neden?: string) {
   await db.from('auto_moderation_log').insert({ kind, ref_id: refId, user_id: userId, decision, category: kategori ?? null, reason: neden ?? null });
 }
@@ -79,14 +94,50 @@ async function gunluk(kind: string, refId: string, userId: string | null, decisi
 Deno.serve(async (req) => {
   const sir = Deno.env.get('MODERASYON_WEBHOOK_SECRET');
   if (sir && req.headers.get('authorization') !== `Bearer ${sir}`) return new Response('yetkisiz', { status: 401 });
-  const govde = (await req.json().catch(() => ({}))) as { table?: string; record?: Kayit };
+  const govde = (await req.json().catch(() => ({}))) as { type?: string; table?: string; record?: Kayit; old_record?: Kayit };
   const k = govde.record;
   if (!k) return new Response('kayıt yok');
 
+  // Grup fotoğrafı: başvuruda yönetim zaten bakıyor; onaylı grupta kurucunun yaptığı değişiklik denetlenir.
+  if (govde.table === 'groups') {
+    if (k.status !== 'active' || !k.photo_path || k.photo_path === govde.old_record?.photo_path) return new Response('foto yok');
+    try {
+      const resim = await indir('avatars', k.photo_path);
+      if (!resim) throw new Error('Fotoğraf indirilemedi');
+      const karar = await denetle([resim]);
+      if (karar.karar === 'SERBEST') {
+        await gunluk('group_photo', k.id, k.owner_id ?? null, 'SERBEST');
+        return new Response('temiz');
+      }
+      await db.from('groups').update({ photo_path: null }).eq('id', k.id);
+      if (k.chat_room_id) await db.from('chat_rooms').update({ photo_path: null }).eq('id', k.chat_room_id);
+      if (k.owner_id) {
+        await db.from('notifications').insert({
+          user_id: k.owner_id, type: 'warning',
+          body: `Grup fotoğrafı topluluk kurallarına aykırı bulunduğu için kaldırıldı (${karar.kategori ?? 'uygunsuz içerik'}). Yeni bir fotoğraf ekleyebilirsin.`,
+        });
+      }
+      await gunluk('group_photo', k.id, k.owner_id ?? null, 'ENGELLE', karar.kategori, karar.neden);
+      return new Response('engellendi');
+    } catch (e) {
+      console.error('foto-moderasyon hatası (grup)', e);
+      await gunluk('group_photo', k.id, k.owner_id ?? null, 'HATA', undefined, String(e).slice(0, 300));
+      return new Response('hata', { status: 200 });
+    }
+  }
+
   const gonderi = govde.table === 'posts';
-  const yollar = gonderi ? (k.photo_paths ?? []) : k.kind === 'image' && k.media_path ? [k.media_path] : [];
+  // Mesaj satırı tepki, düzenleme ve silmede de güncellenir; yalnız yeni mesaj denetlenir.
+  if (!gonderi && govde.type && govde.type !== 'INSERT') return new Response('atlandı');
+  let yollar = gonderi ? (k.photo_paths ?? []) : k.kind === 'image' && k.media_path ? [k.media_path] : [];
+  const anlik = !gonderi && k.kind === 'image' && !!k.tek_sefer;
+  if (anlik) {
+    const { data } = await db.from('anlik_fotolar').select('path').eq('message_id', k.id).maybeSingle();
+    yollar = data?.path ? [data.path] : [];
+    await anlikTemizle().catch((e) => console.error('anlık temizlik', String(e)));
+  }
   if (yollar.length === 0) return new Response('foto yok');
-  const kova = gonderi ? 'post-photos' : 'chat-media';
+  const kova = gonderi ? 'post-photos' : anlik ? 'chat-anlik' : 'chat-media';
   const kullanici = (gonderi ? k.author_id : k.sender_id) ?? null;
   const tur = gonderi ? 'post_photo' : 'chat_photo';
 

@@ -1,6 +1,7 @@
 export type Sohbet = {
   id: string;
-  tur: 'dm' | 'grup';
+  /** kulup: kalıcı grubun sohbeti (Mesajlar'da üstteki Gruplar şeridinde durur). */
+  tur: 'dm' | 'grup' | 'kulup';
   ad: string;
   son: string;
   zaman: string;
@@ -12,7 +13,10 @@ export type Sohbet = {
   bekleyenIstek?: number;
   /** Gerçek modda: karşı kişi fotoğrafı ve son mesajın türü. */
   avatarUrl?: string;
-  sonTur?: 'text' | 'image' | 'location';
+  sonTur?: 'text' | 'image' | 'location' | 'system' | 'audio';
+  /** Okunmamışlarda etiketlendim (listede @ işareti). */
+  bahsedildi?: boolean;
+  etiket?: string;
 };
 
 export const demoSohbetler: Sohbet[] = [

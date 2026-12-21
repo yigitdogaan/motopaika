@@ -4,10 +4,12 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'rea
 
 import { useAltMenuBosluk } from '@/components/alt-menu';
 import { BosDurum } from '@/components/bos-durum';
-import { EkranUstu } from '@/components/ekran-ustu';
+import { AltCizgiSekmeler, BaslikSimgesi, EkranBasligi } from '@/components/ekran';
 import { Ikon } from '@/components/ikon';
 import { IskeletListe } from '@/components/iskelet';
-import { Hap } from '@/components/yol-ui';
+import { useBildirim } from '@/lib/bildirim';
+import { useDuyuruYetkisi } from '@/lib/duyuru';
+import { grupBasvurulari, type GrupBasvurusu } from '@/lib/grup-yonetim';
 import {
   beklemeMetni,
   gecikmisMi,
@@ -20,27 +22,22 @@ import {
   type Sayilar,
   type SonIslem,
 } from '@/lib/yonetim-takip';
-import { radius, spacing, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 const dkSaat = (dk: number) => (dk < 60 ? `${dk} dk` : `${Math.round(dk / 60)} sa`);
-
-function Ozet({ sayi, etiket, vurgu }: { sayi: string; etiket: string; vurgu?: boolean }) {
-  const c = useTheme();
-  return (
-    <View style={[styles.ozet, { backgroundColor: c.surface }]}>
-      <Text style={[styles.ozetSayi, { color: vurgu ? c.danger : c.text }]}>{sayi}</Text>
-      <Text style={[styles.ozetEtiket, { color: c.textMuted }]}>{etiket}</Text>
-    </View>
-  );
-}
 
 /** Yönetim sekmesi: yalnız yetkili hesaplarda görünür. Açık şikâyet kuyruğu; en acil ve en eski üstte. */
 export default function Yonetim() {
   const c = useTheme();
   const router = useRouter();
+  const duyuruYetkisi = useDuyuruYetkisi();
   const bosluk = useAltMenuBosluk();
-  const [ust, setUst] = useState(0);
+  const { okunmamis } = useBildirim();
+  const [islenenSayi, setIslenenSayi] = useState<number | null>(null);
   const [durum, setDurum] = useState<KuyrukDurumu>('open');
+  // Grup başvuruları ayrı sekmede (şikâyet kuyruğundan bağımsız yüklenir).
+  const [grupSekme, setGrupSekme] = useState(false);
+  const [basvurular, setBasvurular] = useState<GrupBasvurusu[] | null>(null);
   const [liste, setListe] = useState<KuyrukSatiri[] | null>(null);
   const [sayilar, setSayilar] = useState<Sayilar | null>(null);
   const [hata, setHata] = useState(false);
@@ -50,9 +47,11 @@ export default function Yonetim() {
 
   const yukle = useCallback(async () => {
     try {
+      grupBasvurulari().then(setBasvurular).catch(() => setBasvurular((o) => o ?? []));
       const [l, s] = await Promise.all([yonetimKuyrugu(durum), yonetimSayilari()]);
       setListe(l);
       setSayilar(s);
+      if (durum === 'handled') setIslenenSayi(l.length);
       setHata(false);
     } catch {
       setHata(true);
@@ -105,28 +104,72 @@ export default function Yonetim() {
 
   return (
     <View style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <EkranUstu
+      <EkranBasligi
         baslik="Yönetim"
-        onYukseklik={setUst}
-        alt={
-          <View style={[styles.filtreler, { borderBottomColor: c.border }]}>
-            <Hap etiket={`Açık${acik ? ` · ${acik}` : ''}`} secili={durum === 'open'} onPress={() => setDurum('open')} />
-            <Hap etiket="İşlenen" secili={durum === 'handled'} onPress={() => setDurum('handled')} />
+        sag={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+            {duyuruYetkisi ? <BaslikSimgesi ad="korna" etiket="Genel duyuru gönder" onPress={() => router.push('/duyuru' as Href)} /> : null}
+            <BaslikSimgesi ad="zil" etiket={okunmamis ? `Bildirimler, ${okunmamis} okunmamış` : 'Bildirimler'} rozet={okunmamis > 0} onPress={() => router.push('/bildirimler' as Href)} />
           </View>
         }
       />
+      <AltCizgiSekmeler
+        sekmeler={[
+          { id: 'open' as KuyrukDurumu | 'gruplar', ad: 'Açık', sayi: acik || '' },
+          { id: 'handled' as KuyrukDurumu | 'gruplar', ad: 'İşlenen', sayi: islenenSayi || '' },
+          { id: 'gruplar' as KuyrukDurumu | 'gruplar', ad: 'Grup başvuruları', sayi: basvurular?.length || '' },
+        ]}
+        secili={grupSekme ? 'gruplar' : durum}
+        onSec={(s) => {
+          if (s === 'gruplar') return setGrupSekme(true);
+          setGrupSekme(false);
+          setDurum(s);
+        }}
+      />
+      {grupSekme ? (
+        <FlatList
+          data={basvurular ?? []}
+          keyExtractor={(b) => `${b.tur}:${b.id}`}
+          refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={cekYenile} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.kart} />}
+          contentContainerStyle={[styles.icerik, { paddingBottom: bosluk + 10 }]}
+          ListEmptyComponent={
+            basvurular === null ? (
+              <IskeletListe />
+            ) : (
+              <BosDurum ikon="grup" renk={c.success} baslik="Bekleyen başvuru yok" metin="Yeni grup başvuruları ve ad/etiket talepleri burada görünür." />
+            )
+          }
+          renderItem={({ item: b }) => (
+            <Pressable
+              onPress={() => router.push({ pathname: '/yonetim-grup', params: { id: b.id } } as unknown as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={`${b.tur === 'basvuru' ? 'Grup başvurusu' : 'Ad ya da etiket talebi'}: ${b.ad}`}
+              style={({ pressed }) => [styles.kart, { backgroundColor: c.kart }, pressed && { opacity: 0.85 }]}>
+              <View style={styles.kartUst}>
+                <View style={[styles.nokta, { backgroundColor: b.tur === 'basvuru' ? c.primary : '#38BDF8' }]} />
+                <Text numberOfLines={1} style={[styles.neden, { color: c.text }]}>{b.tur === 'basvuru' ? 'Grup başvurusu' : 'Ad / etiket talebi'}</Text>
+                <Text style={[styles.zaman, { color: gecikmisMi(b.zaman) ? c.kirmizi : c.textMuted }]}>{beklemeMetni(b.zaman)}</Text>
+              </View>
+              <Text numberOfLines={1} style={[styles.metin, { color: c.text }]}>{`${b.ad} #${b.etiket}`}</Text>
+              <Text numberOfLines={1} style={[styles.metaYazi, { color: c.textMuted }]}>
+                {[`@${b.basvuranKullanici ?? ''}`, b.sehir, b.tur === 'degisiklik' ? `şu an: ${b.eskiAd} #${b.eskiEtiket}` : null].filter(Boolean).join(' · ')}
+              </Text>
+            </Pressable>
+          )}
+        />
+      ) : (
       <FlatList
         data={liste ?? []}
         keyExtractor={(k) => `${k.tur}:${k.id}`}
-        refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={cekYenile} tintColor={c.primary} colors={[c.primary]} progressViewOffset={ust} />}
-        contentContainerStyle={[styles.icerik, { paddingTop: ust + spacing.md, paddingBottom: bosluk }]}
+        refreshControl={<RefreshControl refreshing={yenileniyor} onRefresh={cekYenile} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.kart} />}
+        contentContainerStyle={[styles.icerik, { paddingBottom: bosluk + 10 }]}
         ListHeaderComponent={
-          durum === 'open' && sayilar ? (
-            <View style={styles.ozetSatiri}>
-              <Ozet sayi={String(sayilar.acik)} etiket="açık şikâyet" vurgu={sayilar.gecikmis > 0} />
-              <Ozet sayi={String(sayilar.acil)} etiket="acil" vurgu={sayilar.acil > 0} />
-              <Ozet sayi={sayilar.acik ? dkSaat(sayilar.ortBeklemeDk) : '—'} etiket="ort. bekleme" />
-            </View>
+          durum === 'open' && sayilar && sayilar.acik > 0 ? (
+            <Text style={[styles.ozet, { color: c.textMuted }]}>
+              <Text style={{ color: c.text, fontWeight: '800' }}>{sayilar.acik}</Text> açık
+              {sayilar.acil ? <Text>{'  ·  '}<Text style={{ color: c.kirmizi, fontWeight: '800' }}>{sayilar.acil}</Text><Text style={{ color: c.kirmizi }}> acil</Text></Text> : null}
+              {'  ·  '}ort. <Text style={{ color: c.text, fontWeight: '800' }}>{dkSaat(sayilar.ortBeklemeDk)}</Text> bekleme
+            </Text>
           ) : undefined
         }
         ListEmptyComponent={
@@ -137,51 +180,44 @@ export default function Yonetim() {
           ) : (
             <BosDurum
               ikon="kalkan"
-              baslik={durum === 'open' ? 'Bekleyen şikâyet yok' : 'Son 7 günde işlenen yok'}
-              metin={durum === 'open' ? 'Yeni şikâyet gelince burada görünür; acil olanlar için bildirim alırsın.' : 'İşlediğin şikâyetler burada 7 gün kalır.'}
+              renk={c.success}
+              baslik={durum === 'open' ? 'Her şey yolunda' : 'Son 7 günde işlenen yok'}
+              metin={durum === 'open' ? 'Bekleyen şikâyet yok. Yeni şikâyet gelince burada görünür; acil olanlar için bildirim alırsın.' : 'İşlediğin şikâyetler burada 7 gün kalır.'}
+              eylem={durum === 'open' ? 'İşlenenlere bak' : undefined}
+              onEylem={durum === 'open' ? () => setDurum('handled') : undefined}
             />
           )
         }
         renderItem={({ item: k }) => {
-          const renk = k.acil ? c.danger : k.tur === 'profil' ? c.info : c.primary;
+          const nokta = k.acil ? c.kirmizi : k.tur === 'profil' ? '#38BDF8' : k.tur === 'mesaj' ? '#A78BFA' : c.primary;
           const geciken = durum === 'open' && gecikmisMi(k.ilkSikayet);
-          const nedenler = Object.entries(k.nedenler).sort((a, b) => b[1] - a[1]).map(([n, s]) => (s > 1 ? `${n} ×${s}` : n)).join(', ');
+          const nedenler = Object.entries(k.nedenler).sort((a, b) => b[1] - a[1]).map(([n]) => n);
+          const baslik = `${k.acil ? 'Acil · ' : ''}${nedenler[0] ?? 'Belirtilmedi'}${nedenler.length > 1 ? ` +${nedenler.length - 1}` : ''}`;
+          const alt = [k.tur === 'gonderi' ? 'Gönderi' : k.tur === 'mesaj' ? 'Mesaj' : 'Profil', `@${k.yazarKullanici}`, k.ustlenenAd ? (k.ustlenenBen ? 'Sen bakıyorsun' : `${k.ustlenenAd} bakıyor`) : `${k.sikayetSayisi} şikâyet`, k.oncekiYaptirim ? `${k.oncekiYaptirim} yaptırım` : '', k.kaldirildi ? 'gizli' : ''].filter(Boolean).join(' · ');
           return (
             <Pressable
               onPress={() => ac(k)}
               accessibilityRole="button"
-              accessibilityLabel={`${k.acil ? 'Acil. ' : ''}${nedenler}, ${k.sikayetSayisi} şikâyet`}
-              style={({ pressed }) => [styles.kart, { backgroundColor: c.surface, borderLeftColor: renk }, pressed && { opacity: 0.85 }]}>
+              accessibilityLabel={`${baslik}, ${k.sikayetSayisi} şikâyet`}
+              style={({ pressed }) => [styles.kart, { backgroundColor: c.kart }, pressed && { opacity: 0.85 }]}>
               <View style={styles.kartUst}>
-                <Text numberOfLines={1} style={[styles.neden, { color: renk }]}>
-                  {(k.acil ? 'ACİL · ' : '') + (nedenler || 'Belirtilmedi').toLocaleUpperCase('tr')}
-                </Text>
-                <Text style={[styles.zaman, { color: geciken ? c.danger : c.textMuted }, geciken && { fontWeight: '800' }]}>
+                <View style={[styles.nokta, { backgroundColor: nokta }]} />
+                <Text numberOfLines={1} style={[styles.neden, { color: c.text }]}>{baslik}</Text>
+                <Text style={[styles.zaman, { color: geciken ? c.kirmizi : c.textMuted }, geciken && { fontWeight: '800' }]}>
                   {durum === 'open' ? beklemeMetni(k.ilkSikayet) : `${beklemeMetni(k.sonIslem)} önce`}
                 </Text>
               </View>
               <Text numberOfLines={2} style={[styles.metin, { color: c.text }]}>
-                {k.tur === 'profil' ? 'Profil: ' : ''}
-                {k.onizleme}
+                {k.tur === 'profil' ? `“Profil: ${k.onizleme}”` : `“${k.onizleme}”`}
               </Text>
-              <View style={styles.meta}>
-                <Text numberOfLines={1} style={[styles.metaYazi, { color: c.textMuted }]}>
-                  {k.sikayetSayisi} şikâyet · {k.tur === 'gonderi' ? 'Gönderi' : 'Profil'} · @{k.yazarKullanici}
-                  {k.oncekiYaptirim ? ` · ${k.oncekiYaptirim} yaptırım` : ''}
-                  {k.kaldirildi ? ' · gizli' : ''}
-                </Text>
-                {k.ustlenenAd ? (
-                  <View style={[styles.bakan, { borderColor: c.primary }]}>
-                    <Text style={[styles.bakanYazi, { color: c.primary }]}>{k.ustlenenBen ? 'Sen bakıyorsun' : `${k.ustlenenAd} bakıyor`}</Text>
-                  </View>
-                ) : null}
-              </View>
+              <Text numberOfLines={1} style={[styles.metaYazi, { color: c.textMuted }]}>{alt}</Text>
             </Pressable>
           );
         }}
       />
+      )}
       {geriAl ? (
-        <View style={[styles.snack, { backgroundColor: c.surfaceAlt, borderColor: c.border, bottom: bosluk }]}>
+        <View style={[styles.snack, { backgroundColor: c.kart, borderColor: c.ayirac, bottom: bosluk }]}>
           <Text style={[styles.snackYazi, { color: c.text }]}>{geriAl.metin}</Text>
           <Pressable onPress={geriAlDokun} accessibilityRole="button" accessibilityLabel="Geri al" hitSlop={10} style={styles.snackDugme}>
             <Ikon ad="geri" boyut={16} renk={c.primary} />
@@ -195,39 +231,17 @@ export default function Yonetim() {
 
 const styles = StyleSheet.create({
   ekran: { flex: 1 },
-  filtreler: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
-  icerik: { paddingHorizontal: spacing.lg, gap: spacing.md },
-  ozetSatiri: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
-  ozet: { flex: 1, borderRadius: radius.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md },
-  ozetSayi: { fontSize: 22, fontWeight: '800' },
-  ozetEtiket: { fontSize: 12, marginTop: 2 },
-  kart: { borderRadius: radius.lg, padding: spacing.md, borderLeftWidth: 4, gap: 6 },
-  kartUst: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  neden: { flex: 1, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
-  zaman: { fontSize: 12 },
-  metin: { fontSize: 14, lineHeight: 20 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  metaYazi: { flex: 1, fontSize: 12 },
-  bakan: { borderWidth: 1, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 2 },
-  bakanYazi: { fontSize: 11, fontWeight: '800' },
-  snack: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 12,
-  },
-  snackYazi: { fontSize: 14 },
+  icerik: { paddingHorizontal: 16, paddingTop: 12, gap: 10, flexGrow: 1 },
+  ozet: { fontSize: 14, marginHorizontal: 4, marginBottom: 2 },
+  kart: { borderRadius: 18, padding: 14, gap: 6 },
+  kartUst: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nokta: { width: 7, height: 7, borderRadius: 4 },
+  neden: { flex: 1, fontSize: 14, fontWeight: '700' },
+  zaman: { fontSize: 12.5 },
+  metin: { fontSize: 15, lineHeight: 21 },
+  metaYazi: { fontSize: 12.5 },
+  snack: { position: 'absolute', left: 16, right: 16, borderWidth: 1, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 12 },
+  snackYazi: { fontSize: 14, flex: 1 },
   snackDugme: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   snackGeri: { fontSize: 13, fontWeight: '800' },
 });

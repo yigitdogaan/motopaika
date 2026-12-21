@@ -6,21 +6,30 @@ import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
 
-export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed';
+export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'daily_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed' | 'announcement' | 'mention'
+  | 'group_application' | 'group_approved' | 'group_rejected' | 'group_change_result' | 'group_join_request' | 'group_join_accepted'
+  | 'group_join_declined' | 'group_removed' | 'group_role' | 'group_transfer' | 'group_closed';
+
+/** Grup bildirimleri: metin sunucuda yazılır (title + body), ilgili grup group_id'de. */
+export const GRUP_TURLERI: BildirimTuru[] = ['group_application', 'group_approved', 'group_rejected', 'group_change_result', 'group_join_request', 'group_join_accepted', 'group_join_declined', 'group_removed', 'group_role', 'group_transfer', 'group_closed'];
 export type Bildirim = {
   id: string;
   tur: BildirimTuru;
   postId: string | null;
   aktorId: string | null;
+  /** Grup bildirimlerinde ilgili grup. */
+  grupId?: string | null;
   /** Eylemi yapan kişi (ad, @kullanıcı adı, fotoğraf). */
   aktorAd: string;
   aktorKullanici?: string;
   aktorAvatar?: string;
   /** İlgili gönderinin ilk satırı. */
   gonderiOzeti?: string;
-  /** Yolcu ilanı bildirimlerinde ilanın türü; metin ve geri bildirim ifadesi buna göre değişir. */
+  /** Artçı ilanı bildirimlerinde ilanın türü; metin ve geri bildirim ifadesi buna göre değişir. */
   ilanTuru?: IlanTuru;
   metin: string;
+  /** Genel duyuruda başlık. */
+  baslik?: string;
   /** Yönetim bildirimlerinde yetkilinin yazdığı neden. */
   govde?: string;
   zaman: string;
@@ -46,18 +55,19 @@ const BildirimBaglami = createContext<Baglam | null>(null);
 
 export const SISTEM_TURLERI: BildirimTuru[] = ['warning', 'post_removed', 'account_suspended', 'account_banned'];
 
-/** Yolcu ilanı türü: 'al' = ilan sahibi motorcu (yolcu arıyor), 'ol' = ilan sahibi yolcu (motorcu arıyor). */
+/** Artçı ilanı türü: 'al' = ilan sahibi motorcu (yolcu arıyor), 'ol' = ilan sahibi yolcu (motorcu arıyor). */
 export type IlanTuru = 'al' | 'ol';
 
 function metinYap(tur: BildirimTuru, ad: string, ilan?: IlanTuru | null): string {
+  if (tur == null) return 'Yeni bildirim';
   if (ilan) {
     switch (tur) {
       // İstek gelen ilan 'al' ise isteyen yolcu olmak, 'ol' ise sürücü olmak istiyor.
-      case 'ride_request': return ilan === 'al' ? `${ad} yolcu olmak istiyor` : `${ad} sürücün olmak istiyor`;
-      case 'ride_accepted': return ilan === 'al' ? `${ad} seni yolcu olarak kabul etti` : `${ad} sürücü olma teklifini kabul etti`;
+      case 'ride_request': return ilan === 'al' ? `${ad} artçı olmak istiyor` : `${ad} sürücün olmak istiyor`;
+      case 'ride_accepted': return ilan === 'al' ? `${ad} seni artçı olarak kabul etti` : `${ad} sürücü olma teklifini kabul etti`;
       case 'ride_declined': return `${ad} isteğini kabul etmedi`;
-      case 'ride_reminder': return `${ad}: yolculuğun 1 saat içinde başlıyor`;
-      case 'ride_feedback': return `${ad} ile yaptığın yolculuk nasıldı?`;
+      case 'ride_reminder': return `${ad}: sürüşün 1 saat içinde başlıyor`;
+      case 'ride_feedback': return `${ad} ile yaptığın sürüş nasıldı?`;
     }
   }
   switch (tur) {
@@ -71,6 +81,7 @@ function metinYap(tur: BildirimTuru, ad: string, ilan?: IlanTuru | null): string
     case 'salute': return `${ad} sana selam verdi`;
     case 'comment': return `${ad} gönderine yorum yaptı`;
     case 'comment_reply': return `${ad} yorum yazdığın gönderiye yorum yaptı`;
+    case 'mention': return `${ad} senden bahsetti`;
     case 'follow_post': return `${ad} yeni bir gönderi paylaştı`;
     case 'new_follower': return `${ad} seni takip etmeye başladı`;
     case 'ride_cancelled': return `${ad} iptal edildi`;
@@ -78,10 +89,13 @@ function metinYap(tur: BildirimTuru, ad: string, ilan?: IlanTuru | null): string
     case 'ride_feedback': return `${ad} ile yaptığın sürüş nasıldı?`;
     case 'new_ride': return `${ad} şehrinde yeni bir sürüş açtı`;
     case 'ride_weather': return `${ad}: sürüşünün saatinde hava bozabilir`;
+    case 'daily_weather': return `${ad} bugünün hava durumu hazır`;
     case 'staff_urgent': return 'Acil şikâyet inceleme bekliyor';
     case 'staff_overdue': return '24 saati aşan şikâyet bekliyor';
     case 'staff_digest': return 'Bekleyen şikâyetler var';
     case 'report_reviewed': return 'Şikâyetin incelendi';
+    case 'announcement': return 'Duyuru';
+    default: return `${ad} sana bir bildirim gönderdi`;
   }
 }
 
@@ -97,11 +111,13 @@ type Satir = {
   type: BildirimTuru;
   post_id: string | null;
   actor_id: string | null;
+  group_id?: string | null;
   read_at: string | null;
   created_at: string;
   actor: { username: string; display_name: string | null; avatar_path: string | null } | null;
   post: { body: string } | null;
   body: string | null;
+  title?: string | null;
   ilan_turu?: IlanTuru | null;
 };
 
@@ -116,25 +132,28 @@ export function BildirimSaglayici({ children }: { children: ReactNode }) {
     if (!supabase) return;
     const { data } = await supabase
       .from('notifications')
-      .select('id, type, post_id, actor_id, body, ilan_turu, read_at, created_at, actor:profiles!notifications_actor_id_fkey(username, display_name, avatar_path), post:posts(body)')
+      .select('id, type, post_id, actor_id, group_id, body, title, ilan_turu, read_at, created_at, actor:profiles!notifications_actor_id_fkey(username, display_name, avatar_path), post:posts(body)')
       .order('created_at', { ascending: false })
       .limit(50);
     setYukleniyor(false);
     setBildirimler(
       ((data ?? []) as unknown as Satir[]).map((r) => {
         const sistem = SISTEM_TURLERI.includes(r.type);
+        const grup = GRUP_TURLERI.includes(r.type);
         // Sürüş iptali ve hatırlatmasında kişi yok; satırın başındaki kalın ad yerine konu yazılır.
-        const ad = sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? (r.ilan_turu ? 'Yolcu ilanı' : 'Sürüş') : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
+        const ad = r.type === 'announcement' ? 'Roteri' : sistem ? 'Roteri Ekibi' : r.type === 'ride_cancelled' ? (r.ilan_turu ? 'Artçı ilanı' : 'Sürüş') : r.type === 'ride_reminder' ? 'Hatırlatma' : r.type === 'ride_weather' ? 'Hava uyarısı' : r.type === 'daily_weather' ? 'Hava durumu' : grup && !r.actor ? 'Roteri' : (r.actor?.display_name ?? r.actor?.username ?? 'Bir sürücü');
         return {
           id: r.id,
           tur: r.type,
           postId: r.post_id,
           aktorId: r.actor_id,
+          grupId: r.group_id ?? null,
           aktorAd: ad,
           aktorKullanici: r.actor?.username,
           aktorAvatar: avatarAdresi(r.actor?.avatar_path),
           gonderiOzeti: r.post?.body ? r.post.body.split('\n')[0].slice(0, 90) : undefined,
-          metin: metinYap(r.type, ad, r.ilan_turu),
+          metin: r.type === 'announcement' ? (r.title ?? 'Duyuru') : grup ? (r.body ?? r.title ?? 'Grup bildirimi') : r.type === 'daily_weather' && r.body ? `${ad} ${r.body}` : metinYap(r.type, ad, r.ilan_turu),
+          baslik: r.type === 'announcement' || grup ? (r.title ?? undefined) : undefined,
           ilanTuru: r.ilan_turu ?? undefined,
           govde: r.body ?? undefined,
           zaman: zamanYazi(r.created_at),

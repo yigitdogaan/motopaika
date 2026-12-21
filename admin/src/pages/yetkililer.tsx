@@ -36,7 +36,7 @@ export function Yetkililer({ rol }: { rol: Rol }) {
         onayla={async () => { await rpc('admin_staff_remove', { p_user: kaldir.user_id }); toast('Yetki kaldırıldı'); v.yenile(); }} kapat={() => setKaldir(null)} />}
       <div className="kart" style={{ marginTop: 14 }}><h3 style={{ marginBottom: 8 }}>Rol yetkileri</h3>
         <div className="tablo-kap matris"><table><thead><tr><th>Yetenek</th>{(['moderator', 'admin', 'super_admin'] as Rol[]).map((r) => <th key={r}>{ROL_AD[r]}</th>)}</tr></thead><tbody>
-          {([['Şikâyet inceleme, gönderi/yorum kaldırma', 1], ['Uyarı ve en fazla 7 gün askıya alma', 1], ['7 günden uzun askıya alma, kalıcı yasak, yaptırım kaldırma', 2], ['Kullanıcı e-postalarını görme', 2], ['Duyuru yönetimi, denetim günlüğü', 2], ['Yetkili ekleme / çıkarma / rol değiştirme', 3]] as [string, number][]).map(([y, m]) => (
+          {([['Şikâyet inceleme, gönderi/yorum kaldırma', 1], ['Uyarı ve en fazla 7 gün askıya alma', 1], ['7 günden uzun askıya alma, kalıcı yasak, yaptırım kaldırma', 2], ['Kullanıcı e-postalarını görme', 2], ['Duyuru yönetimi, denetim günlüğü', 2], ['Grup başvurusu ve ad/etiket talebi onaylama, grup şikâyetleri', 1], ['Grubu düzenleme, askıya alma, kapatma; kurucu değiştirme, üye çıkarma; ayrılmış etiketler', 2], ['Yetkili ekleme / çıkarma / rol değiştirme', 3]] as [string, number][]).map(([y, m]) => (
             <tr key={y}><td>{y}</td>{(['moderator', 'admin', 'super_admin'] as Rol[]).map((r) => <td key={r}>{ROL_SIRA[r] >= m ? '✓' : <span className="muted">—</span>}</td>)}</tr>))}</tbody></table></div></div>
     </>
   );

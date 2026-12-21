@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Ikon } from '@/components/ikon';
 import { useLigPaylasti } from '@/lib/lig';
-import { radius, spacing, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 const ANAHTAR = 'roteri.lig.ipucu.v1';
 
@@ -31,10 +32,10 @@ export function useLigIpucu() {
   return { gorunur: paylasti === false && goruldu === false, kapat };
 }
 
-/** Kupa düğmesinin üstünde duran küçük balon (sağ alt köşedeki düğmeye bakar). */
-export function LigIpucu({ gorunur, kapat, alt }: { gorunur: boolean; kapat: () => void; alt: number }) {
+/** Başlıktaki kupa simgesinin altında duran küçük balon (oku yukarı, kupaya bakar). */
+export function LigIpucu({ gorunur, kapat, ust, sag }: { gorunur: boolean; kapat: () => void; ust: number; sag: number }) {
   const c = useTheme();
-  const v = useRef(new Animated.Value(0)).current;
+  const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!gorunur) return;
     Animated.timing(v, { toValue: 1, duration: 320, delay: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
@@ -44,19 +45,21 @@ export function LigIpucu({ gorunur, kapat, alt }: { gorunur: boolean; kapat: () 
   if (!gorunur) return null;
   return (
     <Animated.View
-      style={[styles.kap, { bottom: alt, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}
+      style={[styles.kap, { top: ust, right: sag, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] }]}
       pointerEvents="box-none">
-      <Pressable onPress={kapat} accessibilityRole="button" accessibilityLabel="İpucunu kapat" style={[styles.balon, { backgroundColor: c.surfaceAlt, borderColor: c.primary }]}>
+      <View style={[styles.ok, { backgroundColor: c.surfaceAlt, borderColor: `${c.primary}80` }]} />
+      <Pressable onPress={kapat} accessibilityRole="button" accessibilityLabel="İpucunu kapat" style={[styles.balon, { backgroundColor: c.surfaceAlt, borderColor: `${c.primary}80` }]}>
+        <Ikon ad="kupa" dolu boyut={16} renk={c.primary} />
         <Text style={[styles.yazi, { color: c.text }]}>Lig, ilk paylaşımından sonra açılır</Text>
+        <Ikon ad="kapat" boyut={14} renk={c.textMuted} />
       </Pressable>
-      <View style={[styles.ok, { backgroundColor: c.surfaceAlt, borderColor: c.primary }]} />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  kap: { position: 'absolute', right: 16, alignItems: 'flex-end', zIndex: 30 },
-  balon: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 9, maxWidth: 230 },
-  yazi: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
-  ok: { width: 12, height: 12, marginRight: 30, marginTop: -7, borderRightWidth: 1, borderBottomWidth: 1, transform: [{ rotate: '45deg' }] },
+  kap: { position: 'absolute', alignItems: 'flex-end', zIndex: 30 },
+  balon: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, maxWidth: 270 },
+  yazi: { fontSize: 13, fontWeight: '700', lineHeight: 18, flexShrink: 1 },
+  ok: { width: 12, height: 12, marginRight: 5, marginBottom: -7, borderLeftWidth: 1, borderTopWidth: 1, transform: [{ rotate: '45deg' }], zIndex: 2 },
 });

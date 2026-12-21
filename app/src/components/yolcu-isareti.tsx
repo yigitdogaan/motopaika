@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 /**
- * Yolcu ilanının minimal çizgi simgesi (haritada ve kartta).
+ * Artçı ilanının minimal çizgi simgesi (haritada ve kartta).
  * 'al'  = motorcu yolcu arıyor: motor + arkada oturan kişi
  * 'ol'  = yolcu olmak isteyen: kask
  * Çizgi kalınlığı ve uçları uyarı simgeleriyle aynı dili taşır (yuvarlak uçlu, içi boş).

@@ -1,94 +1,111 @@
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KisiGrupEtiketi } from '@/components/grup-etiketi';
+import { BosDurum } from '@/components/bos-durum';
+import { AltCizgiSekmeler, EkranBasligi } from '@/components/ekran';
 import { Ikon } from '@/components/ikon';
-import { takipListesi, type TakipKisisi } from '@/lib/profil';
-import { radius, spacing, useTheme } from '@/theme';
+import { IskeletListe } from '@/components/iskelet';
+import { Avatar } from '@/components/ui/avatar';
+import { Dugme } from '@/components/yol-ui';
+import { useOturum } from '@/lib/oturum';
+import { takipDegistir, takipListesiAyrintili, takipOzeti, type TakipSatiri } from '@/lib/profil';
+import { hafifTitresim } from '@/lib/titresim';
+import { useTheme } from '@/theme';
 
 type Tur = 'takipci' | 'takip';
 
-/** Takipçi / takip edilen listesi. Sunucu yalnız kendi profilinde ya da karşılıklı takipleşilen kişilerde dolu döner. */
+/** Takipçi / takip listesi: sekmeler, arama; her satırda motor ve şehir, Takip et ya da Takiptesin, karşılıklıysa etiket. */
 export default function TakipListesi() {
   const c = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { kullanici } = useOturum();
   const { id, tur: turParam, ad } = useLocalSearchParams<{ id: string; tur?: string; ad?: string }>();
   const [tur, setTur] = useState<Tur>(turParam === 'takip' ? 'takip' : 'takipci');
-  const [liste, setListe] = useState<TakipKisisi[] | null>(null);
+  const [liste, setListe] = useState<TakipSatiri[] | null>(null);
+  const [sayilar, setSayilar] = useState<{ takipci: number; takip: number } | null>(null);
   const [hata, setHata] = useState(false);
+  const [ara, setAra] = useState('');
 
   const yukle = useCallback(async () => {
     if (!id) return;
     setListe(null);
     setHata(false);
-    const r = await takipListesi(id, tur).catch(() => null);
+    const r = await takipListesiAyrintili(id, tur, kullanici?.id).catch(() => null);
     if (r === null) setHata(true);
     else setListe(r);
-  }, [id, tur]);
-
+  }, [id, tur, kullanici?.id]);
   useEffect(() => {
     yukle();
   }, [yukle]);
+  useEffect(() => {
+    if (id) takipOzeti(id).then((t) => t && setSayilar({ takipci: t.takipci, takip: t.takip })).catch(() => {});
+  }, [id]);
 
-  const git = (kid: string) => router.push({ pathname: '/profil/[id]', params: { id: kid } } as unknown as Href);
+  const q = ara.trim().toLocaleLowerCase('tr');
+  const gorunen = useMemo(() => (liste ?? []).filter((k) => !q || k.ad.toLocaleLowerCase('tr').includes(q) || k.kullaniciAdi.toLocaleLowerCase('tr').includes(q)), [liste, q]);
+  const takip = async (k: TakipSatiri) => {
+    if (!kullanici) return;
+    hafifTitresim();
+    const yeni = !k.takipEdiyorum;
+    setListe((l) => l && l.map((x) => (x.id === k.id ? { ...x, takipEdiyorum: yeni } : x)));
+    if (!(await takipDegistir(kullanici.id, k.id, yeni))) setListe((l) => l && l.map((x) => (x.id === k.id ? { ...x, takipEdiyorum: !yeni } : x)));
+  };
 
   return (
     <View style={[styles.ekran, { backgroundColor: c.bg }]}>
-      <View style={[styles.ust, { borderBottomColor: c.border, paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Geri">
-          <Ikon ad="kapat" boyut={22} renk={c.text} />
-        </Pressable>
-        <Text style={[styles.baslik, { color: c.text }]} numberOfLines={1}>{ad ?? 'Sürücü'}</Text>
+      <EkranBasligi baslik={ad || 'Sürücü'} tur="kucuk" geri />
+      <AltCizgiSekmeler
+        sekmeler={[
+          { id: 'takipci' as Tur, ad: 'Takipçi', sayi: sayilar?.takipci ?? '' },
+          { id: 'takip' as Tur, ad: 'Takip', sayi: sayilar?.takip ?? '' },
+        ]}
+        secili={tur}
+        onSec={setTur}
+        esit
+      />
+      <View style={[styles.ara, { backgroundColor: c.kart }]}>
+        <Ikon ad="ara" boyut={18} renk={c.textMuted} />
+        <TextInput value={ara} onChangeText={setAra} placeholder={tur === 'takipci' ? 'Takipçilerde ara' : 'Takip ettiklerinde ara'} placeholderTextColor="#7A7A7A" style={[styles.araGirdi, { color: c.text }]} accessibilityLabel="Listede ara" />
       </View>
-
-      <View style={styles.sekmeler}>
-        {(['takipci', 'takip'] as const).map((t) => (
-          <Pressable
-            key={t}
-            onPress={() => setTur(t)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tur === t }}
-            style={[styles.sekme, { backgroundColor: tur === t ? c.primary : c.surface, borderColor: tur === t ? c.primary : c.border }]}>
-            <Text style={[styles.sekmeYazi, { color: tur === t ? c.onPrimary : c.text }]}>{t === 'takipci' ? 'Takipçiler' : 'Takip edilenler'}</Text>
-          </Pressable>
-        ))}
-      </View>
-
       {liste === null && !hata ? (
-        <View style={styles.orta}><ActivityIndicator color={c.primary} /></View>
+        <IskeletListe adet={7} />
       ) : hata ? (
-        <View style={styles.orta}>
-          <Text style={[styles.bos, { color: c.textMuted }]}>Liste yüklenemedi.</Text>
-          <Pressable onPress={yukle} accessibilityRole="button" style={[styles.tekrar, { borderColor: c.primary }]}>
-            <Text style={{ color: c.primary, fontWeight: '800' }}>Tekrar dene</Text>
-          </Pressable>
-        </View>
+        <BosDurum ikon="uyari" baslik="Liste yüklenemedi" metin="İnternet bağlantını kontrol edip tekrar dene." eylem="Tekrar dene" onEylem={yukle} />
       ) : (
         <FlatList
-          data={liste ?? []}
+          data={gorunen}
           keyExtractor={(k) => k.id}
-          contentContainerStyle={[styles.icerik, { paddingBottom: insets.bottom + spacing.xl }]}
-          ListEmptyComponent={<Text style={[styles.bos, { color: c.textMuted }]}>{tur === 'takipci' ? 'Henüz takipçi yok.' : 'Henüz kimseyi takip etmiyor.'}</Text>}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => git(item.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.ad}, profili aç`}
-              style={({ pressed }) => [styles.satir, { backgroundColor: pressed ? c.surfaceAlt : c.surface, borderColor: c.border }]}>
-              <View style={[styles.avatar, { backgroundColor: c.surfaceAlt }]}>
-                {item.avatarUrl ? (
-                  <Image source={{ uri: item.avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                ) : (
-                  <Text style={{ color: c.primary, fontWeight: '900', fontSize: 18 }}>{item.ad.charAt(0).toLocaleUpperCase('tr')}</Text>
-                )}
-              </View>
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24, flexGrow: 1 }}
+          ListEmptyComponent={
+            q ? (
+              <Text style={[styles.yok, { color: c.textMuted }]}>{`“${ara.trim()}” ile eşleşen yok.`}</Text>
+            ) : (
+              <BosDurum ikon="grup" baslik={tur === 'takipci' ? 'Henüz takipçi yok' : 'Henüz kimseyi takip etmiyor'} metin={tur === 'takipci' ? 'Paylaştıkça takip edenler burada görünür.' : 'Takip edilen sürücüler burada görünür.'} />
+            )
+          }
+          renderItem={({ item: k }) => (
+            <Pressable onPress={() => router.push({ pathname: '/profil/[id]', params: { id: k.id } } as unknown as Href)} accessibilityRole="button" accessibilityLabel={`${k.ad}, profili aç`} style={({ pressed }) => [styles.satir, pressed && { opacity: 0.7 }]}>
+              <Avatar name={k.ad} uri={k.avatarUrl} size={46} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.adi, { color: c.text }]} numberOfLines={1}>{item.ad}</Text>
-                <Text style={[styles.kadi, { color: c.textMuted }]} numberOfLines={1}>@{item.kullaniciAdi}</Text>
+                <View style={styles.adSatir}>
+                  <Text style={[styles.ad, { color: c.text }]} numberOfLines={1}>{k.ad}</Text>
+                  <KisiGrupEtiketi kullaniciId={k.id} kucuk />
+                  {k.takipEdiyorum && k.beniTakipEdiyor ? (
+                    <View style={[styles.karsilikli, { backgroundColor: c.kartIc }]}>
+                      <Text style={[styles.karsilikliYazi, { color: c.textMuted }]}>Karşılıklı</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={[styles.alt, { color: c.textMuted }]} numberOfLines={1}>{[k.motor, k.sehir].filter(Boolean).join(' · ') || `@${k.kullaniciAdi}`}</Text>
               </View>
+              {kullanici && kullanici.id !== k.id ? (
+                <Dugme etiket={k.takipEdiyorum ? 'Takiptesin' : 'Takip et'} tur={k.takipEdiyorum ? 'koyu' : 'dolu'} boy="kucuk" onPress={() => takip(k)} />
+              ) : null}
             </Pressable>
           )}
         />
@@ -99,17 +116,13 @@ export default function TakipListesi() {
 
 const styles = StyleSheet.create({
   ekran: { flex: 1 },
-  ust: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
-  baslik: { flex: 1, fontSize: 18, fontWeight: '800' },
-  sekmeler: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  sekme: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.md, borderWidth: 1 },
-  sekmeYazi: { fontSize: 14, fontWeight: '800' },
-  icerik: { paddingHorizontal: spacing.lg, gap: spacing.sm, flexGrow: 1 },
-  satir: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
-  avatar: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  adi: { fontSize: 16, fontWeight: '800' },
-  kadi: { fontSize: 13, marginTop: 1 },
-  orta: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
-  bos: { textAlign: 'center', fontSize: 15, paddingVertical: spacing.xl },
-  tekrar: { borderWidth: 1.5, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  ara: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, borderRadius: 23, paddingHorizontal: 15, marginHorizontal: 16, marginTop: 14, marginBottom: 6 },
+  araGirdi: { flex: 1, fontSize: 15, padding: 0 },
+  satir: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 },
+  adSatir: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  ad: { fontSize: 15.5, fontWeight: '700', flexShrink: 1 },
+  karsilikli: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
+  karsilikliYazi: { fontSize: 11, fontWeight: '700' },
+  alt: { fontSize: 12.5, marginTop: 2 },
+  yok: { textAlign: 'center', fontSize: 14, marginTop: 30 },
 });
