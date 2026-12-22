@@ -55,7 +55,7 @@ export function metniParcala(metin: string): MetinParcasi[] {
 
 /** Roteri'nin kendi bağlantısıysa uygulama içi yolu döner (tarayıcı açılmaz); değilse null. */
 export function uygulamaIciYol(adres: string): string | null {
-  const m = adres.match(/^https?:\/\/(?:www\.)?roteri\.app\/(g|p)\/([^/?#]+)\/?(?:[?#].*)?$/i);
+  const m = adres.match(/^https?:\/\/(?:www\.)?roteri\.app\/(g|p|d)\/([^/?#]+)\/?(?:[?#].*)?$/i);
   return m ? `/${m[1].toLowerCase()}/${m[2]}` : null;
 }
 

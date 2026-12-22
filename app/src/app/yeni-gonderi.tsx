@@ -6,12 +6,13 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, Sc
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AltSayfa, Anahtar, EkranBasligi } from '@/components/ekran';
+import { AltSayfa, Anahtar, EkranBasligi, EylemMenusu } from '@/components/ekran';
 import { EtiketOnerileri, useEtiketleme, type EtiketAdayi } from '@/components/etiket-onerisi';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { KonumHaritasi } from '@/components/konum-haritasi';
 import { SaatCarki } from '@/components/saat-carki';
 import { Avatar } from '@/components/ui/avatar';
+import { VideoKapagi, VideoOynatici } from '@/components/video';
 import { YolcuIsareti } from '@/components/yolcu-isareti';
 import { Dugme, Secmeli } from '@/components/yol-ui';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
@@ -24,6 +25,7 @@ import { motorlariGetir, useBenimAvatarim } from '@/lib/profil';
 import { supabase } from '@/lib/supabase';
 import { hafifTitresim } from '@/lib/titresim';
 import { UYARI_TURLERI, type UyariTuru } from '@/lib/uyari';
+import { MAKS_VIDEO_SN, videoHakkiVar, videoluKategori, videoSec, type HazirVideo } from '@/lib/video';
 import { useTema, useTheme } from '@/theme';
 
 const MAKS = 280;
@@ -161,6 +163,10 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const [konum, setKonum] = useState(planAcik ? asil!.konum : '');
   const [metin, setMetin] = useState(asil?.metin ?? '');
   const [fotoUriler, setFotoUriler] = useState<string[]>([]);
+  const [video, setVideo] = useState<HazirVideo | null>(null);
+  const [videoHazirlaniyor, setVideoHazirlaniyor] = useState(false);
+  const [videoMenusu, setVideoMenusu] = useState(false);
+  const [videoAcik, setVideoAcik] = useState(false);
   const [nokta, setNokta] = useState<{ lat: number; lng: number; sehir?: string } | null>(() =>
     planAcik && asil!.enlem != null && asil!.boylam != null ? { lat: asil!.enlem, lng: asil!.boylam, sehir: asil!.sehir } : null,
   );
@@ -197,8 +203,13 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const konumZorunlu = asil ? planAcik : surus || yolUyarisi || yolcu;
   const konumEksik = konumZorunlu && !nokta;
   const anonimOlur = !zamanli;
-  const hazir = metin.trim().length > 0 && !planliEksik && !konumEksik && (asil ? degisti : (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru));
-  const eksik = !metin.trim()
+  const videoUygun = videoluKategori(kategori);
+  const videoFazla = !!video && !videoUygun;
+  const hazir = metin.trim().length > 0 && !videoHazirlaniyor && !videoFazla && !planliEksik && !konumEksik && (asil ? degisti : (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru));
+  const videoEksik = videoHazirlaniyor ? 'Video hazırlanıyor.' : videoFazla ? 'Video yalnızca Sohbet ve Teknik gönderilerine eklenir. Videoyu kaldır ya da türü değiştir.' : '';
+  const eksik = videoEksik
+    ? videoEksik
+    : !metin.trim()
     ? 'Bir şeyler yaz.'
     : !asil && yolUyarisi && !uyariTuru
       ? 'Uyarının türünü seç.'
@@ -237,6 +248,12 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
     if (r.canceled) return;
     setFotoUriler((o) => [...o, ...r.assets.map((a) => a.uri).filter((u) => !o.includes(u))].slice(0, MAKS_FOTO));
   };
+  const videoAl = async (kaynak: 'galeri' | 'kamera') => {
+    setVideoHazirlaniyor(true);
+    const v = (await videoHakkiVar()) ? await videoSec(kaynak) : null;
+    setVideoHazirlaniyor(false);
+    if (v) setVideo(v);
+  };
   const paylas = async () => {
     if (!hazir || mesgul) return;
     const temiz = suz(metin, anonim && anonimOlur ? 'notDuvari' : 'forum');
@@ -256,7 +273,7 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
       return;
     }
     const n = nokta ?? (konum.trim() ? await yerAdindanKonum(konum.trim()) : null);
-    await ekle({
+    const tamam = await ekle({
       anonim: anonim && anonimOlur,
       kategori,
       konum,
@@ -266,12 +283,14 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
       yolcuTuru: yolcu ? (yolcuTuru ?? undefined) : undefined,
       uyariTuru: yolUyarisi ? (uyariTuru ?? undefined) : undefined,
       fotoUriler,
+      video: video ?? undefined,
       enlem: n?.lat,
       boylam: n?.lng,
       sehir: n?.sehir,
     });
     setMesgul(false);
-    router.back();
+    // Paylaşılamadıysa yazı ve seçilenler kaybolmasın diye ekranda kalınır.
+    if (tamam) router.back();
   };
   const zamanAc = () => {
     setGecici({ gun, saat, dakika });
@@ -405,12 +424,37 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
               ) : null}
             </ScrollView>
           ) : null}
+          {video || videoHazirlaniyor ? (
+            <View style={[styles.fotolar, styles.videoSatir]}>
+              {video ? (
+                <View style={styles.foto}>
+                  <VideoKapagi kapak={video.kapakUri} sureMs={video.sureMs} kucuk onPress={() => setVideoAcik(true)} style={StyleSheet.absoluteFill} />
+                  <Pressable onPress={() => setVideo(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Videoyu kaldır" style={styles.fotoSil}>
+                    <Ikon ad="kapat" boyut={13} renk="#FFFFFF" />
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={[styles.foto, { backgroundColor: c.kartIc, justifyContent: 'center' }]}>
+                  <ActivityIndicator color={c.primary} />
+                </View>
+              )}
+              <Text style={[styles.videoYazi, { color: c.textMuted }]}>{video ? `${Math.max(1, Math.round(video.sureMs / 1000))} saniyelik video` : 'Video hazırlanıyor...'}</Text>
+            </View>
+          ) : null}
           <View style={styles.kartAlt}>
-            {!fotoUriler.length && !asil ? (
-              <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
-                <Ikon ad="resimEkle" boyut={16} renk={c.textMuted} />
-                <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Fotoğraf</Text>
-              </Pressable>
+            {!fotoUriler.length && !video && !videoHazirlaniyor && !asil ? (
+              <View style={styles.haplar}>
+                <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
+                  <Ikon ad="resimEkle" boyut={16} renk={c.textMuted} />
+                  <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Fotoğraf</Text>
+                </Pressable>
+                {videoUygun ? (
+                  <Pressable onPress={() => setVideoMenusu(true)} accessibilityRole="button" accessibilityLabel={`Video ekle, en çok ${MAKS_VIDEO_SN} saniye`} style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
+                    <Ikon ad="video" boyut={17} renk={c.textMuted} />
+                    <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Video</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : (
               <View />
             )}
@@ -544,6 +588,17 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
         }}
       />
 
+      <EylemMenusu
+        gorunur={videoMenusu}
+        onKapat={() => setVideoMenusu(false)}
+        baslik={`Video ekle · en çok ${MAKS_VIDEO_SN} saniye`}
+        satirlar={[
+          { ikon: 'galeri', ad: 'Galeriden seç', onPress: () => videoAl('galeri') },
+          { ikon: 'kamera', ad: 'Kamera ile çek', onPress: () => videoAl('kamera') },
+        ]}
+      />
+      {videoAcik && video ? <VideoOynatici kaynak={video.uri} onKapat={() => setVideoAcik(false)} /> : null}
+
       {/* Tarih ve saat */}
       <AltSayfa
         gorunur={zamanAcik}
@@ -620,6 +675,9 @@ const styles = StyleSheet.create({
   fotoSil: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   fotoEkle: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   kartAlt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
+  haplar: { flexDirection: 'row', gap: 8 },
+  videoSatir: { flexDirection: 'row', alignItems: 'center' },
+  videoYazi: { fontSize: 13.5, fontWeight: '600' },
   fotoHap: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 10 },
   fotoHapYazi: { fontSize: 13, fontWeight: '600' },
   sayac: { fontSize: 12, fontWeight: '600' },

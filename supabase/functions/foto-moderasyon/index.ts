@@ -1,13 +1,15 @@
-// Supabase Edge Function: yüklenen fotoğrafları yapay zeka ile denetler.
-// İki webhook aynı fonksiyonu çağırır:
+// Supabase Edge Function: yüklenen fotoğrafları ve kısa videoları yapay zeka ile denetler.
+// Webhook'lar aynı fonksiyonu çağırır:
 //   1) public.posts INSERT         → gönderi fotoğrafları (photo_paths, bucket post-photos)
 //   2) public.chat_messages INSERT → sohbet fotoğrafları (kind = image, media_path, bucket chat-media)
 //      Tek seferlik fotoğrafın yolu mesajda durmaz; anlik_fotolar tablosundan okunur (bucket chat-anlik). Aynı çağrıda süresi dolan
 //      tek seferlik dosyalar da silinir.
-//   3) public.groups UPDATE        → grup fotoğrafı (photo_path, bucket avatars); yalnız aktif grupta fotoğraf değişince
+//      Video (kind = video) ve videolu gönderide uygulamanın yüklediği üç kare denetlenir ("X.mp4" için "X-k1.jpg", "X-k2.jpg", "X-k3.jpg").
+//   3) public.post_comments INSERT → yorum fotoğrafı (photo_path, bucket post-photos); 20261225000001 dosyası kurar
+//   4) public.groups UPDATE        → grup fotoğrafı (photo_path, bucket avatars); yalnız aktif grupta fotoğraf değişince
 // Her yeni gönderide, silinmiş içeriğin depoda kalan dosyaları da kaldırılır (silinecek_dosyalar kuyruğu).
 // Karar ENGELLE ise: gönderi `removed_at` ile kaldırılır (yönetim panelinden geri alınabilir),
-// sohbet mesajı silinir; kullanıcıya bildirim gider. API hatasında içerik yayında kalır (fail-open) ve günlüğe HATA yazılır.
+// sohbet mesajı ya da yorum silinir; kullanıcıya bildirim gider. API hatasında içerik yayında kalır (fail-open) ve günlüğe HATA yazılır.
 // Dağıtım: supabase functions deploy foto-moderasyon --no-verify-jwt
 // Sırlar:  supabase secrets set ANTHROPIC_API_KEY=...   (anahtarı yalnız kendi terminaline yaz)
 //          supabase secrets set MODERASYON_WEBHOOK_SECRET=uzun-rastgele-metin   (webhook'a "Authorization: Bearer <aynı metin>" ekle)
@@ -21,6 +23,7 @@ type Kayit = {
   id: string;
   author_id?: string;
   photo_paths?: string[] | null;
+  video_path?: string | null;
   sender_id?: string;
   kind?: string;
   media_path?: string | null;
@@ -51,7 +54,7 @@ async function indir(kova: string, yol: string): Promise<{ veri: string; tur: st
   return { veri: base64(new Uint8Array(await data.arrayBuffer())), tur };
 }
 
-async function denetle(resimler: { veri: string; tur: string }[]): Promise<Karar> {
+async function denetle(resimler: { veri: string; tur: string }[], video = false): Promise<Karar> {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -67,7 +70,7 @@ async function denetle(resimler: { veri: string; tur: string }[]): Promise<Karar
         role: 'user',
         content: [
           ...resimler.map((x) => ({ type: 'image', source: { type: 'base64', media_type: x.tur, data: x.veri } })),
-          { type: 'text', text: 'Bu fotoğraf(lar)ı denetle.' },
+          { type: 'text', text: video ? 'Bu görseller kısa bir videodan alınan karelerdir; videoyu denetle.' : 'Bu fotoğraf(lar)ı denetle.' },
         ],
       }],
     }),
@@ -142,36 +145,45 @@ Deno.serve(async (req) => {
   }
 
   const gonderi = govde.table === 'posts';
+  const yorum = govde.table === 'post_comments';
   // Mesaj satırı tepki, düzenleme ve silmede de güncellenir; yalnız yeni mesaj denetlenir.
   if (!gonderi && govde.type && govde.type !== 'INSERT') return new Response('atlandı');
   if (gonderi) await dosyaTemizle(200).catch((e) => console.error('dosya temizliği', String(e)));
-  let yollar = gonderi ? (k.photo_paths ?? []) : k.kind === 'image' && k.media_path ? [k.media_path] : [];
-  const anlik = !gonderi && k.kind === 'image' && !!k.tek_sefer;
+
+  const video = gonderi ? k.video_path : !yorum && k.kind === 'video' ? k.media_path : null;
+  const anlik = !gonderi && !yorum && k.kind === 'image' && !!k.tek_sefer;
+  const kova = gonderi || yorum ? 'post-photos' : anlik ? 'chat-anlik' : 'chat-media';
+  let yollar = gonderi ? (k.photo_paths ?? []) : yorum ? (k.photo_path ? [k.photo_path] : []) : k.kind === 'image' && k.media_path ? [k.media_path] : [];
   if (anlik) {
     const { data } = await db.from('anlik_fotolar').select('path').eq('message_id', k.id).maybeSingle();
     yollar = data?.path ? [data.path] : [];
     await anlikTemizle().catch((e) => console.error('anlık temizlik', String(e)));
   }
-  if (yollar.length === 0) return new Response('foto yok');
-  const kova = gonderi ? 'post-photos' : anlik ? 'chat-anlik' : 'chat-media';
-  const kullanici = (gonderi ? k.author_id : k.sender_id) ?? null;
-  const tur = gonderi ? 'post_photo' : 'chat_photo';
+  const dosyalar = yollar.map((yol) => ({ kova, yol }));
+  // Videoda uygulamanın çıkardığı üç kare (ve kapak) denetlenir; kareler denetimden sonra silinir.
+  const kareler = video ? [1, 2, 3].map((i) => video.replace(/\.mp4$/, `-k${i}.jpg`)) : [];
+  const videoKovasi = gonderi ? 'post-videos' : 'chat-media';
+  if (video) dosyalar.push(...(gonderi ? [] : [video.replace(/\.mp4$/, '.jpg')]).concat(kareler).map((yol) => ({ kova: videoKovasi, yol })));
+  if (dosyalar.length === 0) return new Response('foto yok');
+  const kullanici = (gonderi || yorum ? k.author_id : k.sender_id) ?? null;
+  const tur = yorum ? 'comment_photo' : `${gonderi ? 'post' : 'chat'}_${video ? 'video' : 'photo'}`;
 
   try {
-    const resimler = (await Promise.all(yollar.map((y) => indir(kova, y)))).filter((x): x is { veri: string; tur: string } => !!x);
+    const resimler = (await Promise.all(dosyalar.map((d) => indir(d.kova, d.yol)))).filter((x): x is { veri: string; tur: string } => !!x);
     if (resimler.length === 0) throw new Error('Fotoğraf indirilemedi');
-    const karar = await denetle(resimler);
+    const karar = await denetle(resimler, !!video);
     if (karar.karar === 'SERBEST') {
       await gunluk(tur, k.id, kullanici, 'SERBEST');
       return new Response('temiz');
     }
-    const neden = `Fotoğrafın topluluk kurallarına aykırı bulundu (${karar.kategori ?? 'uygunsuz içerik'}). Hatalı olduğunu düşünüyorsan destek@roteri.app adresine yaz.`;
+    const ne = video ? 'Videon' : yorum ? 'Yorumundaki fotoğraf' : 'Fotoğrafın';
+    const neden = `${ne} topluluk kurallarına aykırı bulundu (${karar.kategori ?? 'uygunsuz içerik'}). Hatalı olduğunu düşünüyorsan destek@roteri.app adresine yaz.`;
     if (gonderi) {
-      await db.from('posts').update({ removed_at: new Date().toISOString(), removed_reason: `Otomatik: uygunsuz fotoğraf (${karar.kategori ?? 'diğer'})` }).eq('id', k.id);
+      await db.from('posts').update({ removed_at: new Date().toISOString(), removed_reason: `Otomatik: uygunsuz ${video ? 'video' : 'fotoğraf'} (${karar.kategori ?? 'diğer'})` }).eq('id', k.id);
       if (kullanici) await db.from('notifications').insert({ user_id: kullanici, type: 'post_removed', post_id: k.id, body: neden });
     } else {
-      await db.from('chat_messages').delete().eq('id', k.id);
-      await db.storage.from(kova).remove(yollar);
+      await db.from(yorum ? 'post_comments' : 'chat_messages').delete().eq('id', k.id);
+      await db.storage.from(kova).remove(video ? [video, video.replace(/\.mp4$/, '.jpg')] : yollar);
       if (kullanici) await db.from('notifications').insert({ user_id: kullanici, type: 'warning', body: neden });
     }
     await gunluk(tur, k.id, kullanici, 'ENGELLE', karar.kategori, karar.neden);
@@ -180,5 +192,7 @@ Deno.serve(async (req) => {
     console.error('foto-moderasyon hatası', e);
     await gunluk(tur, k.id, kullanici, 'HATA', undefined, String(e).slice(0, 300));
     return new Response('hata', { status: 200 });
+  } finally {
+    if (kareler.length) await db.storage.from(videoKovasi).remove(kareler).catch(() => undefined);
   }
 });

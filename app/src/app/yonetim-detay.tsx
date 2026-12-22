@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AltSayfa, Bolum, EkranBasligi, EtiketliAlan } from '@/components/ekran';
 import { Avatar } from '@/components/ui/avatar';
+import { VideoOynatici } from '@/components/video';
 import { Dugme, Hap } from '@/components/yol-ui';
 import { sesCal, sesDurdur, useSes } from '@/lib/ses';
 import {
@@ -38,11 +39,12 @@ function Satir({ ad, deger, renk, ilk, onPress }: { ad: string; deger: string; r
   );
 }
 
-/** Şikâyet edilen mesajdaki fotoğraf ya da ses. Fotoğraf istenmeden görünmesin diye dokununca açılır. */
+/** Şikâyet edilen mesajdaki fotoğraf, ses ya da video. Fotoğraf istenmeden görünmesin diye dokununca açılır. */
 function SikayetMedyasi({ id, tur, kova, yol }: { id: string; tur?: string; kova: string; yol: string }) {
   const c = useTheme();
   const ses = useSes();
   const [adres, setAdres] = useState<string | null>(null);
+  const [videoAcik, setVideoAcik] = useState(false);
   useEffect(() => sesDurdur, []);
   const sesMi = tur === 'audio';
   const caliyor = sesMi && ses.id === id && ses.caliyor;
@@ -55,6 +57,14 @@ function SikayetMedyasi({ id, tur, kova, yol }: { id: string; tur?: string; kova
     if (a) setAdres(a);
     else Alert.alert('Fotoğraf açılamadı', 'Dosya silinmiş ya da şikâyet kapanmış olabilir.');
   };
+  if (tur === 'video') {
+    return (
+      <>
+        <Dugme etiket="Videoyu izle" ikon="oynat" tur="koyu" boy="kucuk" onPress={() => setVideoAcik(true)} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+        {videoAcik ? <VideoOynatici kaynak={() => sikayetMedyaAdresi(kova, yol)} onKapat={() => setVideoAcik(false)} /> : null}
+      </>
+    );
+  }
   if (adres) return <Image source={{ uri: adres }} style={styles.medya} contentFit="contain" cachePolicy="none" accessibilityLabel="Şikâyet edilen fotoğraf" />;
   return <Dugme etiket={sesMi ? (caliyor ? 'Duraklat' : 'Sesi dinle') : 'Fotoğrafı göster'} ikon={sesMi ? (caliyor ? 'duraklat' : 'oynat') : 'goz'} tur="koyu" boy="kucuk" onPress={ac} style={{ alignSelf: 'flex-start', marginTop: 10 }} />;
 }

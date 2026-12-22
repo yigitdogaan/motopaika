@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { imzaliUrl, hataMetni } from '../api';
+import { imzaliUrl, hataMetni, rpc } from '../api';
 export { hataMetni as hataMetniK };
 import { bas, DEGISIM } from '../format';
 import { Ikon } from './ikon';
@@ -107,6 +107,19 @@ export function GonderiFoto({ yol }: { yol?: string | null }) {
   useEffect(() => { let iptal = false; imzaliUrl('post-photos', yol).then((u) => !iptal && setUrl(u)); return () => { iptal = true; }; }, [yol]);
   if (!yol) return null;
   return url ? <img src={url} alt="Gönderi fotoğrafı" style={{ maxWidth: '100%', maxHeight: 260, borderRadius: 10, border: '1px solid var(--line)' }} /> : <div className="muted sm">Fotoğraf var (önizleme için storage yetkisi gerekir).</div>;
+}
+/** Gönderinin videosu (yalnız Sohbet ve Teknik'te olur; süresi dolan ya da videosu olmayan gönderide boş). */
+export function GonderiVideosu({ id, kategori, kapak }: { id: string; kategori: string; kapak?: string | null }) {
+  const [url, setUrl] = useState<{ video: string; kapak: string | null } | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    if (kategori !== 'geyik' && kategori !== 'teknik') return;
+    rpc<string | null>('admin_gonderi_videosu', { p_post: id })
+      .then(async (yol) => { const video = await imzaliUrl('post-videos', yol); const k = await imzaliUrl('post-photos', kapak); if (!iptal && video) setUrl({ video, kapak: k }); })
+      .catch(() => undefined);
+    return () => { iptal = true; };
+  }, [id, kategori, kapak]);
+  return url ? <video src={url.video} poster={url.kapak ?? undefined} controls preload="none" style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 10, display: 'block', marginTop: 8 }} /> : null;
 }
 export const Rozet = ({ t = '', c = '' }: { t?: string; c?: string }) => <span className={'rozet ' + c}>{t}</span>;
 export const RolRozeti = ({ rol }: { rol?: string | null }) => !rol ? null :

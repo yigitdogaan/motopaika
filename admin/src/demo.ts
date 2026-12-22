@@ -161,6 +161,7 @@ export async function demo(ad: string, a: Record<string, any>): Promise<unknown>
       return gecikme(sayfala(liste, a));
     }
     case 'admin_post_comments': return gecikme(yorumlar.filter((c) => c.post_id === a.p_post).map((c) => ({ ...c, author_username: kullaniciAd(c.author_id), author_name: kullanicilar.find((k) => k.id === c.author_id)!.display_name })));
+    case 'admin_gonderi_videosu': return gecikme(null);
     case 'admin_delete_comment': { const i = yorumlar.findIndex((c) => c.id === a.p_comment); if (i >= 0) yorumlar.splice(i, 1); kayit('comment.delete', 'comment', a.p_comment, { reason: a.p_reason }); return gecikme(null); }
     case 'admin_users': {
       const q = String(a.p_search ?? '').toLowerCase();

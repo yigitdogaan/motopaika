@@ -6,7 +6,7 @@ import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
 import { zamanYazi } from './zaman';
 
-export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'daily_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed' | 'announcement' | 'mention' | 'ride_updated'
+export type BildirimTuru = 'ride_request' | 'ride_accepted' | 'ride_declined' | 'salute' | 'comment' | 'comment_reply' | 'follow_post' | 'new_follower' | 'warning' | 'post_removed' | 'account_suspended' | 'account_banned' | 'ride_cancelled' | 'ride_reminder' | 'ride_feedback' | 'new_ride' | 'ride_weather' | 'daily_weather' | 'staff_urgent' | 'staff_overdue' | 'staff_digest' | 'report_reviewed' | 'announcement' | 'mention' | 'ride_updated' | 'invite_joined'
   | 'group_application' | 'group_approved' | 'group_rejected' | 'group_change_result' | 'group_join_request' | 'group_join_accepted'
   | 'group_join_declined' | 'group_removed' | 'group_role' | 'group_transfer' | 'group_closed';
 
@@ -84,6 +84,7 @@ function metinYap(tur: BildirimTuru, ad: string, ilan?: IlanTuru | null): string
     case 'mention': return `${ad} senden bahsetti`;
     case 'follow_post': return `${ad} yeni bir gönderi paylaştı`;
     case 'new_follower': return `${ad} seni takip etmeye başladı`;
+    case 'invite_joined': return `${ad} davetinle Roteri’ye katıldı`;
     case 'ride_cancelled': return `${ad} iptal edildi`;
     case 'ride_updated': return `${ad} değişti`;
     case 'ride_reminder': return `${ad}: sürüşün 1 saat içinde başlıyor`;

@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
@@ -21,6 +21,7 @@ import { tercihleriKaydet, tercihleriOku, VARSAYILAN_TERCIH, type BildirimTercih
 import { useOturum } from '@/lib/oturum';
 import { engelle, profilGetir, useBenimAvatarim } from '@/lib/profil';
 import { PUSH_AYAR, pushAc, pushKapat } from '@/lib/push';
+import { magazadaPuanla } from '@/lib/puan';
 import { hesabiSil } from '@/lib/sifre';
 import { supabase } from '@/lib/supabase';
 import { useTema, useTheme, type TemaTercihi } from '@/theme';
@@ -308,7 +309,8 @@ export default function Ayarlar() {
           <Satir ikon="kalkan" baslik="Gizlilik Politikası" onPress={() => router.push('/yasal/gizlilik' as Href)} />
           <Satir ikon="bilgi" baslik="Tanıtımı yeniden göster" onPress={() => router.push('/karsilama' as Href)} />
           <Satir ikon="cop" baslik="Önbelleği temizle" onPress={onbellekTemizle} />
-          <Satir ikon="paylas" baslik="Roteri’yi arkadaşına öner" onPress={() => Share.share({ message: 'Roteri: Türkiye’nin motosiklet topluluğu. Birlikte sürelim!' })} />
+          {gercek ? <Satir ikon="kisiEkle" baslik="Arkadaşını davet et" onPress={() => router.push('/davet' as Href)} /> : null}
+          <Satir ikon="yildiz" baslik="Roteri’yi puanla" onPress={magazadaPuanla} />
           <Satir ikon="yildizBos" baslik="Sürüm" yan={Constants.expoConfig?.version ?? '1.0.0'} son />
         </Grup>
 

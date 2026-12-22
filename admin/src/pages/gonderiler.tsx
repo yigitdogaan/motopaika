@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { rpc, ROL_SIRA, type Rol } from '../api';
 import { KATEGORI, goreli, kategori, kisalt, tarih, SEBEPLER } from '../format';
 import { baglanti } from '../router';
-import { Avatar, AramaKutusu, Bos, GonderiFoto, HataKutusu, Modal, OnayModal, Rozet, SayfaBasligi, Sayfalama, Sekmeler, Yukleniyor, useDebounce, useToast, useYukle } from '../ui';
+import { Avatar, AramaKutusu, Bos, GonderiFoto, GonderiVideosu, HataKutusu, Modal, OnayModal, Rozet, SayfaBasligi, Sayfalama, Sekmeler, Yukleniyor, useDebounce, useToast, useYukle } from '../ui';
 
 type Satir = { id: string; body: string; category: string; place: string | null; photo_path: string | null; is_anonymous: boolean; created_at: string; removed_at: string | null; removed_reason: string | null;
   author_id: string; author_username: string; author_name: string; author_avatar: string | null; report_count: number; open_reports: number; comment_count: number; salute_count: number; total_count: number };
-type Yorum = { id: string; author_id: string; author_username: string; author_name: string; body: string; created_at: string };
+type Yorum = { id: string; author_id: string; author_username: string; author_name: string; body: string; created_at: string; photo_path?: string | null };
 const ADET = 25;
 
 export function Gonderiler() {
@@ -64,10 +64,11 @@ function GonderiDetay({ g, kapat, bitti }: { g: Satir; kapat: () => void; bitti:
         {g.removed_at && <div className="hata-kutu">Kaldırıldı ({tarih(g.removed_at)}): {g.removed_reason}</div>}
         <div className="alinti">{g.body}</div>
         <GonderiFoto yol={g.photo_path} />
+        <GonderiVideosu id={g.id} kategori={g.category} kapak={g.photo_path} />
         <h3>Yorumlar ({g.comment_count})</h3>
         {y.yukleniyor && !y.veri ? <Yukleniyor /> : !y.veri?.length ? <div className="muted">Yorum yok.</div> : (
           <div className="col" style={{ gap: 8 }}>{y.veri.map((c) => (
-            <div key={c.id} className="sol-cizgi row"><div className="grow"><b>@{c.author_username}</b> <span className="muted sm">{goreli(c.created_at)}</span><div style={{ wordBreak: 'break-word' }}>{c.body}</div></div>
+            <div key={c.id} className="sol-cizgi row"><div className="grow"><b>@{c.author_username}</b> <span className="muted sm">{goreli(c.created_at)}</span><div style={{ wordBreak: 'break-word' }}>{c.body}</div><GonderiFoto yol={c.photo_path} /></div>
               <button className="btn kucuk tehlike" onClick={() => setYorumSil(c)}>Sil</button></div>))}</div>
         )}
       </Modal>

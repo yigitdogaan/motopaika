@@ -17,6 +17,7 @@ import { bulusmaMi, pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { GRUP_TURLERI, SISTEM_TURLERI, useBildirim, type Bildirim, type BildirimTuru } from '@/lib/bildirim';
 import { useOturum } from '@/lib/oturum';
 import { takipDegistir } from '@/lib/profil';
+import { puanSorunKaydet } from '@/lib/puan';
 import { odaIdBul, sahipIstekleri } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
 import { geriBildirimlerim, geriBildirimVer } from '@/lib/surus';
@@ -34,6 +35,7 @@ const IKON: Record<BildirimTuru, IkonAdi> = {
   mention: 'bahset',
   follow_post: 'korna',
   new_follower: 'kisiEkle',
+  invite_joined: 'kisiEkle',
   warning: 'uyari',
   post_removed: 'sil',
   account_suspended: 'uyari',
@@ -166,13 +168,14 @@ export default function Bildirimler() {
     if (await geriBildirimVer(b.postId, iyi)) {
       setGeriBildirim((o) => ({ ...o, [b.postId!]: iyi }));
       okunduYap(b.id);
+      if (!iyi) puanSorunKaydet();
       if (!iyi) Alert.alert('Geri bildirimin alındı', 'Ciddi bir sorun yaşadıysan sürücüyü profilinden şikâyet edebilirsin.');
     } else Alert.alert('İşlem yapılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
   };
 
   // Yeni takipçiler: onları takip ediyor muyum? ("Sen de takip et")
   const [takipEttiklerim, setTakipEttiklerim] = useState<Set<string>>(new Set());
-  const takipciImza = useMemo(() => [...new Set(bildirimler.filter((b) => b.tur === 'new_follower' && b.aktorId).map((b) => b.aktorId!))].join(','), [bildirimler]);
+  const takipciImza = useMemo(() => [...new Set(bildirimler.filter((b) => (b.tur === 'new_follower' || b.tur === 'invite_joined') && b.aktorId).map((b) => b.aktorId!))].join(','), [bildirimler]);
   useEffect(() => {
     const db = supabase;
     if (!db || !takipciImza || !kullanici) return;
@@ -229,7 +232,7 @@ export default function Bildirimler() {
       if (b.tur === 'group_join_request') return router.push({ pathname: '/grup/[id]/yonet', params: { id: b.grupId } } as unknown as Href);
       return router.push({ pathname: '/grup/[id]', params: { id: b.grupId } } as unknown as Href);
     }
-    if (b.tur === 'new_follower') return b.aktorId ? profileGit(b.aktorId) : undefined;
+    if (b.tur === 'new_follower' || b.tur === 'invite_joined') return b.aktorId ? profileGit(b.aktorId) : undefined;
     if (!b.postId) return;
     if (b.tur === 'ride_accepted' || b.tur === 'ride_reminder') return grubaGit(b.postId);
     gonderiyeGit(b.postId);
@@ -337,7 +340,7 @@ export default function Bildirimler() {
                 <Text style={styles.kalin}>{b.aktorAd}</Text> {(b.metin ?? '').slice((b.aktorAd ?? '').length).trim()}
               </Text>
             );
-          const alt = [b.gonderiOzeti ? `“${b.gonderiOzeti}”` : b.tur === 'new_follower' && b.aktorKullanici ? `@${b.aktorKullanici}` : '', kisa(b.zaman)].filter(Boolean).join(' · ');
+          const alt = [b.gonderiOzeti ? `“${b.gonderiOzeti}”` : (b.tur === 'new_follower' || b.tur === 'invite_joined') && b.aktorKullanici ? `@${b.aktorKullanici}` : '', kisa(b.zaman)].filter(Boolean).join(' · ');
           return (
             <Pressable onPress={() => ac(b)} onLongPress={() => setSilinecek(b)} accessibilityRole="button" accessibilityLabel={`${b.metin ?? ''}. ${b.zaman}`} style={({ pressed }) => [styles.satir, pressed && { opacity: 0.7 }]}>
               <Pressable onPress={() => (b.aktorId && !SISTEM_TURLERI.includes(b.tur) ? profileGit(b.aktorId) : ac(b))} accessibilityRole="button" accessibilityLabel={`${b.aktorAd}`}>
@@ -364,12 +367,19 @@ export default function Bildirimler() {
                 <Text style={[styles.metin, { color: c.text }]}>{baslik}</Text>
                 {b.govde ? <ZenginMetin metin={b.govde} etiketsiz style={[styles.govde, { color: c.text }]} numberOfLines={4} /> : null}
                 {alt ? <Text style={[styles.alt, { color: c.textMuted }]} numberOfLines={1}>{alt}</Text> : null}
-                {b.tur === 'new_follower' && b.aktorId && !takipEttiklerim.has(b.aktorId) && kullanici ? (
+                {(b.tur === 'new_follower' || b.tur === 'invite_joined') && b.aktorId && !takipEttiklerim.has(b.aktorId) && kullanici ? (
                   <Dugme etiket="Sen de takip et" boy="kucuk" onPress={() => geriTakip(b.aktorId!)} style={styles.eylem} />
                 ) : null}
                 {b.tur === 'ride_feedback' && b.postId ? (
                   geriBildirim[b.postId] !== undefined ? (
-                    <Text style={[styles.durum, { color: c.success }]}>Teşekkürler, geri bildirimin alındı</Text>
+                    <View>
+                      <Text style={[styles.durum, { color: c.success }]}>Teşekkürler, geri bildirimin alındı</Text>
+                      {geriBildirim[b.postId] && !b.ilanTuru ? (
+                        <View style={styles.eylemler}>
+                          <Dugme etiket="Hikâyende paylaş" ikon="paylas" tur="koyu" boy="kucuk" onPress={() => router.push(`/surus-gorsel?id=${b.postId}` as Href)} />
+                        </View>
+                      ) : null}
+                    </View>
                   ) : (
                     <View style={styles.eylemler}>
                       <Dugme etiket="İyiydi" boy="kucuk" onPress={() => geriVer(b, true)} />

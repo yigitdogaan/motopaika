@@ -15,7 +15,8 @@
       "usesAppleSignIn": true,
       "supportsTablet": false,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Roteri, paylaşım görselini fotoğraf arşivine kaydetmek için izin ister."
       },
       "associatedDomains": [
         "applinks:roteri.app"
@@ -43,6 +44,11 @@
               "scheme": "https",
               "host": "roteri.app",
               "pathPrefix": "/p/"
+            },
+            {
+              "scheme": "https",
+              "host": "roteri.app",
+              "pathPrefix": "/d/"
             }
           ],
           "category": [
@@ -75,17 +81,24 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Roteri, gönderilerine, profiline ve motorlarına fotoğraf eklemen için fotoğraf arşivine erişir.",
-          "cameraPermission": "Roteri, sohbette ve motorlarına fotoğraf çekip eklemen için kamerayı kullanır.",
-          "microphonePermission": "Roteri, sohbette sesli mesaj kaydetmen için mikrofonu kullanır."
+          "photosPermission": "Roteri, gönderilerine, yorumlarına, mesajlarına, profiline ve motorlarına fotoğraf ya da video eklemen için fotoğraf arşivine erişir.",
+          "cameraPermission": "Roteri, sohbette, gönderilerinde ve motorlarında kullanacağın fotoğraf ve videoları çekmen için kamerayı kullanır.",
+          "microphonePermission": "Roteri, sesli mesaj ve sesli video kaydetmen için mikrofonu kullanır."
         }
       ],
       [
         "expo-audio",
         {
-          "microphonePermission": "Roteri, sohbette sesli mesaj kaydetmen için mikrofonu kullanır.",
+          "microphonePermission": "Roteri, sesli mesaj ve sesli video kaydetmen için mikrofonu kullanır.",
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
         }
       ],
       "expo-notifications",

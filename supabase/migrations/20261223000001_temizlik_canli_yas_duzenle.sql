@@ -188,7 +188,7 @@ alter table public.notifications add constraint notifications_type_check check (
   'warning', 'post_removed', 'account_suspended', 'account_banned', 'ride_cancelled', 'ride_reminder', 'ride_feedback',
   'new_ride', 'ride_weather', 'staff_urgent', 'staff_overdue', 'staff_digest', 'report_reviewed', 'announcement', 'daily_weather',
   'group_application', 'group_approved', 'group_rejected', 'group_change_result', 'group_join_request', 'group_join_accepted',
-  'group_join_declined', 'group_removed', 'group_role', 'group_transfer', 'group_closed', 'mention', 'ride_updated'
+  'group_join_declined', 'group_removed', 'group_role', 'group_transfer', 'group_closed', 'mention', 'ride_updated', 'invite_joined'
 ));
 
 -- Düzenlenen metin de küfür süzgecinden geçer.

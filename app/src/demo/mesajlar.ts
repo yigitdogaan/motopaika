@@ -13,7 +13,7 @@ export type Sohbet = {
   bekleyenIstek?: number;
   /** Gerçek modda: karşı kişi fotoğrafı ve son mesajın türü. */
   avatarUrl?: string;
-  sonTur?: 'text' | 'image' | 'location' | 'system' | 'audio';
+  sonTur?: 'text' | 'image' | 'location' | 'system' | 'audio' | 'video';
   /** Okunmamışlarda etiketlendim (listede @ işareti). */
   bahsedildi?: boolean;
   etiket?: string;

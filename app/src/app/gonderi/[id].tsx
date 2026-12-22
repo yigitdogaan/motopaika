@@ -1,3 +1,5 @@
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,21 +9,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KisiGrupEtiketi } from '@/components/grup-etiketi';
 import { BaslikSimgesi, Bolum, EkranBasligi, EylemMenusu } from '@/components/ekran';
 import { etiketBilgisi, GonderiKarti, GonderiMenusu, kisaZaman } from '@/components/gonderi-karti';
+import { FotoGoruntuleyici } from '@/components/foto-galerisi';
 import { useFotoYakinlastirmaAktif } from '@/components/foto-yakinlastirma';
 import { EtiketOnerileri, useEtiketleme, type EtiketAdayi } from '@/components/etiket-onerisi';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { SelamVerenler } from '@/components/selam-verenler';
+import { SikayetSayfasi } from '@/components/sikayet-sayfasi';
 import { Avatar } from '@/components/ui/avatar';
+import { Dugme } from '@/components/yol-ui';
 import { ZaferIsareti } from '@/components/zafer-isareti';
 import { ZenginMetin } from '@/components/zengin-metin';
 import type { Yorum } from '@/demo/akis';
 import { bulusmaMi, useAkis, useAkisEylemleri, type AkisGonderisi } from '@/lib/akis';
 import { duzenlenebilir } from '@/lib/duzenleme';
 import { olay } from '@/lib/analitik';
+import { GONDERI_NEDENLERI } from '@/lib/moderasyon/sikayet-nedenleri';
 import { suz } from '@/lib/moderasyon/uygula';
 import { useOturum } from '@/lib/oturum';
-import { useBenimAvatarim } from '@/lib/profil';
+import { engelle, profilSikayet, useBenimAvatarim } from '@/lib/profil';
 import { gelenler as gelenleriGetir } from '@/lib/sohbet';
 import { basariTitresimi, hafifTitresim } from '@/lib/titresim';
 import { oylaPasifMi, uyariBilgisi, uyariOyla, uyariOyOzeti, uyariPasifMi, type UyariOyu } from '@/lib/uyari';
@@ -58,6 +64,10 @@ export default function GonderiDetay() {
   const [seciliYorum, setSeciliYorum] = useState<Yorum | null>(null);
   const [duzenlenen, setDuzenlenen] = useState<Yorum | null>(null);
   const [silinecek, setSilinecek] = useState<Yorum | null>(null);
+  const [sikayet, setSikayet] = useState<Yorum | null>(null);
+  /** Yorumla gidecek fotoğraf ve tam ekran açılan yorum fotoğrafı. */
+  const [foto, setFoto] = useState<string | null>(null);
+  const [buyukFoto, setBuyukFoto] = useState<Yorum | null>(null);
   const girdi = useRef<ComponentRef<typeof TextInput>>(null);
   const kaydirma = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -92,7 +102,7 @@ export default function GonderiDetay() {
   }, [yorumOdak, varMi]);
 
   const benimYorum = (y: Yorum) => !!y.yazarId && y.yazarId === kullanici?.id;
-  /** Yorumda yapılabilecekler: kendi yorumunu ilk 15 dk düzenler; kendi yorumunu ya da kendi gönderisindeki her yorumu siler. */
+  /** Yorumda yapılabilecekler: kendi yorumunu ilk 15 dk düzenler; kendi yorumunu ya da kendi gönderisindeki her yorumu siler; başkasınınkini şikâyet eder. */
   const yorumEylemleri = (y: Yorum): { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[] => {
     if (!y.id) return [];
     const satirlar: { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[] = [];
@@ -103,8 +113,20 @@ export default function GonderiDetay() {
         onPress: () => {
           setSeciliYorum(null);
           setDuzenlenen(y);
+          setFoto(null);
           setYorum(y.metin);
           setTimeout(() => girdi.current?.focus(), 300);
+        },
+      });
+    }
+    if (!benimYorum(y) && y.yazarId) {
+      satirlar.push({
+        ikon: 'bayrak',
+        ad: 'Şikâyet et',
+        tehlikeli: true,
+        onPress: () => {
+          setSeciliYorum(null);
+          setTimeout(() => setSikayet(y), 250);
         },
       });
     }
@@ -143,11 +165,16 @@ export default function GonderiDetay() {
     await yorumSil(g.id, y.id);
   };
 
+  const fotoSec = async () => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    if (!r.canceled && r.assets[0]) setFoto(r.assets[0].uri);
+  };
   const gonder = async () => {
     if (!g || gonderiyor) return;
-    const t = suz(yorum.trim(), 'forum');
-    if (t === null || !t) return;
+    const t = yorum.trim() ? suz(yorum.trim(), 'forum') : '';
+    if (t === null || (!t && !foto)) return;
     if (duzenlenen?.id) {
+      if (!t) return;
       if (t === duzenlenen.metin) return duzenlemeyiBirak();
       setGonderiyor(true);
       const tamam = await yorumDuzenle(g.id, duzenlenen.id, t);
@@ -161,8 +188,11 @@ export default function GonderiDetay() {
     setGonderiyor(true);
     setYorum('');
     hafifTitresim();
-    await yorumEkle(g.id, t);
+    const tamam = await yorumEkle(g.id, t, foto ?? undefined);
     setGonderiyor(false);
+    // Gönderilemediyse yazı geri gelir, fotoğraf seçili kalır.
+    if (!tamam) return setYorum((o) => o || t);
+    setFoto(null);
     setTimeout(() => kaydirma.current?.scrollToEnd({ animated: true }), 150);
   };
 
@@ -172,6 +202,13 @@ export default function GonderiDetay() {
     [g?.yorumlar],
   );
   const etiketleme = useEtiketleme({ metin: yorum, metinDegis: setYorum, yakindakiler, ara: true, benId: kullanici?.id, girdi });
+
+  /** Yorum şikâyeti yazarın profil şikâyetlerine düşer; hangi yorum olduğu notta yazar. */
+  const yorumSikayet = (y: Yorum, neden: string, not?: string) => {
+    if (!kullanici || !y.yazarId || !g) return Promise.resolve('hata' as const);
+    const aciklama = [`Yorum (roteri.app/p/${g.id}): ${y.metin.slice(0, 120) || 'yalnız fotoğraf'}${y.metin && y.fotoUrl ? ' [fotoğraflı]' : ''}`, not?.trim()].filter(Boolean).join(' · ');
+    return profilSikayet(kullanici.id, y.yazarId, neden, aciklama);
+  };
 
   const baslik = g ? (g.kategori === 'uyari' ? 'Uyarı' : g.kategori === 'surus' ? 'Sürüş' : g.kategori === 'yolcu' ? 'Artçı ilanı' : g.kategori === 'teknik' ? 'Teknik soru' : 'Gönderi') : 'Gönderi';
 
@@ -183,6 +220,9 @@ export default function GonderiDetay() {
           <>
             {g.kategori === 'uyari' ? <UyariKarti g={g} /> : <GonderiKarti g={g} detay istek={istekler[g.id]} />}
             {bulusmaMi(g.kategori) ? <Gelenler g={g} kabul={istekler[g.id] === 'accepted'} /> : null}
+            {g.kategori === 'surus' && (g.benim || istekler[g.id] === 'accepted') ? (
+              <Dugme etiket="Hikâyende paylaş" ikon="kamera" tur="koyu" onPress={() => router.push(`/surus-gorsel?id=${g.id}` as Href)} style={{ marginTop: 10 }} />
+            ) : null}
             <Bolum baslik={`Yorumlar · ${g.yorumSayisi}`} style={{ marginTop: 22, marginHorizontal: 6 }} />
             {g.yorumlar.length ? (
               <View style={styles.yorumlar}>
@@ -196,7 +236,7 @@ export default function GonderiDetay() {
                       setSeciliYorum(y);
                     }}
                     delayLongPress={350}
-                    accessibilityHint={yorumEylemleri(y).length ? 'Düzenlemek ya da silmek için basılı tut' : undefined}>
+                    accessibilityHint={yorumEylemleri(y).length ? 'Diğer seçenekler için basılı tut' : undefined}>
                     <Pressable
                       onPress={() => y.yazarId && router.push({ pathname: '/profil/[id]', params: { id: y.yazarId } } as unknown as Href)}
                       disabled={!y.yazarId}
@@ -219,7 +259,12 @@ export default function GonderiDetay() {
                           </Text>
                         ) : null}
                       </View>
-                      <ZenginMetin metin={y.metin} style={[styles.yorumMetin, { color: c.text }]} />
+                      {y.metin ? <ZenginMetin metin={y.metin} style={[styles.yorumMetin, { color: c.text }]} /> : null}
+                      {y.fotoUrl ? (
+                        <Pressable onPress={() => setBuyukFoto(y)} accessibilityRole="imagebutton" accessibilityLabel={`${y.yazar} adlı sürücünün yorumundaki fotoğraf, büyüt`} style={[styles.yorumFoto, { backgroundColor: c.kart }]}>
+                          <Image source={{ uri: y.fotoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+                        </Pressable>
+                      ) : null}
                       {y.kullanici && !benimYorum(y) ? (
                         <Pressable onPress={() => yanitla(y)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${y.yazar} adlı sürücüye yanıt ver`} style={styles.yanitla}>
                           <Text style={[styles.yanitlaYazi, { color: c.textMuted }]}>Yanıtla</Text>
@@ -255,6 +300,14 @@ export default function GonderiDetay() {
             </View>
           ) : null}
           <EtiketOnerileri oneriler={etiketleme.oneriler} onSec={etiketleme.sec} />
+          {foto ? (
+            <View style={styles.secilenFoto}>
+              <Image source={{ uri: foto }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              <Pressable onPress={() => setFoto(null)} disabled={gonderiyor} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fotoğrafı kaldır" style={styles.fotoSil}>
+                <Ikon ad="kapat" boyut={13} renk="#FFFFFF" />
+              </Pressable>
+            </View>
+          ) : null}
           <View style={[styles.yazKutu, { backgroundColor: c.kart }]}>
             <Avatar name={kullanici?.ad ?? 'Ben'} uri={benimAvatar} size={30} />
             <TextInput
@@ -269,18 +322,23 @@ export default function GonderiDetay() {
               accessibilityLabel="Yorum yaz"
               style={[styles.yazGirdi, { color: c.text }]}
             />
+            {!duzenlenen && !foto ? (
+              <Pressable onPress={fotoSec} disabled={gonderiyor} hitSlop={8} accessibilityRole="button" accessibilityLabel="Yoruma fotoğraf ekle">
+                <Ikon ad="resimEkle" boyut={22} renk={c.textMuted} />
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={gonder}
-              disabled={!yorum.trim() || gonderiyor}
+              disabled={(!yorum.trim() && !foto) || gonderiyor}
               accessibilityRole="button"
               accessibilityLabel={duzenlenen ? 'Düzenlemeyi kaydet' : 'Yorumu gönder'}
-              style={[styles.gonder, { backgroundColor: c.primary, opacity: yorum.trim() ? 1 : 0.45 }]}>
+              style={[styles.gonder, { backgroundColor: c.primary, opacity: yorum.trim() || foto ? 1 : 0.45 }]}>
               {gonderiyor ? <ActivityIndicator size="small" color="#111111" /> : <Ikon ad={duzenlenen ? 'tik' : 'gonder'} boyut={19} renk="#111111" />}
             </Pressable>
           </View>
         </View>
       ) : null}
-      {g ? <GonderiMenusu g={g} detay gorunur={menuAcik} onKapat={() => setMenuAcik(false)} /> : null}
+      {g ? <GonderiMenusu g={g} detay istek={istekler[g.id]} gorunur={menuAcik} onKapat={() => setMenuAcik(false)} /> : null}
       <EylemMenusu gorunur={!!seciliYorum} onKapat={() => setSeciliYorum(null)} baslik="Yorum" satirlar={seciliYorum ? yorumEylemleri(seciliYorum) : []} />
       <OnayKutusu
         gorunur={!!silinecek}
@@ -291,6 +349,20 @@ export default function GonderiDetay() {
         onayEtiketi="Sil"
         onOnay={silOnayla}
         onKapat={() => setSilinecek(null)}
+      />
+      <SikayetSayfasi
+        gorunur={!!sikayet}
+        baslik="Yorumu şikâyet et"
+        nedenler={GONDERI_NEDENLERI}
+        onGonder={(neden, not) => (sikayet ? yorumSikayet(sikayet, neden, not) : Promise.resolve('hata' as const))}
+        engelle={sikayet?.yazarId && kullanici ? { ad: sikayet.yazar, uygula: async () => !!(await engelle(kullanici.id, sikayet.yazarId!, true)) } : undefined}
+        onKapat={() => setSikayet(null)}
+      />
+      <FotoGoruntuleyici
+        adresler={buyukFoto?.fotoUrl ? [buyukFoto.fotoUrl] : []}
+        baslangic={buyukFoto?.fotoUrl ? 0 : null}
+        sahip={buyukFoto ? { ad: buyukFoto.yazar, avatarUrl: buyukFoto.avatarUrl } : undefined}
+        onKapat={() => setBuyukFoto(null)}
       />
     </KeyboardAvoidingView>
   );
@@ -541,6 +613,9 @@ const styles = StyleSheet.create({
   yorumMotor: { fontSize: 12, fontWeight: '500' },
   yorumZaman: { fontSize: 12 },
   yorumMetin: { fontSize: 14.5, lineHeight: 20.5, marginTop: 2 },
+  yorumFoto: { width: 180, height: 180, borderRadius: 14, overflow: 'hidden', marginTop: 7 },
+  secilenFoto: { width: 72, height: 72, borderRadius: 14, overflow: 'hidden', marginLeft: 10, marginBottom: 8 },
+  fotoSil: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   yanitla: { alignSelf: 'flex-start', paddingTop: 5 },
   yanitlaYazi: { fontSize: 12.5, fontWeight: '700' },
   yorumYok: { fontSize: 14, marginHorizontal: 6, marginTop: 4 },

@@ -3,11 +3,12 @@ import { Alert } from 'react-native';
 import { gorselKucult } from './gorsel';
 import { avatarAdresi } from './profil';
 import { supabase } from './supabase';
+import { kapakYolu, videoDosyalari, videoYukle, type HazirVideo } from './video';
 import { moderasyonUyarisi } from './moderasyon/uygula';
 import { hizUyarisi } from './yonetim';
 
 /** system: grup sohbetindeki gri bilgi mesajı ("Ali gruba katıldı"). */
-export type MesajTuru = 'text' | 'image' | 'location' | 'system' | 'audio';
+export type MesajTuru = 'text' | 'image' | 'location' | 'system' | 'audio' | 'video';
 export type Oda = {
   id: string;
   ad: string;
@@ -46,7 +47,7 @@ export type Mesaj = {
   /** Yanıtlanan mesaj; kimlik var özet yoksa (katılmadan önceki mesaj) "görünmüyor" yazılır. */ yanitId?: string; yanit?: YanitOzeti;
   /** Kişi kimliği → tepki kodu. */ tepkiler?: Record<string, string>;
   /** @herkes yazıldı. */ herkes?: boolean;
-  /** Sesli mesaj: depodaki yol, süre ve dalga (0–100). */ medyaYolu?: string; sureMs?: number; dalga?: number[];
+  /** Sesli mesaj ve video: depodaki yol (30 gün sonra silinen videoda boş), süre; seste dalga (0–100). Videonun kapağı `fotoUrl`'dir. */ medyaYolu?: string; sureMs?: number; dalga?: number[];
   /** Tek seferlik fotoğraf: kaç kişi açtı, ben açtım mı. */ tekSefer?: boolean; acanSayisi?: number; actim?: boolean;
 };
 
@@ -81,6 +82,7 @@ export function ozetMetni(m: { tur: MesajTuru; metin: string; tekSefer?: boolean
   if (m.silindi) return 'Silinen mesaj';
   if (m.tur === 'image') return m.tekSefer ? 'Tek seferlik fotoğraf' : 'Fotoğraf';
   if (m.tur === 'audio') return 'Sesli mesaj';
+  if (m.tur === 'video') return 'Video';
   if (m.tur === 'location') return m.metin ? `Konum: ${m.metin}` : 'Konum';
   return m.metin;
 }
@@ -89,9 +91,12 @@ export const sureYazi = (ms: number): string => {
   const sn = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(sn / 60)}:${String(sn % 60).padStart(2, '0')}`;
 };
+/** Balonda gösterilecek görselin yolu: fotoğrafın kendisi ya da videonun kapağı. */
+const gorselYolu = (m: { kind: MesajTuru | null; media_path: string | null }): string[] =>
+  !m.media_path ? [] : m.kind === 'image' ? [m.media_path] : m.kind === 'video' ? [kapakYolu(m.media_path)] : [];
 const donustur = (m: MesajSatir, adresler: Map<string, string>): Mesaj => ({
   id: m.id, yazarId: m.sender_id, yazar: ((): string => { const a = adi(m.profiles); if (m.profiles) adOnbellek.set(m.sender_id, a); return a; })(), metin: m.body, zaman: m.created_at,
-  tur: m.kind ?? 'text', fotoUrl: m.media_path ? adresler.get(m.media_path) : undefined, enlem: m.lat ?? undefined, boylam: m.lng ?? undefined,
+  tur: m.kind ?? 'text', fotoUrl: gorselYolu(m).map((y) => adresler.get(y))[0], enlem: m.lat ?? undefined, boylam: m.lng ?? undefined,
   duzenlendi: !!m.edited_at, silindi: m.deleted_by ?? (m.deleted_at ? 'sender' : undefined),
   yanitId: m.reply_to ?? undefined, tepkiler: m.tepkiler ?? undefined, herkes: !!m.herkes, medyaYolu: m.media_path ?? undefined,
   sureMs: m.sure_ms ?? undefined, dalga: m.dalga ?? undefined, tekSefer: !!m.tek_sefer, acanSayisi: m.acan_sayisi ?? 0,
@@ -115,8 +120,8 @@ async function acilanlariIsaretle(mesajlar: Mesaj[]): Promise<Mesaj[]> {
   return mesajlar.map((m) => (acilan.has(m.id) ? { ...m, actim: true } : m));
 }
 async function donusturHepsi(satirlar: MesajSatir[]): Promise<Mesaj[]> {
-  // Ses dosyalarının adresi dinlenirken alınır.
-  const adresler = await imzaliAdresler(satirlar.flatMap((m) => (m.media_path && m.kind === 'image' ? [m.media_path] : [])));
+  // Ses ve video dosyalarının adresi oynatılırken alınır.
+  const adresler = await imzaliAdresler(satirlar.flatMap(gorselYolu));
   return acilanlariIsaretle(await yanitlariEkle(satirlar.map((m) => donustur(m, adresler))));
 }
 
@@ -345,7 +350,28 @@ export async function sesMesajiGonder(odaId: string, kullaniciId: string, ses: {
   }
 }
 
-/** Sesli mesajın dinleme adresi (1 saatlik). */
+/** Video mesajı: küçültülmüş videoyu, kapağını ve denetim karelerini yükler, sonra mesajı ekler. */
+export async function videoMesajiGonder(odaId: string, kullaniciId: string, video: HazirVideo, yanitId?: string): Promise<Mesaj | null> {
+  if (!supabase) return null;
+  try {
+    const yol = dosyaAdi(kullaniciId, 'mp4');
+    if (!(await videoYukle('chat-media', yol.replace(/\.mp4$/, ''), video))) return null;
+    const { data, error } = await supabase
+      .from('chat_messages')
+      .insert({ room_id: odaId, sender_id: kullaniciId, kind: 'video', media_path: yol, sure_ms: video.sureMs, body: 'Video', ...(yanitId ? { reply_to: yanitId } : {}) })
+      .select(MESAJ_ALANLARI)
+      .single();
+    if (error || !data) {
+      await supabase.storage.from('chat-media').remove(videoDosyalari(yol)).catch(() => undefined);
+      return null;
+    }
+    return (await donusturHepsi([data as unknown as MesajSatir]))[0];
+  } catch {
+    return null;
+  }
+}
+
+/** Sesli mesajın ya da videonun oynatma adresi (1 saatlik). */
 export async function sesAdresi(yol: string): Promise<string | null> {
   return (await imzaliAdresler([yol])).get(yol) ?? null;
 }
@@ -463,7 +489,7 @@ export async function mesajSil(mesajId: string, tekSefer?: boolean): Promise<{ m
   if (!supabase) return { message: 'yapılandırılmamış' };
   const { data, error } = await supabase.rpc('mesaj_sil', { p_id: mesajId });
   if (error) return error;
-  if (typeof data === 'string' && data) await supabase.storage.from(tekSefer ? 'chat-anlik' : 'chat-media').remove([data]).catch(() => undefined);
+  if (typeof data === 'string' && data) await supabase.storage.from(tekSefer ? 'chat-anlik' : 'chat-media').remove(data.endsWith('.mp4') ? videoDosyalari(data) : [data]).catch(() => undefined);
   return null;
 }
 
@@ -488,7 +514,7 @@ export function mesajlariDinle(odaId: string, yeni: (m: Mesaj) => void, degisti?
         ad = adi(pr as MesajSatir['profiles']);
         adOnbellek.set(r.sender_id, ad);
       }
-      const adresler = r.media_path && r.kind === 'image' ? await imzaliAdresler([r.media_path]) : new Map<string, string>();
+      const adresler = await imzaliAdresler(gorselYolu(r));
       yeni((await yanitlariEkle([donustur({ ...r, body: r.body ?? '', kind: r.kind ?? 'text', profiles: { username: ad, display_name: ad } }, adresler)]))[0]);
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${odaId}` }, async (p) => {

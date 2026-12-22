@@ -34,6 +34,7 @@ export type Yorum = {
   motor?: string;
   /** Yazıldıktan sonra düzenlendi. */
   duzenlendi?: boolean;
+  fotoUrl?: string;
 };
 
 export type Gonderi = {

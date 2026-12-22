@@ -299,9 +299,9 @@ export default function Mesajlar() {
                 </View>
                 <View style={styles.ustSatir}>
                   <View style={styles.sonSatir}>
-                    {s.sonTur === 'image' || s.sonTur === 'location' || s.sonTur === 'audio' ? <Ikon ad={s.sonTur === 'image' ? 'foto' : s.sonTur === 'audio' ? 'mikrofon' : 'konum'} boyut={14} renk={yeni ? c.text : c.textMuted} /> : null}
+                    {s.sonTur === 'image' || s.sonTur === 'location' || s.sonTur === 'audio' || s.sonTur === 'video' ? <Ikon ad={s.sonTur === 'image' ? 'foto' : s.sonTur === 'audio' ? 'mikrofon' : s.sonTur === 'video' ? 'video' : 'konum'} boyut={14} renk={yeni ? c.text : c.textMuted} /> : null}
                     <Text style={[styles.son, { color: yeni ? c.text : c.textMuted, fontWeight: yeni ? '600' : '400' }]} numberOfLines={1}>
-                      {s.sonTur === 'image' ? s.son || 'Fotoğraf' : s.sonTur === 'audio' ? 'Sesli mesaj' : s.sonTur === 'location' ? 'Konum' : s.son || (s.bekleyenIstek ? `${s.bekleyenIstek} katılma isteği bekliyor` : s.tur === 'kulup' ? 'Grup sohbeti' : 'Grup açıldı')}
+                      {s.sonTur === 'image' ? s.son || 'Fotoğraf' : s.sonTur === 'audio' ? 'Sesli mesaj' : s.sonTur === 'video' ? 'Video' : s.sonTur === 'location' ? 'Konum' : s.son || (s.bekleyenIstek ? `${s.bekleyenIstek} katılma isteği bekliyor` : s.tur === 'kulup' ? 'Grup sohbeti' : 'Grup açıldı')}
                     </Text>
                   </View>
                   {yeni && s.bahsedildi ? (

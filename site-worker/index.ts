@@ -3,7 +3,8 @@
  * (wrangler.jsonc → assets.run_worker_first):
  *   /g/ETIKET                                 grup bağlantısı sayfası (uygulama yoksa ya da masaüstünde açılır)
  *   /p/KİMLİK                                 gönderi bağlantısı sayfası (yalnız tür ve metnin başı; yazan ve konum görünmez)
- *   /.well-known/apple-app-site-association   iOS Universal Links doğrulaması (/g/* ve /p/*)
+ *   /d/KOD                                    arkadaş daveti sayfası (yalnız davet edenin adı görünür)
+ *   /.well-known/apple-app-site-association   iOS Universal Links doğrulaması (/g/*, /p/* ve /d/*)
  *   /.well-known/assetlinks.json              Android App Links doğrulaması
  *
  * Gizli değerler dosyada durmaz: SUPABASE_URL ve SUPABASE_ANON_KEY `wrangler secret put` ile verilir.
@@ -36,6 +37,8 @@ export default {
     if (m && (istek.method === 'GET' || istek.method === 'HEAD')) return grupSayfasi(m[1], env, ctx);
     const p = url.pathname.match(/^\/p\/([0-9a-fA-F-]{36})\/?$/);
     if (p && (istek.method === 'GET' || istek.method === 'HEAD')) return gonderiSayfasi(p[1].toLowerCase(), env, ctx);
+    const d = url.pathname.match(/^\/d\/([^/]{1,12})\/?$/);
+    if (d && (istek.method === 'GET' || istek.method === 'HEAD')) return davetSayfasi(d[1], env, ctx);
     return env.ASSETS.fetch(istek);
   },
 };
@@ -49,7 +52,7 @@ function aasa(env: Env): Response {
   const takim = (env.APPLE_TEAM_ID ?? '').trim();
   if (!/^[A-Z0-9]{10}$/.test(takim)) return new Response('Yapılandırılmadı', { status: 404 });
   return json({
-    applinks: { details: [{ appIDs: [`${takim}.${PAKET}`], components: [{ '/': '/g/*', comment: 'Grup bağlantısı' }, { '/': '/p/*', comment: 'Gönderi bağlantısı' }] }] },
+    applinks: { details: [{ appIDs: [`${takim}.${PAKET}`], components: [{ '/': '/g/*', comment: 'Grup bağlantısı' }, { '/': '/p/*', comment: 'Gönderi bağlantısı' }, { '/': '/d/*', comment: 'Arkadaş daveti' }] }] },
   });
 }
 
@@ -245,6 +248,65 @@ async function gonderiSayfasi(id: string, env: Env, ctx: Baglam): Promise<Respon
   return cevap;
 }
 
+// ───────────────────────── Davet sayfası ─────────────────────────
+
+async function davetEden(kod: string, env: Env): Promise<string | null | 'hata'> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return 'hata';
+  try {
+    const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/davet_bilgisi`, {
+      method: 'POST',
+      headers: { apikey: env.SUPABASE_ANON_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ p_kod: kod }),
+    });
+    if (!r.ok) return 'hata';
+    return ((await r.json()) as { ad: string }[])[0]?.ad ?? null;
+  } catch {
+    return 'hata';
+  }
+}
+
+async function davetSayfasi(ham: string, env: Env, ctx: Baglam): Promise<Response> {
+  const buyuk = ham.toUpperCase();
+  const kod = /^[2-9A-HJ-NP-Z]{6}$/.test(buyuk) ? buyuk : null;
+  const adres = `${SITE}/d/${kod ?? '_'}`;
+  const anahtar = new Request(adres);
+  const onbellek = typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null;
+  if (onbellek) {
+    const eski = await onbellek.match(anahtar);
+    if (eski) return eski;
+  }
+  const eden = kod ? await davetEden(kod, env) : null;
+  const ad = eden && eden !== 'hata' ? kacis(eden) : null;
+  // Davet geçersiz olsa da sayfa Roteri'yi tanıtır ve mağazaya götürür.
+  const gecerli = Boolean(kod && eden !== null);
+  const play = `https://play.google.com/store/apps/details?id=${PAKET}${gecerli ? `&referrer=${encodeURIComponent(`davet=${kod}`)}` : ''}`;
+  const baslik = ad ? `${ad} seni Roteri'ye davet etti` : "Roteri'ye katıl";
+  const cevap = new Response(
+    iskelet({
+      baslik: `${baslik} · Roteri`,
+      aciklama: "Türkiye'nin motosiklet topluluğu. Sürüş arkadaşı bul, yoldaki uyarıları gör, birlikte sür.",
+      adres,
+      ust: `<h1>${baslik}</h1><p class="aciklama">Sürüş arkadaşı bul, yoldaki uyarıları haritada gör, birlikte sür.</p>${gecerli ? `<p class="kod">Davet kodu<b>${kod}</b></p>` : ''}`,
+      govde: gecerli ? 'Ücretsiz. Uygulamayı kurup kaydol, arkadaşınla yolda buluş.' : 'Bu davet bağlantısı artık geçerli değil ama Roteri\'ye yine de katılabilirsin.',
+      foto: null,
+      play,
+      ac: gecerli ? { ios: `roteri://d/${kod}`, android: `intent://d/${kod}#Intent;scheme=roteri;package=${PAKET};S.browser_fallback_url=${encodeURIComponent(play)};end` } : null,
+      iosNotu: gecerli ? `Kaydolduktan sonra bu bağlantıya tekrar dokun ya da Ayarlar > Arkadaşını davet et ekranında ${kod} kodunu yaz.` : null,
+    }),
+    {
+      status: kod && eden !== null ? 200 : 404,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': eden === 'hata' ? 'no-store' : `public, max-age=${ONBELLEK_SN}`,
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'strict-origin-when-cross-origin',
+      },
+    },
+  );
+  if (onbellek && eden !== 'hata') ctx.waitUntil(onbellek.put(anahtar, cevap.clone()));
+  return cevap;
+}
+
 // ───────────────────────── Ortak sayfa ─────────────────────────
 
 /** Bağlantı sayfalarının iskeleti; metinler buraya kaçışlanmış (HTML güvenli) gelir. `ac` yoksa yalnız mağaza düğmeleri çıkar. */
@@ -290,6 +352,8 @@ h1{font-size:26px;letter-spacing:-.02em;line-height:1.2}
 .etiket{color:#FFB800;font-weight:700;margin-top:6px}
 .bilgi{color:#A3A09A;font-size:15px;margin-top:2px}
 .aciklama{color:#D6D3CD;font-size:15px;margin-top:12px}
+.kod{color:#A3A09A;font-size:13px;margin-top:20px}
+.kod b{display:block;color:#FFB800;font-size:28px;letter-spacing:.18em;margin-top:2px;padding-left:.18em}
 .govde{color:#A3A09A;font-size:14px;margin:20px 0 22px}
 .s{display:flex;flex-direction:column;gap:12px}
 a.b{display:flex;align-items:center;justify-content:center;gap:10px;height:54px;border-radius:16px;background:#000;border:1px solid #3a3a40;color:#fff;text-decoration:none;font-weight:600;font-size:17px}

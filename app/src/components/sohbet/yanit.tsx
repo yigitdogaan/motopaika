@@ -9,7 +9,7 @@ import { ozetMetni, type YanitOzeti } from '@/lib/sohbet';
 import { hafifTitresim } from '@/lib/titresim';
 import { useTheme } from '@/theme';
 
-const TUR_SIMGE: Partial<Record<YanitOzeti['tur'], IkonAdi>> = { image: 'foto', audio: 'mikrofon', location: 'konum' };
+const TUR_SIMGE: Partial<Record<YanitOzeti['tur'], IkonAdi>> = { image: 'foto', audio: 'mikrofon', video: 'video', location: 'konum' };
 
 /** Balonun üstündeki alıntı: kime ve neye yanıt verildiği; dokununca asıl mesaja gider. */
 export function Alinti({ yanit, ben, benim, onPress, onLongPress }: { yanit?: YanitOzeti; ben?: string; benim: boolean; onPress: () => void; onLongPress: () => void }) {

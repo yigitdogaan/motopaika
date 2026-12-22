@@ -10,17 +10,18 @@ type Satir = { message_id: string; user_id: string; username: string; display_na
 const ADET = 20;
 const ODA = { dm: 'Birebir sohbet', group: 'Sürüş sohbeti', club: 'Grup sohbeti' };
 
-/** Fotoğraf ya da ses, istenmeden açılmaz; yalnız şikâyet açıkken görülebilir. */
+/** Fotoğraf, ses ya da video, istenmeden açılmaz; yalnız şikâyet açıkken görülebilir. */
 function Medya({ r }: { r: Satir }) {
   const toast = useToast();
   const [adres, setAdres] = useState<string | null>(null);
   if (!r.media_path) return null;
-  if (adres) return r.icerik_turu === 'audio' ? <audio src={adres} controls style={{ width: 240, display: 'block', marginTop: 6 }} /> : <img src={adres} alt="Şikâyet edilen fotoğraf" style={{ maxWidth: 240, maxHeight: 240, borderRadius: 8, display: 'block', marginTop: 6 }} />;
+  if (adres) return r.icerik_turu === 'audio' ? <audio src={adres} controls style={{ width: 240, display: 'block', marginTop: 6 }} />
+    : r.icerik_turu === 'video' ? <video src={adres} controls style={{ maxWidth: 240, maxHeight: 320, borderRadius: 8, display: 'block', marginTop: 6 }} /> : <img src={adres} alt="Şikâyet edilen fotoğraf" style={{ maxWidth: 240, maxHeight: 240, borderRadius: 8, display: 'block', marginTop: 6 }} />;
   if (r.open_count === 0) return null;
   const ac = async () => {
     try { setAdres(await geciciAdres(r.kova, r.media_path!)); } catch { toast('Dosya açılamadı; silinmiş olabilir.', true); }
   };
-  return <button className="btn kucuk" style={{ marginTop: 6 }} onClick={ac}>{r.icerik_turu === 'audio' ? 'Sesi dinle' : 'Fotoğrafı göster'}</button>;
+  return <button className="btn kucuk" style={{ marginTop: 6 }} onClick={ac}>{r.icerik_turu === 'audio' ? 'Sesi dinle' : r.icerik_turu === 'video' ? 'Videoyu göster' : 'Fotoğrafı göster'}</button>;
 }
 
 /** Şikâyet edilen sohbet mesajları (mesaj bazında gruplu). Yalnız şikâyet edilen mesajın içeriği görünür, sohbetin kalanı görünmez. */

@@ -27,6 +27,7 @@ function metin(tur: string, ad: string, govde: string | null, baslik?: string | 
     case 'mention': return { baslik: 'Senden bahsetti', icerik: `${ad} senden bahsetti` };
     case 'follow_post': return { baslik: 'Yeni gönderi', icerik: `${ad} yeni bir gönderi paylaştı` };
     case 'new_follower': return { baslik: 'Yeni takipçi', icerik: `${ad} seni takip etmeye başladı` };
+    case 'invite_joined': return { baslik: 'Arkadaşın Roteri’de', icerik: `${ad} davetinle katıldı` };
     case 'ride_cancelled': return { baslik: 'Sürüş iptal edildi', icerik: govde ? `Katılacağın sürüş iptal edildi: ${govde}` : 'Katılacağın sürüş iptal edildi' };
     case 'ride_updated': return { baslik: 'Sürüş planı değişti', icerik: govde ?? 'Katıldığın sürüşün saati ya da yeri değişti' };
     case 'ride_reminder': return { baslik: 'Sürüş yaklaşıyor', icerik: 'Sürüşün 1 saat içinde başlıyor' };
@@ -47,7 +48,7 @@ function metin(tur: string, ad: string, govde: string | null, baslik?: string | 
 }
 
 type Mesaj = {
-  id: string; room_id: string; sender_id: string; body: string; kind: 'text' | 'image' | 'location' | 'system' | 'audio';
+  id: string; room_id: string; sender_id: string; body: string; kind: 'text' | 'image' | 'location' | 'system' | 'audio' | 'video';
   bahsedilenler?: string[] | null; herkes?: boolean | null; reply_to?: string | null; tek_sefer?: boolean | null; sure_ms?: number | null;
 };
 type Webhook = { type?: string; table?: string; record?: Kayit & Partial<Mesaj> };
@@ -93,6 +94,7 @@ const GRUP_SOHBET_ARALIK_MS = 2 * 60_000;
 
 function mesajOzeti(m: Mesaj): string {
   if (m.kind === 'image') return m.tek_sefer ? 'Tek seferlik fotoğraf gönderdi' : 'Fotoğraf gönderdi';
+  if (m.kind === 'video') return 'Video gönderdi';
   if (m.kind === 'location') return 'Konum paylaştı';
   if (m.kind === 'audio') {
     const sn = Math.max(1, Math.round((m.sure_ms ?? 0) / 1000));
@@ -157,7 +159,7 @@ async function sohbetMesaji(m: Mesaj) {
 const TERCIH: Record<string, string> = {
   salute: 'selam', comment: 'yorum', comment_reply: 'yorum', mention: 'bahsetme',
   ride_request: 'surus', ride_accepted: 'surus', ride_declined: 'surus', ride_cancelled: 'surus', ride_updated: 'surus', ride_reminder: 'surus', ride_feedback: 'surus', ride_weather: 'surus',
-  follow_post: 'takip', new_follower: 'takip', new_ride: 'yeni_surus', daily_weather: 'sabah_hava',
+  follow_post: 'takip', new_follower: 'takip', invite_joined: 'takip', new_ride: 'yeni_surus', daily_weather: 'sabah_hava',
   // Grup bildirimleri; yetkililere giden başvuru bildirimi (group_application) her zaman gider.
   group_approved: 'grup', group_rejected: 'grup', group_change_result: 'grup', group_join_request: 'grup', group_join_accepted: 'grup',
   group_join_declined: 'grup', group_removed: 'grup', group_role: 'grup', group_transfer: 'grup', group_closed: 'grup',

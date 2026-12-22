@@ -5,12 +5,12 @@
   // Cloudflare hesabı (gizli değil). wrangler başka bir hesaba girişliyse yanlış yere yayın yapmasın diye sabitlenir.
   "account_id": "51bceca9dafe9b943ac1eed265209dc4",
   "compatibility_date": "2026-11-01",
-  // Worker yalnız grup ve gönderi bağlantılarında ve uygulama doğrulama dosyalarında çalışır; geri kalan her şey site/ klasöründen sunulur.
+  // Worker yalnız grup, gönderi ve davet bağlantılarında ve uygulama doğrulama dosyalarında çalışır; geri kalan her şey site/ klasöründen sunulur.
   "main": "site-worker/index.ts",
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
-    "run_worker_first": ["/g/*", "/p/*", "/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"]
+    "run_worker_first": ["/g/*", "/p/*", "/d/*", "/.well-known/apple-app-site-association", "/.well-known/assetlinks.json"]
   },
   // Gizli değil; boşken doğrulama dosyaları 404 döner (uygulama bağlantıları tarayıcıda açılır).
   // APPLE_TEAM_ID: Apple Developer → Membership → Team ID (10 karakter).

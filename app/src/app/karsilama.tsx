@@ -108,6 +108,10 @@ export default function Karsilama() {
     tamamla();
     router.replace('/akis' as Href);
   };
+  const davetKoduGir = () => {
+    bitir();
+    router.push('/davet' as Href);
+  };
   const git = (i: number) => {
     kaydirma.current?.scrollToOffset({ offset: i * width, animated: true });
     setSira(i);
@@ -216,6 +220,9 @@ export default function Karsilama() {
         <IzinSatiri ikon="zil" baslik="Bildirimler" aciklama="Selam, yorum, yeni takipçi ve sürüş isteklerinden haberdar olmak için." durum={bildirimIzni} onPress={bildirimIste} />
       </View>
       {devamDugmesi()}
+      <Pressable onPress={davetKoduGir} hitSlop={10} accessibilityRole="button" style={{ alignSelf: 'center', marginTop: -14, paddingBottom: 24 }}>
+        <Text style={{ color: c.textMuted, fontSize: 14.5, fontWeight: '600' }}>Davet kodum var</Text>
+      </Pressable>
     </ScrollView>
   );
 

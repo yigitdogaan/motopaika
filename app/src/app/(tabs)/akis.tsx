@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,9 @@ import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { akisiSuz, bitenleriSona, MESAFE_BILINMIYOR, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, ZAMANLAR, type FiltreSecimi, type Kapsam, type Siralama, type Zaman } from '@/lib/akis-filtre';
 import { useFiltreAcDinle } from '@/lib/akis-olay';
 import { useBildirim } from '@/lib/bildirim';
+import { useKarsilama } from '@/lib/karsilama';
+import { useOturum } from '@/lib/oturum';
+import { puanDene, puanGunSay } from '@/lib/puan';
 import { hafifTitresim } from '@/lib/titresim';
 import { useGruplarim } from '@/lib/grup';
 import { useTheme } from '@/theme';
@@ -82,6 +85,22 @@ export default function Akis() {
   const [panelAcik, setPanelAcik] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
   const kategori = sekme === 'hepsi' ? null : sekme;
+  // Mağaza puanı: akış birkaç saniye sakin dururken, uygun kişiden en çok 120 günde bir istenir (kurallar lib/puan'da).
+  const { kullanici } = useOturum();
+  const { gosterilmeli: karsilamaAcik } = useKarsilama();
+  const uid = kullanici?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid || karsilamaAcik !== false) return;
+      let burada = true;
+      puanGunSay();
+      const t = setTimeout(() => puanDene(uid, () => burada), 6000);
+      return () => {
+        burada = false;
+        clearTimeout(t);
+      };
+    }, [uid, karsilamaAcik]),
+  );
   useFiltreAcDinle(useCallback(() => setPanelAcik(true), []));
 
   const sehirler = useMemo(() => sehirListesi(gonderiler), [gonderiler]);

@@ -12,6 +12,7 @@ import { konumBilgisi, mesafeKm, mevcutKonum, type Konum } from './konum';
 import { useOturum } from './oturum';
 import { olay } from './analitik';
 import { gorselKucult } from './gorsel';
+import { videoYukle, type HazirVideo } from './video';
 import type { UyariTuru } from './uyari';
 import { avatarAdresi } from './profil';
 import { zamanYazi } from './zaman';
@@ -49,7 +50,13 @@ export type AkisGonderisi = Gonderi & {
   yolcuEslesti?: boolean;
   /** Paylaşıldıktan sonra düzenlendi ("düzenlendi" etiketi). */
   duzenlendi?: boolean;
+  /** Videolu gönderi: süresi. Kapağı `fotoUrl`'dir; süresi dolup silinen videoda `videoUrl` boştur. */
+  videoSureMs?: number;
+  videoUrl?: string;
 };
+
+/** Yazısız fotoğraflı yorumun gövdesi: eski sürümlerde bu yazı görünür, yenilerde yalnız fotoğraf. */
+export const FOTO_YORUM = 'Fotoğraf';
 
 /** Bir gönderiye eklenebilecek en çok fotoğraf sayısı (veritabanı kısıtıyla aynı). */
 export const MAKS_FOTO = 4;
@@ -81,6 +88,8 @@ export type YeniGonderi = {
   yolcuTuru?: YolcuTuru;
   /** Telefondaki fotoğraf adresleri (yüklenir, en çok 4). */
   fotoUriler?: string[];
+  /** Kısa video (yalnız Sohbet ve Teknik'te; fotoğrafla birlikte eklenmez). */
+  video?: HazirVideo;
   enlem?: number;
   boylam?: number;
   sehir?: string;
@@ -106,13 +115,15 @@ type Baglam = {
   dahaYukle: () => Promise<void>;
   /** Listede olmayan tek bir gönderiyi (ör. bildirimden açılan) getirir; bulunursa true. */
   gonderiGetir: (id: string) => Promise<boolean>;
-  ekle: (g: YeniGonderi) => Promise<void>;
+  /** Paylaşır; olmazsa nedenini gösterir ve false döner. */
+  ekle: (g: YeniGonderi) => Promise<boolean>;
   selamDegistir: (id: string) => void;
   geliyorumDegistir: (id: string) => void | Promise<void>;
   yorumlariYukle: (id: string) => Promise<void>;
   /** Açık gönderinin yorumlarını canlı dinler; dönen işlev dinlemeyi bırakır. */
   yorumlariDinle: (id: string) => () => void;
-  yorumEkle: (id: string, metin: string) => Promise<void>;
+  /** Yorum yazar (isteğe bağlı bir fotoğrafla); olmazsa nedenini gösterir ve false döner. */
+  yorumEkle: (id: string, metin: string, fotoUri?: string) => Promise<boolean>;
   /** Kendi yorumunu (ilk 15 dakika) düzenler; başarılıysa true. */
   yorumDuzenle: (postId: string, yorumId: string, metin: string) => Promise<boolean>;
   /** Yorumu kalıcı siler (yazan ya da gönderinin sahibi); başarılıysa true. */
@@ -170,6 +181,8 @@ type Satir = {
   yolcu_turu?: YolcuTuru | null;
   yolcu_eslesti?: boolean | null;
   edited_at?: string | null;
+  video_path?: string | null;
+  video_sure_ms?: number | null;
   author_id: string | null;
   author_avatar: string | null;
 };
@@ -177,6 +190,20 @@ type Satir = {
 function fotoAdresi(yol: string | null): string | undefined {
   if (!yol || !supabase) return undefined;
   return supabase.storage.from('post-photos').getPublicUrl(yol).data.publicUrl;
+}
+
+const rastgeleAd = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Fotoğrafı küçültüp yükler; dosya adını, olmazsa null döner. */
+async function fotoYukle(uri: string, ad = `${rastgeleAd()}.jpg`): Promise<string | null> {
+  if (!supabase) return null;
+  try {
+    const buf = await (await fetch(await gorselKucult(uri))).arrayBuffer();
+    const { error } = await supabase.storage.from('post-photos').upload(ad, buf, { contentType: 'image/jpeg' });
+    return error ? null : ad;
+  } catch {
+    return null;
+  }
 }
 
 /** Yeni gönderide `photo_paths`, eski gönderilerde yalnız `photo_path` dolu olabilir. */
@@ -206,6 +233,8 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     gorsel: r.has_photo,
     fotoUrl: fotoAdresi(r.photo_path),
     fotoUrlleri: fotoYollari(r).map((y) => fotoAdresi(y)!).filter(Boolean),
+    videoSureMs: r.video_sure_ms ?? undefined,
+    videoUrl: r.video_path && supabase ? supabase.storage.from('post-videos').getPublicUrl(r.video_path).data.publicUrl : undefined,
     sehir: r.city ?? undefined,
     benim: r.is_mine,
     yazarId: r.author_id ?? undefined,
@@ -539,21 +568,20 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const ekle = useCallback(
     async (g: YeniGonderi) => {
       if (supabase && uid) {
-        const secilen = (g.fotoUriler ?? []).slice(0, MAKS_FOTO);
+        const secilen = g.video ? [] : (g.fotoUriler ?? []).slice(0, MAKS_FOTO);
         // Fotoğraflar sırayla değil birlikte yüklenir; başarısız olanlar atlanır ve kullanıcıya bildirilir.
-        const yuklenen = await Promise.all(
-          secilen.map(async (uri) => {
-            try {
-              const buf = await (await fetch(await gorselKucult(uri))).arrayBuffer();
-              const ad = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`;
-              const { error } = await supabase!.storage.from('post-photos').upload(ad, buf, { contentType: 'image/jpeg' });
-              return error ? null : ad;
-            } catch {
-              return null;
-            }
-          }),
-        );
+        const yuklenen = await Promise.all(secilen.map((uri) => fotoYukle(uri)));
         const yollar = yuklenen.filter((y): y is string => !!y);
+        // Videonun kapağı normal gönderi fotoğrafıdır; adları aynıdır (X.mp4 ve X.jpg).
+        const videoAdi = g.video ? rastgeleAd() : null;
+        if (g.video && videoAdi) {
+          const [video, kapak] = await Promise.all([videoYukle('post-videos', videoAdi, g.video).catch(() => false), fotoYukle(g.video.kapakUri, `${videoAdi}.jpg`)]);
+          if (!video || !kapak) {
+            Alert.alert('Video yüklenemedi', 'İnternet bağlantını kontrol edip tekrar dene.');
+            return false;
+          }
+          yollar.push(kapak);
+        }
         const yol = yollar[0] ?? null;
         if (yollar.length < secilen.length) {
           Alert.alert('Bazı fotoğraflar yüklenemedi', `${secilen.length - yollar.length} fotoğraf eklenemedi. Gönderin diğerleriyle paylaşıldı.`);
@@ -574,11 +602,12 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
           has_photo: yollar.length > 0,
           photo_path: yol,
           photo_paths: yollar,
+          ...(g.video && videoAdi ? { video_path: `${videoAdi}.mp4`, video_sure_ms: g.video.sureMs } : {}),
         });
         if (!yazHata) olay(g.kategori === 'surus' ? 'surus_paylasildi' : g.kategori === 'uyari' ? 'uyari_paylasildi' : 'gonderi_paylasildi', false);
         if (yazHata && !moderasyonUyarisi(yazHata) && !hizUyarisi(yazHata) && !(await kisitUyarisi())) Alert.alert('Paylaşılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
         await yenile();
-        return;
+        return !yazHata;
       }
       const yeni: AkisGonderisi = {
         id: `y${Date.now()}`,
@@ -594,9 +623,11 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         yolcuTuru: g.yolcuTuru,
         kategori: g.kategori,
         metin: g.metin.trim(),
-        gorsel: !!g.fotoUriler?.length,
-        fotoUrl: g.fotoUriler?.[0],
-        fotoUrlleri: g.fotoUriler,
+        gorsel: !!g.fotoUriler?.length || !!g.video,
+        fotoUrl: g.video?.kapakUri ?? g.fotoUriler?.[0],
+        fotoUrlleri: g.video ? [g.video.kapakUri] : g.fotoUriler,
+        videoSureMs: g.video?.sureMs,
+        videoUrl: g.video?.uri,
         enlem: g.enlem,
         boylam: g.boylam,
         sehir: g.sehir,
@@ -609,6 +640,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         geliyorumDedi: false,
       };
       setGonderiler((o) => [yeni, ...o]);
+      return true;
     },
     [uid, yenile],
   );
@@ -707,6 +739,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       id: string;
       body: string;
       edited_at?: string | null;
+      photo_path?: string | null;
       created_at: string;
       author_id: string | null;
       profiles: { username: string; display_name: string | null; avatar_path?: string | null; motorcycles?: { model: string; created_at: string }[] | null } | null;
@@ -714,7 +747,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     // Yorumcunun avatarı ve motoru da gelir; bu ek alanlar okunamazsa sade sorguya düşülür.
     const ilk = await supabase
       .from('post_comments')
-      .select('id, body, created_at, edited_at, author_id, profiles(username, display_name, avatar_path, motorcycles(model, created_at))')
+      .select('id, body, created_at, edited_at, photo_path, author_id, profiles(username, display_name, avatar_path, motorcycles(model, created_at))')
       .eq('post_id', id)
       .order('created_at', { ascending: true });
     let data: unknown[] | null = ilk.data;
@@ -733,7 +766,8 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         id: y.id,
         duzenlendi: !!y.edited_at,
         yazar: y.profiles?.display_name ?? y.profiles?.username ?? 'Sürücü',
-        metin: y.body,
+        metin: y.photo_path && y.body === FOTO_YORUM ? '' : y.body,
+        fotoUrl: fotoAdresi(y.photo_path ?? null),
         kullanici: y.profiles?.username,
         yazarId: y.author_id ?? undefined,
         zaman: y.created_at,
@@ -745,20 +779,26 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   }, []);
 
   const yorumEkle = useCallback(
-    async (id: string, metin: string) => {
+    async (id: string, metin: string, fotoUri?: string) => {
       const t = metin.trim();
-      if (!t) return;
+      if (!t && !fotoUri) return false;
       if (supabase && uid) {
-        const { error: yorumHata } = await supabase.from('post_comments').insert({ post_id: id, author_id: uid, body: t });
-        if (yorumHata && !moderasyonUyarisi(yorumHata) && !hizUyarisi(yorumHata)) await kisitUyarisi();
+        const yol = fotoUri ? await fotoYukle(fotoUri) : null;
+        if (fotoUri && !yol) {
+          Alert.alert('Fotoğraf yüklenemedi', 'İnternet bağlantını kontrol edip tekrar dene.');
+          return false;
+        }
+        const { error: yorumHata } = await supabase.from('post_comments').insert({ post_id: id, author_id: uid, body: t || FOTO_YORUM, ...(yol ? { photo_path: yol } : {}) });
+        if (yorumHata && !moderasyonUyarisi(yorumHata) && !hizUyarisi(yorumHata) && !(await kisitUyarisi())) Alert.alert('Yorum gönderilemedi', 'İnternet bağlantını kontrol edip tekrar dene.');
         await yorumlariYukle(id);
-        return;
+        return !yorumHata;
       }
       setGonderiler((o) =>
         o.map((g) =>
-          g.id === id ? { ...g, yorumlar: [...g.yorumlar, { yazar: ben.ad, metin: t, yazarId: uid, zaman: new Date().toISOString() }], yorumSayisi: g.yorumSayisi + 1 } : g,
+          g.id === id ? { ...g, yorumlar: [...g.yorumlar, { yazar: ben.ad, metin: t, fotoUrl: fotoUri, yazarId: uid, zaman: new Date().toISOString() }], yorumSayisi: g.yorumSayisi + 1 } : g,
         ),
       );
+      return true;
     },
     [uid, yorumlariYukle],
   );

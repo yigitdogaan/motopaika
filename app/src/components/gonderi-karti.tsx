@@ -12,6 +12,7 @@ import { OnayKutusu } from '@/components/onay-kutusu';
 import { SelamVerenler } from '@/components/selam-verenler';
 import { SikayetSayfasi } from '@/components/sikayet-sayfasi';
 import { Avatar } from '@/components/ui/avatar';
+import { GonderiVideosu } from '@/components/video';
 import { YolcuIsareti } from '@/components/yolcu-isareti';
 import { ZaferIsareti } from '@/components/zafer-isareti';
 import { ZenginMetin } from '@/components/zengin-metin';
@@ -84,7 +85,7 @@ export function LigSirasi({ sira, boyut = 11 }: { sira: number; boyut?: number }
  * Gönderinin ⋯ menüsü ve açtığı pencereler: paylaş, profili gör, şikâyet et (engelle ile), kendi gönderinde düzenle ve sil.
  * Kartta ve gönderi sayfasının başlığında aynı menü kullanılır.
  */
-export function GonderiMenusu({ g, detay, gorunur, onKapat }: { g: AkisGonderisi; detay?: boolean; gorunur: boolean; onKapat: () => void }) {
+export function GonderiMenusu({ g, detay, istek, gorunur, onKapat }: { g: AkisGonderisi; detay?: boolean; /** Sürüşe katılma isteğim; kabul edildiyse sürüş görseli hazırlanabilir. */ istek?: IstekDurumu; gorunur: boolean; onKapat: () => void }) {
   const router = useRouter();
   const { gonderiSil, gonderiSikayet } = useAkisEylemleri();
   const { kullanici } = useOturum();
@@ -105,15 +106,19 @@ export function GonderiMenusu({ g, detay, gorunur, onKapat }: { g: AkisGonderisi
   const profileGit = () => {
     if (g.yazarId) router.push({ pathname: '/profil/[id]', params: { id: g.yazarId } } as unknown as Href);
   };
+  const hikaye =
+    g.kategori === 'surus' && (g.benim || istek === 'accepted') ? [{ ikon: 'kamera' as IkonAdi, ad: 'Hikâyende paylaş', onPress: () => router.push(`/surus-gorsel?id=${g.id}` as Href) }] : [];
   const satirlar: { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[] = g.benim
     ? [
         { ikon: 'paylas', ad: 'Paylaş', onPress: paylas },
+        ...hikaye,
         ...(gonderiDuzenlenebilir(g) ? [{ ikon: 'kalem' as IkonAdi, ad: 'Düzenle', onPress: duzenle }] : []),
         { ikon: 'sil', ad: 'Gönderiyi sil', tehlikeli: true, onPress: () => setSilAcik(true) },
       ]
     : [
         ...(g.yazarId && !g.anonim && !detay ? [{ ikon: 'kisi' as IkonAdi, ad: 'Profili gör', onPress: profileGit }] : []),
         { ikon: 'paylas', ad: 'Paylaş', onPress: paylas },
+        ...hikaye,
         { ikon: 'bayrak', ad: 'Şikâyet et', tehlikeli: true, onPress: () => setSikayetAcik(true) },
       ];
   return (
@@ -278,7 +283,11 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
       <ZenginMetin metin={g.metin} style={[styles.metin, { color: c.text }]} etiketsiz={g.anonim} />
       {g.duzenlendi ? <Text style={styles.duzenlendi}>Düzenlendi</Text> : null}
 
-      {fotolar.length ? (
+      {g.videoSureMs ? (
+        <View style={{ marginTop: 11 }}>
+          <GonderiVideosu g={g} yukseklik={detay ? 320 : 220} />
+        </View>
+      ) : fotolar.length ? (
         <View style={{ marginTop: 11 }}>
           <FotoGalerisi adresler={fotolar} yukseklik={190} sahip={g.anonim ? undefined : { ad: g.yazar, avatarUrl: g.avatarUrl, alt: meta }} />
         </View>
@@ -375,7 +384,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
         </Pressable>
       </View>
 
-      <GonderiMenusu g={g} detay={detay} gorunur={menuAcik} onKapat={() => setMenuAcik(false)} />
+      <GonderiMenusu g={g} detay={detay} istek={istek} gorunur={menuAcik} onKapat={() => setMenuAcik(false)} />
       <SelamVerenler gorunur={selamListesiAcik} gonderiId={g.id} sayi={g.selam} onKapat={() => setSelamListesiAcik(false)} />
       <OnayKutusu
         gorunur={geriCekAcik}

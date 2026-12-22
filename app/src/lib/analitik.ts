@@ -13,7 +13,11 @@ export type OlayAdi =
   | 'surus_istegi'
   | 'uyari_oyu'
   | 'karsilama_bitti'
-  | 'sehir_secildi';
+  | 'sehir_secildi'
+  | 'davet_paylasildi'
+  | 'davet_kabul'
+  | 'surus_gorseli_paylasildi'
+  | 'puan_istendi';
 
 const son: Partial<Record<OlayAdi, number>> = {};
 

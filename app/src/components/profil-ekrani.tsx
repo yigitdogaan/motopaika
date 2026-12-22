@@ -438,6 +438,16 @@ export function ProfilEkrani({ id, sekmede = false }: { id: string; /** Alt men�
             </View>
           ) : null}
 
+          {benim ? (
+            <Pressable
+              onPress={() => router.push('/davet' as Href)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.davet, { backgroundColor: c.kart }, pressed && { opacity: 0.8 }]}>
+              <Ikon ad="kisiEkle" boyut={20} renk={c.primary} />
+              <Text style={[styles.davetYazi, { color: c.text }]}>Arkadaşını davet et</Text>
+              <Ikon ad="ileri" boyut={18} renk={c.textMuted} />
+            </Pressable>
+          ) : null}
           {gruplari.length || benim ? (
             <View style={styles.gruplar}>
               <Text style={[styles.gruplarBaslik, { color: c.textMuted }]}>{`Gruplar · ${gruplari.length}/${GRUP_SINIRI}`}</Text>
@@ -851,6 +861,8 @@ const styles = StyleSheet.create({
   camHapYazi: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
   kimlik: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingHorizontal: 18, marginTop: -64 },
   halka: { width: 92, height: 92, borderRadius: 46, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
+  davet: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 16, paddingHorizontal: 14, marginTop: 14 },
+  davetYazi: { flex: 1, fontSize: 14.5, fontWeight: '700' },
   gruplar: { marginTop: 14, gap: 8 },
   gruplarBaslik: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   grupKart: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, paddingLeft: 8, paddingRight: 12, borderRadius: 14, borderWidth: 1 },

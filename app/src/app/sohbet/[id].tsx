@@ -22,6 +22,7 @@ import { MesajMenusu, TepkiHapi, tepkiSayilari, TepkiVerenler } from '@/componen
 import { Alinti, KaydirYanitla, YanitSeridi } from '@/components/sohbet/yanit';
 import { SurusBileti } from '@/components/surus-bileti';
 import { Avatar } from '@/components/ui/avatar';
+import { VideoKapagi, VideoOynatici } from '@/components/video';
 import { ZenginMetin } from '@/components/zengin-metin';
 import { useKlavyeAcik } from '@/hooks/use-klavye';
 import { useAkis } from '@/lib/akis';
@@ -36,10 +37,11 @@ import { engelle } from '@/lib/profil';
 import { sesDurdur } from '@/lib/ses';
 import {
   anlikFotoGonder, anlikGorulduMu, bilinenAd, fotoMesajiGonder, grupFotoKaydet, istekYanitlaSonuc, konumMesajiGonder, mesajaKadarGetir, mesajDuzenle, mesajGonder, mesajlariDinle, mesajlariGetir,
-  MESAJ_SAYFASI, mesajSabitle, mesajSikayet, mesajSil, odaBilgisi, odaUyeleri, okunduYap, ozetMetni, sabitMesaj, sahipIstekleri, sesMesajiGonder, tepkiVer, yaziyorKanali,
+  MESAJ_SAYFASI, mesajSabitle, mesajSikayet, mesajSil, odaBilgisi, odaUyeleri, okunduYap, ozetMetni, sabitMesaj, sahipIstekleri, sesAdresi, sesMesajiGonder, tepkiVer, videoMesajiGonder, yaziyorKanali,
   type Mesaj, type OdaUye, type SahipIstek, type TepkiKodu, type YanitOzeti,
 } from '@/lib/sohbet';
 import { hafifTitresim } from '@/lib/titresim';
+import { MAKS_VIDEO_SN, videoHakkiVar, videoSec, type HazirVideo } from '@/lib/video';
 import { useTema, useTheme } from '@/theme';
 
 const saatYazi = (iso: string) => new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -108,6 +110,9 @@ export default function Sohbet() {
   const [haritaAcik, setHaritaAcik] = useState(false);
   const [buyukFoto, setBuyukFoto] = useState<{ url: string; yazar: string } | null>(null);
   const [gonderiyor, setGonderiyor] = useState(false);
+  const [videoHazirlaniyor, setVideoHazirlaniyor] = useState(false);
+  const [videoMenusu, setVideoMenusu] = useState(false);
+  const [acikVideo, setAcikVideo] = useState<string | null>(null);
   /** Uzun basılan mesajın menüsü, düzenlenen mesaj ve silme onayı bekleyen mesaj. */
   const [seciliMesaj, setSeciliMesaj] = useState<Mesaj | null>(null);
   const [duzenlenen, setDuzenlenen] = useState<Mesaj | null>(null);
@@ -541,6 +546,33 @@ export default function Sohbet() {
     if (!ok) Alert.alert('Fotoğraf gönderilemedi', 'İnternet bağlantını kontrol edip tekrar dene.');
   };
 
+  const videoAl = async (kaynak: 'galeri' | 'kamera') => {
+    if (!id || !ben || gonderiyor) return;
+    setGonderiyor(true);
+    setVideoHazirlaniyor(true);
+    const v = (await videoHakkiVar()) ? await videoSec(kaynak) : null;
+    setVideoHazirlaniyor(false);
+    setGonderiyor(false);
+    if (!v) return;
+    setYanit(null);
+    videoGonder(v, yanit);
+  };
+  /** Video, yüklenirken kapağıyla soluk görünür; olmazsa aynı videoyla yeniden denenebilir. */
+  const videoGonder = async (v: HazirVideo, y: YanitOzeti | null) => {
+    if (!id || !ben) return;
+    setGonderiyor(true);
+    const gecici = `gecici-${Date.now()}`;
+    setMesajlar((o) => [{ id: gecici, yazarId: ben, yazar: bilinenAd(ben) ?? 'Ben', metin: 'Video', zaman: new Date().toISOString(), tur: 'video', fotoUrl: v.kapakUri, sureMs: v.sureMs, bekliyor: true, yanitId: y?.id, yanit: y ?? undefined }, ...o]);
+    const gercek = await videoMesajiGonder(id, ben, v, y?.id);
+    setMesajlar((o) => (!gercek || o.some((x) => x.id === gercek.id) ? o.filter((x) => x.id !== gecici) : o.map((x) => (x.id === gecici ? gercek : x))));
+    setGonderiyor(false);
+    if (gercek || (await kisitUyarisi())) return;
+    Alert.alert('Video gönderilemedi', 'İnternet bağlantını kontrol edip tekrar dene.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Tekrar dene', onPress: () => videoGonder(v, y) },
+    ]);
+  };
+
   const konumGonder = async (lat: number, lng: number, yer: string) => {
     if (!id || !ben) return false;
     setGonderiyor(true);
@@ -736,8 +768,8 @@ export default function Sohbet() {
             );
           }
           const rol = tur === 'kulup' ? roller.get(m.yazarId) : undefined;
-          /** Fotoğraf ve konum balonu kenara kadar uzanır; metin, ses ve tek seferlik fotoğraf normal boşlukludur. */
-          const medya = (m.tur === 'image' && !m.tekSefer) || m.tur === 'location';
+          /** Fotoğraf, video ve konum balonu kenara kadar uzanır; metin, ses ve tek seferlik fotoğraf normal boşlukludur. */
+          const medya = (m.tur === 'image' && !m.tekSefer) || m.tur === 'video' || m.tur === 'location';
           return (
             <View>
               {yeniGun ? <Text style={[styles.gunAyrac, { color: c.textMuted }]}>{gunAyraci(m.zaman)}</Text> : null}
@@ -787,6 +819,18 @@ export default function Sohbet() {
                       <Pressable onPress={() => setBuyukFoto({ url: m.fotoUrl!, yazar: benim ? 'Sen' : m.yazar })} onLongPress={() => mesajaUzunBas(m)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğrafı büyüt">
                         <Image source={{ uri: m.fotoUrl }} style={styles.foto} contentFit="cover" />
                       </Pressable>
+                    ) : null}
+
+                    {m.tur === 'video' ? (
+                      <VideoKapagi
+                        kapak={m.fotoUrl}
+                        sureMs={m.sureMs}
+                        doldu={!m.medyaYolu && !m.bekliyor}
+                        bekliyor={m.bekliyor}
+                        onPress={() => m.medyaYolu && setAcikVideo(m.medyaYolu)}
+                        onLongPress={() => mesajaUzunBas(m)}
+                        style={m.medyaYolu || m.bekliyor ? styles.foto : styles.dolanVideo}
+                      />
                     ) : null}
 
                     {m.tur === 'location' && m.enlem != null && m.boylam != null ? (
@@ -875,14 +919,14 @@ export default function Sohbet() {
           />
         ) : (
           <View style={[styles.yazKutu, { backgroundColor: c.kart }]}>
-            <Pressable onPress={() => setEkAcik(true)} disabled={gonderiyor || !!duzenlenen} accessibilityRole="button" accessibilityLabel="Fotoğraf veya konum ekle" style={[styles.ekle, { backgroundColor: c.surfaceAlt, opacity: gonderiyor ? 0.5 : 1 }]}>
+            <Pressable onPress={() => setEkAcik(true)} disabled={gonderiyor || !!duzenlenen} accessibilityRole="button" accessibilityLabel="Fotoğraf, video veya konum ekle" style={[styles.ekle, { backgroundColor: c.surfaceAlt, opacity: gonderiyor ? 0.5 : 1 }]}>
               <Ikon ad="arti" boyut={20} renk={c.text} />
             </Pressable>
             <TextInput
               ref={girdi}
               value={metin}
               {...etiketleme.alan}
-              placeholder={gonderiyor ? 'Gönderiliyor...' : 'Mesaj yaz...'}
+              placeholder={videoHazirlaniyor ? 'Video hazırlanıyor...' : gonderiyor ? 'Gönderiliyor...' : 'Mesaj yaz...'}
               placeholderTextColor="#7A7A7A"
               style={[styles.girdi, { color: c.text }]}
               maxLength={1000}
@@ -967,6 +1011,7 @@ export default function Sohbet() {
         satirlar={[
           { ikon: 'galeri', ad: 'Galeriden fotoğraf', onPress: () => fotoGonder('galeri') },
           { ikon: 'kamera', ad: 'Kamera ile çek', onPress: () => fotoGonder('kamera') },
+          { ikon: 'video', ad: `Video · en çok ${MAKS_VIDEO_SN} saniye`, onPress: () => setVideoMenusu(true) },
           { ikon: 'tekSefer', ad: 'Tek seferlik fotoğraf', onPress: () => setAnlikAcik(true) },
           { ikon: 'konum', ad: 'Konum gönder', onPress: () => setHaritaAcik(true) },
         ]}
@@ -980,6 +1025,17 @@ export default function Sohbet() {
           { ikon: 'galeri', ad: 'Galeriden seç', onPress: () => fotoGonder('galeri', true) },
         ]}
       />
+
+      <EylemMenusu
+        gorunur={videoMenusu}
+        onKapat={() => setVideoMenusu(false)}
+        baslik="Video · 30 gün sonra sohbetten silinir"
+        satirlar={[
+          { ikon: 'galeri', ad: 'Galeriden seç', onPress: () => videoAl('galeri') },
+          { ikon: 'kamera', ad: 'Kamera ile çek', onPress: () => videoAl('kamera') },
+        ]}
+      />
+      {acikVideo ? <VideoOynatici key={acikVideo} kaynak={() => sesAdresi(acikVideo)} onKapat={() => setAcikVideo(null)} /> : null}
 
       {/* Konum seçici: pinle ya da şu anki konumu gönder */}
       <KonumHaritasi
@@ -1073,6 +1129,7 @@ const styles = StyleSheet.create({
   saatSatir: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: 2 },
   saat: { fontSize: 10.5 },
   foto: { width: 230, height: 230, borderRadius: 12 },
+  dolanVideo: { width: 230, height: 90, borderRadius: 12 },
   miniHarita: { width: 230, height: 120, borderRadius: 12, overflow: 'hidden' },
   konumPin: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   konumPinIc: { width: 16, height: 16, borderRadius: 8 },

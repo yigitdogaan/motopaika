@@ -11,6 +11,7 @@ import { YasKapisi } from '@/components/yas-kapisi';
 import { AkisSaglayici } from '@/lib/akis';
 import { BildirimSaglayici } from '@/lib/bildirim';
 import { GrupSaglayici } from '@/lib/grup';
+import { bekleyenDavetAl } from '@/lib/davet-baglanti';
 import { bekleyenGonderiAl } from '@/lib/gonderi-baglanti';
 import { bekleyenAl, referrerOku } from '@/lib/grup-baglanti';
 import { LigSaglayici } from '@/lib/lig';
@@ -38,11 +39,11 @@ function Rotalar() {
     pushKaydet();
     return pushDinleyicileriKur((yol) => router.push(yol as never));
   }, [kullanici, gosterilmeli, router]);
-  // Grup bağlantısı: Android'de mağazadan gelen etiket ilk açılışta okunur.
+  // Grup ve davet bağlantısı: Android'de mağazadan gelen etiket ya da kod ilk açılışta okunur.
   useEffect(() => {
     referrerOku();
   }, []);
-  // Giriş ve karşılamadan önce açılan grup ya da gönderi bağlantısı (ya da Play'den gelen etiket) şimdi açılır.
+  // Giriş ve karşılamadan önce açılan grup, gönderi ya da davet bağlantısı (ya da Play'den gelen etiket) şimdi açılır.
   useEffect(() => {
     if (!kullanici || gosterilmeli !== false) return;
     let iptal = false;
@@ -53,6 +54,12 @@ function Rotalar() {
       bekleyenGonderiAl().then((gonderi) => {
         if (!iptal && gonderi) router.push(`/p/${gonderi}` as never);
       });
+      // Kod mağaza bağlantısından gelmişse önce onun okunması beklenir.
+      referrerOku()
+        .then(bekleyenDavetAl)
+        .then((kod) => {
+          if (!iptal && kod) router.push(`/d/${kod}` as never);
+        });
     }, 500);
     return () => {
       iptal = true;
@@ -92,12 +99,16 @@ function Rotalar() {
         <Stack.Screen name="grup/[id]/yonet" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="gorunen-etiket" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="yonetim-grup" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="davet" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="surus-gorsel" options={{ animation: 'slide_from_bottom' }} />
       </Stack.Protected>
       <Stack.Screen name="yasal/[tur]" options={{ animation: 'slide_from_right' }} />
       {/* Grup bağlantısı: girişsiz de açılır; etiketi saklayıp girişe yönlendirir. */}
       <Stack.Screen name="g/[etiket]" options={{ animation: 'fade' }} />
       {/* Gönderi bağlantısı: aynı şekilde girişsiz açılır. */}
       <Stack.Screen name="p/[id]" options={{ animation: 'fade' }} />
+      {/* Arkadaş daveti: aynı şekilde girişsiz açılır. */}
+      <Stack.Screen name="d/[kod]" options={{ animation: 'fade' }} />
       <Stack.Protected guard={!kullanici}>
         <Stack.Screen name="giris" options={{ animation: 'fade' }} />
       </Stack.Protected>

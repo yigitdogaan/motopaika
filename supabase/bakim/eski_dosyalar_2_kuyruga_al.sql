@@ -3,11 +3,13 @@
 with kullanilan as (
   select 'post-photos' as kova, photo_path as yol from public.posts where photo_path is not null
   union select 'post-photos', unnest(photo_paths) from public.posts
+  union select 'post-photos', to_jsonb(y) ->> 'photo_path' from public.post_comments y where to_jsonb(y) ->> 'photo_path' is not null
   union select 'motor-photos', path from public.motorcycle_photos
   union select 'avatars', avatar_path from public.profiles where avatar_path is not null
   union select 'avatars', photo_path from public.groups where photo_path is not null
   union select 'avatars', photo_path from public.chat_rooms where photo_path is not null
   union select 'chat-media', media_path from public.chat_messages where media_path is not null
+  union select 'chat-media', regexp_replace(media_path, '\.mp4$', ek) from public.chat_messages, unnest(array['.jpg', '-k1.jpg', '-k2.jpg', '-k3.jpg']) ek where media_path like '%.mp4'
   union select 'chat-media', media_path from public.message_reports where media_path is not null
 ), eklenen as (
   insert into public.silinecek_dosyalar (kova, yol)

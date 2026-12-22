@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 
+import { bekleyenDavetKaydet, davetKodu, referrerDegeri } from './davet-baglanti';
 import { etiketDuzelt } from './grup';
 import { supabase } from './supabase';
 
@@ -40,20 +41,7 @@ export function baglantiEtiketi(ham: string | null | undefined): string | null {
 
 /** Play yükleme kaynağından etiketi okur: "grup=SILE" (kodlanmış hâli de olur). */
 export function referrerEtiketi(referrer: string | null | undefined): string | null {
-  if (!referrer) return null;
-  let r = referrer;
-  if (!r.includes('=')) {
-    try {
-      r = decodeURIComponent(r);
-    } catch {
-      return null;
-    }
-  }
-  for (const parca of r.split('&')) {
-    const [anahtar, deger] = parca.split('=');
-    if (anahtar === 'grup') return baglantiEtiketi(deger);
-  }
-  return null;
+  return baglantiEtiketi(referrerDegeri(referrer, 'grup'));
 }
 
 export async function bekleyenKaydet(etiket: string): Promise<void> {
@@ -62,15 +50,18 @@ export async function bekleyenKaydet(etiket: string): Promise<void> {
 
 let referrerSozu: Promise<void> | null = null;
 
-/** Android: ilk açılışta bir kez yükleme kaynağına bakar; grup etiketi varsa bekleyen bağlantı olarak saklar. */
+/** Android: ilk açılışta bir kez yükleme kaynağına bakar; grup etiketi ya da davet kodu varsa bekleyen bağlantı olarak saklar. */
 export function referrerOku(): Promise<void> {
   if (Platform.OS !== 'android') return Promise.resolve();
   referrerSozu ??= (async () => {
     try {
       if ((await AsyncStorage.getItem(REFERRER_OKUNDU)) === '1') return;
-      const etiket = referrerEtiketi(await Application.getInstallReferrerAsync());
+      const kaynak = await Application.getInstallReferrerAsync();
+      const etiket = referrerEtiketi(kaynak);
+      const davet = davetKodu(referrerDegeri(kaynak, 'davet'));
       await AsyncStorage.setItem(REFERRER_OKUNDU, '1');
       if (etiket) await bekleyenKaydet(etiket);
+      if (davet) await bekleyenDavetKaydet(davet);
     } catch {
       // Yükleme kaynağı okunamazsa kişi bağlantıya yeniden dokunabilir ya da etiketi arayabilir.
     }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { rpc } from '../api';
 import { goreli, kategori, kisalt, tarih, SEBEPLER } from '../format';
 import { baglanti } from '../router';
-import { Avatar, Bos, GonderiFoto, HataKutusu, Modal, OnayModal, Rozet, SayfaBasligi, Sayfalama, Sekmeler, Yukleniyor, useToast, useYukle } from '../ui';
+import { Avatar, Bos, GonderiFoto, GonderiVideosu, HataKutusu, Modal, OnayModal, Rozet, SayfaBasligi, Sayfalama, Sekmeler, Yukleniyor, useToast, useYukle } from '../ui';
 
 export type SikayetSatir = { post_id: string; body: string; category: string; place: string | null; photo_path: string | null; post_created_at: string; removed_at: string | null;
   author_id: string; author_username: string; author_name: string; author_avatar: string | null; is_anonymous: boolean; report_count: number; open_count: number;
@@ -63,6 +63,7 @@ function SikayetDetay({ satir, kapat, bitti }: { satir: SikayetSatir; kapat: () 
           <div className="muted sm">{tarih(satir.post_created_at)}{satir.place ? ` · ${satir.place}` : ''}</div></div><Rozet t={kategori(satir.category)} /></div>
         <div className="alinti">{satir.body}</div>
         <GonderiFoto yol={satir.photo_path} />
+        <GonderiVideosu id={satir.post_id} kategori={satir.category} kapak={satir.photo_path} />
         <h3>Şikâyetler ({satir.report_count})</h3>
         {d.yukleniyor && !d.veri ? <Yukleniyor /> : (
           <div className="col" style={{ gap: 8 }}>{d.veri?.map((r, i) => (
