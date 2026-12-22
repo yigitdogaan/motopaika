@@ -18,6 +18,9 @@ import { useGuvenliGirdi } from '@/hooks/use-guvenli-girdi';
 
 type Mod = 'giris' | 'kayit' | 'sifre-eposta' | 'sifre-kod' | 'dogrula';
 
+/** Formun altında silik yazar: telefonda hangi giriş ekranının çalıştığı buradan anlaşılır. */
+const FORM_SURUMU = 'Roteri 1.0.5 · g3';
+
 /** Giriş ekranı her temada aynı koyu gri görünümü kullanır (marka ilk izlenimi). */
 const G = { ...palette.dark, bg: '#0E0E0F', surface: '#1C1C1C', surfaceAlt: '#2E2E2E', border: '#2C2C2C', alan: '#1A1A1A' };
 
@@ -56,7 +59,12 @@ function Arkaplan({ en, boy, sonuk }: { en: number; boy: number; sonuk?: boolean
   );
 }
 
-/** Etiketi alanın içinde duran giriş kutusu: doluyken küçük etiket üstte kalır, yazılırken çerçeve sarı. */
+/**
+ * Giriş kutusu. KURAL: kutuya dokunmak (odak) hiçbir state değiştirmez, hiçbir stili ekleyip çıkarmaz.
+ * Odakta stil değişince React Native, TextInput'u söküp takıyordu; Android odağı sıradaki kutuya veriyor,
+ * o da sökülüyor ve klavye sonsuz döngüde açılıp kapanıyordu. Vurgu için yalnız sarı imleç kullanılır.
+ * Kutunun ağacı sabittir: etiket hep oradadır, boşken yalnız boşluk yazar (Android 'transparent' yazıyı siyah çiziyor).
+ */
 function Alan({
   ikon, yer, deger, degis, sifre, sag, ...rest
 }: {
@@ -67,24 +75,16 @@ function Alan({
   sifre?: boolean;
   sag?: React.ReactNode;
 } & Pick<React.ComponentProps<typeof TextInput>, 'keyboardType' | 'autoCapitalize' | 'maxLength' | 'editable' | 'autoComplete' | 'textContentType' | 'passwordRules' | 'onSubmitEditing' | 'returnKeyType'>) {
-  const c = G;
   const [goster, setGoster] = useState(false);
-  const [odak, setOdak] = useState(false);
-  const dolu = deger.length > 0;
   const gizli = !!sifre && !goster;
   const { onChangeText, oturumBaslat } = useGuvenliGirdi(deger, degis, gizli);
   return (
-    <View
-      style={[
-        styles.alan,
-        { backgroundColor: c.alan, borderColor: odak ? c.primary : c.border },
-        odak && styles.alanOdak,
-        rest.editable === false && { opacity: 0.6 },
-      ]}>
-      <Ikon ad={ikon} boyut={20} renk={odak ? c.primary : c.textMuted} />
-      <View style={styles.alanIc}>
-        {/* Etiket mutlak konumlu: yazmaya başlayınca düzen değişmez (Android'de odak/klavye kopmasın). */}
-        {dolu ? <Text pointerEvents="none" style={[styles.alanEtiket, { color: c.textMuted }]}>{yer}</Text> : null}
+    <View collapsable={false} style={styles.alan}>
+      <Ikon ad={ikon} boyut={20} renk={G.textMuted} />
+      <View collapsable={false} style={styles.alanIc}>
+        <Text pointerEvents="none" style={[styles.alanEtiket, { color: G.textMuted }]} accessible={false} importantForAccessibility="no">
+          {deger.length > 0 ? yer : ' '}
+        </Text>
         <TextInput
           {...rest}
           value={deger}
@@ -95,14 +95,10 @@ function Alan({
           autoCorrect={false}
           spellCheck={false}
           underlineColorAndroid="transparent"
-          cursorColor={c.primary}
-          selectionColor={c.primary}
-          onFocus={() => {
-            setOdak(true);
-            oturumBaslat();
-          }}
-          onBlur={() => setOdak(false)}
-          style={[styles.girdi, { color: c.text }]}
+          cursorColor={G.primary}
+          selectionColor={G.primary}
+          onFocus={oturumBaslat}
+          style={[styles.girdi, { color: rest.editable === false ? G.textMuted : G.text }]}
           accessibilityLabel={yer}
         />
       </View>
@@ -113,8 +109,10 @@ function Alan({
             setGoster(!goster);
             oturumBaslat();
           }}
-          hitSlop={10} accessibilityRole="button" accessibilityLabel={goster ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-          <Ikon ad={goster ? 'gozKapali' : 'goz'} boyut={20} renk={c.textMuted} />
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={goster ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+          <Ikon ad={goster ? 'gozKapali' : 'goz'} boyut={20} renk={G.textMuted} />
         </Pressable>
       ) : null}
     </View>
@@ -432,6 +430,7 @@ export default function Giris() {
                   )}
                 </>
               )}
+              <Text style={styles.surum}>{FORM_SURUMU}</Text>
             </View>
           </Animated.View>
         </ScrollView>
@@ -532,8 +531,7 @@ const styles = StyleSheet.create({
   sekmeler: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: '#1C1C1C', borderWidth: 1, borderColor: '#2A2A2A', marginBottom: 6 },
   sekme: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   sekmeYazi: { fontSize: 15, fontWeight: '700' },
-  alan: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, borderRadius: 16, borderWidth: 1, paddingHorizontal: 16 },
-  alanOdak: { shadowColor: '#FFB800', shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  alan: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, borderRadius: 16, borderWidth: 1, borderColor: G.border, backgroundColor: G.alan, paddingHorizontal: 16 },
   alanIc: { flex: 1, justifyContent: 'center' },
   alanEtiket: { position: 'absolute', top: 2, left: 0, fontSize: 11.5, fontWeight: '600' },
   girdi: { fontSize: 15.5, height: 44, padding: 0, paddingTop: 14 },
@@ -549,6 +547,7 @@ const styles = StyleSheet.create({
   yuvarlak: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#1C1C1C', borderWidth: 1, borderColor: '#2E2E2E', alignItems: 'center', justifyContent: 'center' },
   mesaj: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 14, padding: 12 },
   mesajYazi: { flex: 1, fontSize: 13.5, lineHeight: 19 },
+  surum: { fontSize: 10.5, textAlign: 'center', color: '#5A5A5A', marginTop: 10 },
   birincil: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   birincilYazi: { fontSize: 16.5, fontWeight: '800' },
 });
