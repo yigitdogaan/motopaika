@@ -19,7 +19,7 @@ import { useGuvenliGirdi } from '@/hooks/use-guvenli-girdi';
 type Mod = 'giris' | 'kayit' | 'sifre-eposta' | 'sifre-kod' | 'dogrula';
 
 /** Formun altında silik yazar: telefonda hangi giriş ekranının çalıştığı buradan anlaşılır. */
-const FORM_SURUMU = 'Roteri 1.0.5 · g3';
+const FORM_SURUMU = 'Roteri 1.0.5 · g4';
 
 /** Giriş ekranı her temada aynı koyu gri görünümü kullanır (marka ilk izlenimi). */
 const G = { ...palette.dark, bg: '#0E0E0F', surface: '#1C1C1C', surfaceAlt: '#2E2E2E', border: '#2C2C2C', alan: '#1A1A1A' };

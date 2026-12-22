@@ -19,8 +19,8 @@ import { profilGuncelle, sehirleriGetir } from '@/lib/profil';
 import { pushAc } from '@/lib/push';
 import { useTheme } from '@/theme';
 
-type Madde = { ikon: IkonAdi | 'selam' | 'yolcu'; metin: ReactNode };
-type Sayfa = { baslik: string; metin: string; maddeler: Madde[]; cizim: 'kartlar' | 'surus' | 'harita' };
+type Madde = { ikon: IkonAdi | 'selam' | 'yolcu' | 'yolcuOl'; metin: ReactNode };
+type Sayfa = { baslik: string; metin: string; maddeler: Madde[]; cizim: 'kartlar' | 'surus' | 'artci' | 'grup' | 'harita' };
 
 const B = ({ children }: { children: ReactNode }) => <Text style={{ fontWeight: '800' }}>{children}</Text>;
 
@@ -44,7 +44,29 @@ const SAYFALAR: Sayfa[] = [
       { ikon: 'saat', metin: <><B>Anlık</B> ya da <B>planlı</B> sürüş kur</> },
       { ikon: 'motor', metin: <><B>“Ben de geliyorum”</B> ile istek gönder</> },
       { ikon: 'mesaj', metin: 'Onaylanınca sürüş grubu sohbeti açılır' },
-      { ikon: 'yolcu', metin: <>Arkan boşsa <B>artçı ilanı</B> aç</> },
+      { ikon: 'takvim', metin: 'Saat ve buluşma yeri sohbetin üstünde durur' },
+    ],
+  },
+  {
+    cizim: 'artci',
+    baslik: 'Artçı bul, artçı ol',
+    metin: 'Artçı, motorun arkasında oturan yol arkadaşıdır. İster ara, ister sen ol.',
+    maddeler: [
+      { ikon: 'yolcu', metin: <>Arkan boşsa <B>“Artçı arıyorum”</B> ilanı aç</> },
+      { ikon: 'yolcuOl', metin: <>Motorun yoksa <B>artçı olmak</B> için ilan aç</> },
+      { ikon: 'kisiOk', metin: 'Kiminle süreceğine sen karar verirsin' },
+      { ikon: 'mesaj', metin: 'Onaylanınca aranızda sohbet açılır' },
+    ],
+  },
+  {
+    cizim: 'grup',
+    baslik: 'Grubunu bul ya da kur',
+    metin: 'Motor grupları Roteri’de: ortak sohbet, ortak etiket ve gruplar arası haftalık sıralama.',
+    maddeler: [
+      { ikon: 'grup', metin: <>En çok <B>3 gruba</B> katılabilirsin</> },
+      { ikon: 'etiket', metin: <>Grubunun <B>#etiketi</B> adının yanında görünür</> },
+      { ikon: 'sohbet', metin: 'Üyeler grubun sohbetinde buluşur' },
+      { ikon: 'arti', metin: <><B>Kendi grubunu</B> kurmak için başvur</> },
     ],
   },
   {
@@ -59,7 +81,7 @@ const SAYFALAR: Sayfa[] = [
   },
 ];
 
-/** İlk kayıttan sonra bir kez gösterilen kısa tur: 3 tanıtım sayfası + isteğe bağlı şehir seçimi + izinler. */
+/** İlk kayıttan sonra bir kez gösterilen kısa tur: 5 tanıtım sayfası (artçı ve gruplar dahil) + isteğe bağlı şehir seçimi + izinler. */
 const POPULER_SEHIRLER = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana'];
 
 export default function Karsilama() {
@@ -144,6 +166,8 @@ export default function Karsilama() {
             <ZaferIsareti boyut={19} renk={c.primary} fon={c.kart} dolu />
           ) : m.ikon === 'yolcu' ? (
             <YolcuIsareti tur="al" boyut={19} renk={c.primary} />
+          ) : m.ikon === 'yolcuOl' ? (
+            <YolcuIsareti tur="ol" boyut={19} renk={c.primary} />
           ) : (
             <Ikon ad={m.ikon} boyut={18} renk={c.primary} />
           )}
@@ -318,6 +342,50 @@ function Cizim({ tur, yukseklik }: { tur: Sayfa['cizim']; yukseklik: number }) {
       </View>
     );
   }
+  if (tur === 'artci') {
+    return (
+      <View style={{ flex: 1, transform: [{ scale: o }] }}>
+        <Isik opaklik={0.1} style={{ top: 20, bottom: 10 }} />
+        <View style={[styles.ark, { transform: [{ rotate: '4deg' }, { scale: 0.86 }] }]}>
+          <OrnekKart ad="Ece Demir" harf="E" harfRenk="#1F3B4D" meta="8 dk" etiket="Yolculuk arıyor" ikon="yolcuOl" renk={kategoriRenkleri.yolcu} metin="Hafta sonu bir sürüşe katılmak istiyorum" bilgi={[['konum', 'Kadıköy, İstanbul']]} />
+        </View>
+        <View style={[styles.on1, { transform: [{ rotate: '-2deg' }, { scale: 0.92 }] }]}>
+          <OrnekKart ad="Mert Kaya" harf="M" harfRenk="#2F5D50" meta="Honda NC750X · 1 sa" etiket="Yolcu arıyor" ikon="yolcu" renk={kategoriRenkleri.yolcu} metin="Şile’ye kahvaltıya, arkam boş" bilgi={[['saat', 'Cumartesi 09:30'], ['konum', 'Beykoz, İstanbul']]} cta="Artçı ol" />
+        </View>
+      </View>
+    );
+  }
+  if (tur === 'grup') {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', transform: [{ scale: o }] }}>
+        <Isik opaklik={0.1} style={{ top: 20, bottom: 10 }} />
+        <View style={[styles.ornek, styles.grupKart, { backgroundColor: c.kart }]}>
+          <View style={styles.ornekUst}>
+            <BasHarf harf="Ş" boyut={52} renk="#3A2E1A" yazi={c.primary} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Şile Sabahçıları</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <OrnekEtiket />
+                <Text style={{ color: '#9A9A9A', fontSize: 12.5 }}>24 üye · İstanbul</Text>
+              </View>
+            </View>
+          </View>
+          <View style={[styles.ornekBilgi, { backgroundColor: c.kartIc }]}>
+            <View style={styles.ornekBilgiSatir}>
+              <Ikon ad="kupa" boyut={15} renk={c.primary} />
+              <Text style={{ color: c.text, fontSize: 12.5, fontWeight: '600' }}>Bu hafta 2. sırada</Text>
+            </View>
+            <View style={[styles.ornekBilgiSatir, { borderTopWidth: 1, borderTopColor: '#303030' }]}>
+              <BasHarf harf="E" boyut={22} renk="#1F3B4D" yazi="#CFEFFF" />
+              <Text style={{ color: c.text, fontSize: 12.5, fontWeight: '700' }}>Ece</Text>
+              <OrnekEtiket />
+              <Text style={{ flex: 1, color: '#BDBDBD', fontSize: 12.5 }} numberOfLines={1}>Yarın yedide köprüde</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
   const pinler: [number, number, string, IkonAdi | 'yolcu'][] = [
     [0.34, 0.42, kategoriRenkleri.uyari, 'polis'],
     [0.6, 0.3, kategoriRenkleri.yolcu, 'yolcu'],
@@ -346,8 +414,18 @@ function Cizim({ tur, yukseklik }: { tur: Sayfa['cizim']; yukseklik: number }) {
   );
 }
 
+/** Adın yanındaki grup etiketinin dokunulmayan örneği. */
+function OrnekEtiket() {
+  const c = useTheme();
+  return (
+    <View style={[styles.grupEtiket, { backgroundColor: `${c.primary}1F`, borderColor: `${c.primary}4D` }]}>
+      <Text style={{ color: c.primary, fontSize: 11, fontWeight: '800' }}>#ŞİLE</Text>
+    </View>
+  );
+}
+
 function OrnekKart({ ad, harf, harfRenk, meta, etiket, ikon, renk, metin, bilgi, cta }: {
-  ad: string; harf: string; harfRenk?: string; meta: string; etiket: string; ikon: IkonAdi; renk: string; metin: string; bilgi: [IkonAdi, string][]; cta?: string;
+  ad: string; harf: string; harfRenk?: string; meta: string; etiket: string; ikon: IkonAdi | 'yolcu' | 'yolcuOl'; renk: string; metin: string; bilgi: [IkonAdi, string][]; cta?: string;
 }) {
   const c = useTheme();
   return (
@@ -359,7 +437,7 @@ function OrnekKart({ ad, harf, harfRenk, meta, etiket, ikon, renk, metin, bilgi,
           <Text style={{ color: '#8C8C8C', fontSize: 11.5 }}>{meta}</Text>
         </View>
         <View style={[styles.etiket, { backgroundColor: `${renk}1F` }]}>
-          <Ikon ad={ikon} boyut={12} renk={renk} />
+          {ikon === 'yolcu' || ikon === 'yolcuOl' ? <YolcuIsareti tur={ikon === 'yolcu' ? 'al' : 'ol'} boyut={13} renk={renk} /> : <Ikon ad={ikon} boyut={12} renk={renk} />}
           <Text style={{ color: renk, fontSize: 11, fontWeight: '700' }}>{etiket}</Text>
         </View>
       </View>
@@ -429,6 +507,8 @@ const styles = StyleSheet.create({
   selamHap: { position: 'absolute', right: 26, top: 66, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, transform: [{ rotate: '3deg' }] },
   selamHapYazi: { color: '#111111', fontWeight: '800', fontSize: 12.5 },
   ornek: { borderRadius: 22, padding: 14, paddingBottom: 8, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 18 }, elevation: 12 },
+  grupKart: { marginHorizontal: 22, paddingBottom: 14, transform: [{ rotate: '-1.5deg' }] },
+  grupEtiket: { height: 19, paddingHorizontal: 6, borderRadius: 6, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   ornekUst: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ornekAd: { fontSize: 14, fontWeight: '700' },
   etiket: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 99 },
