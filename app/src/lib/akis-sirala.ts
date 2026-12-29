@@ -50,9 +50,13 @@ export function gonderiPuani(g: AkisGonderisi, b: SiralamaBaglami): number {
   return p;
 }
 
-/** Resmî (Roteri) gönderinin Sana Özel'de en üstte kaldığı süre (saat). */
-const RESMI_SAAT = 24;
-const ustteKalir = (g: AkisGonderisi, simdi: number) => !!g.resmi && simdi - zamani(g.olusturma) < RESMI_SAAT * SAAT;
+/** Roteri'nin son resmî gönderisini, ne kadar eski olursa olsun, listenin başına alır. `hepsi`: süzülmemiş gönderiler. */
+export function sonResmiyiBasa(liste: AkisGonderisi[], hepsi: AkisGonderisi[]): AkisGonderisi[] {
+  let son: AkisGonderisi | undefined;
+  for (const g of hepsi) if (g.resmi && (!son || (g.olusturma ?? '') > (son.olusturma ?? ''))) son = g;
+  if (!son || liste[0]?.id === son.id) return liste;
+  return [son, ...liste.filter((g) => g.id !== son.id)];
+}
 
 const grup = (g?: AkisGonderisi) => (g?.kategori === 'yolcu' ? 'surus' : g?.kategori);
 
@@ -60,8 +64,7 @@ const grup = (g?: AkisGonderisi) => (g?.kategori === 'yolcu' ? 'surus' : g?.kate
 export function sanaOzelSirala(liste: AkisGonderisi[], b: SiralamaBaglami): AkisGonderisi[] {
   // Üstteki şeritte zaten görünen buluşma akışın başını da kaplamasın.
   const seritte = new Set(yaklasanlar(liste, b).map((g) => g.id));
-  const ust = liste.filter((g) => ustteKalir(g, b.simdi)).sort((x, y) => zamani(y.olusturma) - zamani(x.olusturma));
-  const kalan = liste.filter((g) => !ustteKalir(g, b.simdi)).map((g) => ({ g, p: gonderiPuani(g, b) - (seritte.has(g.id) ? 2 : 0) })).sort((x, y) => y.p - x.p);
+  const kalan = liste.map((g) => ({ g, p: gonderiPuani(g, b) - (seritte.has(g.id) ? 2 : 0) })).sort((x, y) => y.p - x.p);
   const sonuc: AkisGonderisi[] = [];
   while (kalan.length) {
     const son3 = sonuc.slice(-3);
@@ -81,7 +84,7 @@ export function sanaOzelSirala(liste: AkisGonderisi[], b: SiralamaBaglami): Akis
     }
     sonuc.push(kalan.splice(en, 1)[0].g);
   }
-  return [...ust, ...sonuc];
+  return sonuc;
 }
 
 /** Belirli bir anda dondurulmuş sıra: okurken kartlar yer değiştirmez (selam verince, gönderiden dönünce). */

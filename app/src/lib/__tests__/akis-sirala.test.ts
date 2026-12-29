@@ -1,5 +1,5 @@
 import type { AkisGonderisi } from '../akis';
-import { donukSirayiUygula, sanaOzelSirala, yaklasanlar } from '../akis-sirala';
+import { donukSirayiUygula, sanaOzelSirala, sonResmiyiBasa, yaklasanlar } from '../akis-sirala';
 
 jest.mock('../supabase', () => ({ supabase: null }));
 
@@ -18,11 +18,6 @@ describe('sanaOzelSirala', () => {
     expect(s).toHaveLength(240);
     expect(new Set(s).size).toBe(240);
   });
-  it('Roteri gönderisi ilk 24 saat en üstte kalır, sonra normal sıraya döner', () => {
-    const l = (saat: number) => [g({ id: 'konusulan', selam: 30, yorumSayisi: 20 }), g({ id: 'roteri', yazarId: undefined, resmi: true, olusturma: once(saat) })];
-    expect(idler(sanaOzelSirala(l(23), b))).toEqual(['roteri', 'konusulan']);
-    expect(idler(sanaOzelSirala(l(25), b))).toEqual(['konusulan', 'roteri']);
-  });
   it('konuşulan gönderi birkaç dakikalık ilgisiz gönderinin önüne geçer', () => {
     expect(idler(sanaOzelSirala([g({ id: 'yeni', selam: 1, olusturma: once(0.1) }), g({ id: 'konusulan', selam: 14, yorumSayisi: 23 })], b))).toEqual(['konusulan', 'yeni']);
   });
@@ -37,6 +32,25 @@ describe('sanaOzelSirala', () => {
   it('aynı kişinin gönderileri art arda gelmez', () => {
     const l = [g({ id: 'a1', yazarId: 'a', selam: 5 }), g({ id: 'a2', yazarId: 'a', selam: 5 }), g({ id: 'b1', yazarId: 'b', selam: 3 })];
     expect(idler(sanaOzelSirala(l, b))).toEqual(['a1', 'b1', 'a2']);
+  });
+});
+
+describe('sonResmiyiBasa', () => {
+  const eski = g({ id: 'r1', resmi: true, olusturma: once(20) });
+  const yeni = g({ id: 'r2', resmi: true, olusturma: once(5) });
+  it('yalnız son resmî gönderi en üste gelir, öbürü yerinde kalır', () => {
+    const l = [g({ id: 'a' }), eski, g({ id: 'b' }), yeni];
+    expect(idler(sonResmiyiBasa(l, l))).toEqual(['r2', 'a', 'r1', 'b']);
+  });
+  it('süzgecin dışında kalacak kadar eski olsa da en üstte durur', () => {
+    const cokEski = g({ id: 'r0', resmi: true, olusturma: once(24 * 30) });
+    expect(idler(sonResmiyiBasa([g({ id: 'a' })], [g({ id: 'a' }), cokEski]))).toEqual(['r0', 'a']);
+  });
+  it('resmî gönderi yoksa ya da zaten baştaysa liste aynı kalır', () => {
+    const l = [g({ id: 'a' })];
+    expect(sonResmiyiBasa(l, l)).toBe(l);
+    const m = [yeni, g({ id: 'a' })];
+    expect(sonResmiyiBasa(m, m)).toBe(m);
   });
 });
 

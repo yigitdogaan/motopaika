@@ -22,7 +22,7 @@ import { YonetimBanneri } from '@/components/yonetim-banneri';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
 import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { akisiSuz, bitenleriSona, MESAFE_BILINMIYOR, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, ZAMANLAR, type FiltreSecimi, type Kapsam, type Siralama, type Zaman } from '@/lib/akis-filtre';
-import { donukSirayiUygula, sanaOzelSirala, yaklasanlar, type DonukSira } from '@/lib/akis-sirala';
+import { donukSirayiUygula, sanaOzelSirala, sonResmiyiBasa, yaklasanlar, type DonukSira } from '@/lib/akis-sirala';
 import { useFiltreAcDinle } from '@/lib/akis-olay';
 import { useBildirim } from '@/lib/bildirim';
 import { useKarsilama } from '@/lib/karsilama';
@@ -164,7 +164,9 @@ export default function Akis() {
   const suzulen = useMemo(
     () => {
       const l = akisiSuz(gonderiler, { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman });
-      return bitenleriSona(ozelSira && sira ? donukSirayiUygula(l, sira) : l, pasifMi);
+      const sirali = bitenleriSona(ozelSira && sira ? donukSirayiUygula(l, sira) : l, pasifMi);
+      // Roteri'nin son gönderisi iki ana sekmede her zaman en üstte; filtre ya da farklı sıralama seçilince karışmaz.
+      return !kategori && kapsam === 'hepsi' && !sehir && siralama === 'yeni' ? sonResmiyiBasa(sirali, gonderiler) : sirali;
     },
     [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler, ozelSira, sira],
   );

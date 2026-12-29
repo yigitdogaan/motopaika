@@ -213,7 +213,7 @@ const rastgeleAd = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10
 /** Resmî ya da linkli gönderi sunucuda reddedildiyse nedenini gösterir. */
 function resmiUyarisi(hata: { message?: string }): boolean {
   const m = hata.message ?? '';
-  if (m.includes('RESMI_SINIR')) Alert.alert('Bugünkü sınır doldu', 'Roteri adıyla günde en çok 2 gönderi paylaşılır. Yarın tekrar deneyebilirsin.');
+  if (m.includes('RESMI_SINIR')) Alert.alert('Bugünkü sınır doldu', 'Roteri adıyla günde en çok 5 gönderi paylaşılır. Yarın tekrar deneyebilirsin.');
   else if (m.includes('LINK_ENGEL') || m.includes('posts_link')) Alert.alert('Link paylaşılamadı', 'Bu link topluluk kurallarına uymuyor ya da geçersiz. Linki değiştirip tekrar dene.');
   else if (m.includes('RESMI_')) Alert.alert('Paylaşılamadı', 'Roteri adıyla yalnızca yönetim ekibi paylaşabilir.');
   else return false;
@@ -288,6 +288,9 @@ export async function gonderileriGetirIdIle(idler: string[]): Promise<AkisGonder
   return ((data ?? []) as Satir[]).map((r) => satirdanGonderi(r, null)).sort((a, b) => (sira.get(a.id) ?? 0) - (sira.get(b.id) ?? 0));
 }
 
+/** Sayfa dışında kalan son resmî gönderinin yeniden okunma aralığı. */
+const RESMI_ARALIK_MS = 10 * 60_000;
+
 /** Akış durumu tüm ekranlarda ortak: gönderi, selam, "Ben de geliyorum" ve yorumlar tek yerde tutulur. */
 export function AkisSaglayici({ children }: { children: ReactNode }) {
   const [gonderiler, setGonderiler] = useState<AkisGonderisi[]>(() =>
@@ -319,6 +322,8 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const ekstraRef = useRef(new Set<string>());
   const [yeniIdler, setYeniIdler] = useState<string[]>([]);
   const sonYenileme = useRef(0);
+  // Akışın başında duran son resmî gönderi sayfanın dışında kalınca ayrıca okunur; sunucuyu yormamak için seyrek.
+  const resmiRef = useRef<{ an: number; id?: string }>({ an: 0 });
 
   const yenile = useCallback(async () => {
     // Giriş yapılmadan akış okunamaz; sunucuya boşuna sorulmaz (ör. konum izni girişten önce verilince).
@@ -358,7 +363,19 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         dahaVarRef.current = sayfa.length >= adet && adet < MAKS_ADET;
         setDahaVar(dahaVarRef.current);
         const tekil = new Map<string, Satir>();
-        for (const r of [...sayfa, ...((surus ?? []) as Satir[]), ...((uyarilar ?? []) as Satir[])]) tekil.set(r.id, r);
+        let resmi: Satir[] = [];
+        if (!sayfa.some((r) => r.is_official) && Date.now() - resmiRef.current.an > RESMI_ARALIK_MS) {
+          // Aynı anda iki yenileme gelirse yalnız ilki sorar.
+          resmiRef.current.an = Date.now();
+          const { data: d, error } = await supabase.from('feed_posts').select('*').eq('is_official', true).order('created_at', { ascending: false }).limit(1);
+          if (!error) {
+            resmi = (d ?? []) as Satir[];
+            if (resmiRef.current.id) ekstraRef.current.delete(resmiRef.current.id);
+            resmiRef.current = { an: Date.now(), id: resmi[0]?.id };
+            if (resmi[0]) ekstraRef.current.add(resmi[0].id);
+          } else resmiRef.current.an = 0;
+        }
+        for (const r of [...sayfa, ...resmi, ...((surus ?? []) as Satir[]), ...((uyarilar ?? []) as Satir[])]) tekil.set(r.id, r);
         setGonderiler((onceki) => {
           const eskiler = new Map(onceki.map((x) => [x.id, x]));
           const yeni = [...tekil.values()].map((r) => {
@@ -408,6 +425,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     if (!uid) {
       adetRef.current = ILK_ADET;
       ekstraRef.current.clear();
+      resmiRef.current = { an: 0 };
       setGonderiler([]);
       setTakipler(new Set());
       setYeniIdler([]);
