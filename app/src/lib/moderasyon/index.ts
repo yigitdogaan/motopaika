@@ -30,7 +30,6 @@ export function tcKimlikGecerli(s: string): boolean {
 const TELEFON = /(?:\+?90|0)?[\s.-]*5\d{2}[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}/g;
 const EPOSTA = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const IBAN = /TR\d{2}(?:\s?\d{4}){5}\s?\d{2}/gi;
-const PLAKA = /\b(?:0[1-9]|[1-7]\d|8[01])\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4}\b/g;
 const HANE11 = /\b\d{11}\b/g;
 
 type Kural = { ad: string; re: RegExp; karar: Karar; baglamlar?: Baglam[] };
@@ -83,8 +82,9 @@ export function denetle(metin: string, baglam: Baglam): Sonuc {
   maskele(EPOSTA, 'E-posta', katiBaglam);
   maskele(IBAN, 'IBAN', katiBaglam);
   maskele(HANE11, 'TC kimlik', katiBaglam, tcKimlikGecerli);
-  maskele(TELEFON, 'Telefon', katiBaglam);
-  maskele(PLAKA, 'Plaka', katiBaglam);
+  // Mesajlaşmada telefon paylaşılabilir (kurucu kararı, 29 Aralık 2026); herkese açık gönderi ve yorumda gizlenir.
+  if (baglam !== 'sohbet') maskele(TELEFON, 'Telefon', katiBaglam);
+  // Plaka her yerde paylaşılabilir (kurucu kararı, 29 Aralık 2026). İzinsiz paylaşım şikâyet edilebilir (sikayet-nedenleri.ts).
 
   const n = normallestir(metin);
   for (const k of KURALLAR) {

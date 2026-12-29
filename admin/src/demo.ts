@@ -91,6 +91,8 @@ const aktifYap = (id: string) => yaptirimlar.find((y) => y.user_id === id && y.k
 const kayit = (action: string, target_type: string, target_id: string, details: Record<string, unknown>) =>
   denetim.unshift({ id: denetim.length + 1, created_at: new Date().toISOString(), actor_id: 'u1', action, target_type, target_id, details });
 
+let demoIsaret = [['12:30', 'Yağmurluk'], ['19:30', 'Kırmızı Işık']].map(([s, ad], i) => ({ id: 'i' + i, ad, tur: 'reels', zaman: new Date(`${new Date(Date.now() - 8.64e7).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' })}T${s}:00+03:00`).toISOString() }));
+
 export async function demo(ad: string, a: Record<string, any>): Promise<unknown> {
   switch (ad) {
     case 'admin_stats': return gecikme({
@@ -101,6 +103,23 @@ export async function demo(ad: string, a: Record<string, any>): Promise<unknown>
       by_category: { surus: 140, soru: 96, sohbet: 120, tehlike: 31, satilik: 25 },
       top_cities: [{ name: 'İstanbul', count: 520 }, { name: 'Ankara', count: 188 }, { name: 'İzmir', count: 140 }, { name: 'Bursa', count: 82 }, { name: 'Antalya', count: 66 }, { name: 'Eskişehir', count: 41 }],
     });
+    case 'admin_buyume': {
+      const g = (n: number) => new Date(Date.now() - n * 8.64e7).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
+      const uye = [31, 28, 35, 40, 33, 29, 41, 38, 52, 47, 63, 74, 208, 139];
+      const kat = a.p_gun === 7 ? 0.55 : a.p_gun === 30 ? 0.9 : 1;
+      return gecikme({ bugun_yeni: 96, dun_bu_saatte: 72, bugun_acan: 388, uye: 1284, olcum_basi: g(10),
+        huni: { kayit: Math.round(1284 * kat), motor: Math.round(898 * kat), paylasim: Math.round(436 * kat), surus: Math.round(154 * kat) },
+        kohort: uye.map((u, i) => { const once = 14 - i; const o = (n: number, y: number) => (once - n > 0 && once - n < 10 ? Math.round(u * (y + ((i * 7) % 9) / 100)) : null); return { gun: g(once), uye: u, d1: o(1, 0.38), d3: o(3, 0.28), d7: o(7, 0.2) }; }) });
+    }
+    case 'admin_saatlik': {
+      const gun = String(a.p_gun); const bu = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }) === gun; const sa = Number(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', timeZone: 'Europe/Istanbul' }).slice(0, 2));
+      const x = [2, 1, 1, 0, 0, 1, 2, 4, 5, 6, 8, 7, 9, 14, 12, 8, 7, 9, 10, 41, 58, 37, 19, 8]; const y = [3, 1, 0, 1, 0, 0, 1, 3, 4, 5, 6, 7, 11, 9, 8, 7, 6, 8, 9, 12, 14, 11, 8, 5];
+      return gecikme({ gun, saatler: x.map((n, i) => (bu && i > sa ? null : n)), onceki: y, isaretler: demoIsaret.filter((i) => new Date(i.zaman).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }) === gun).sort((p, q) => p.zaman.localeCompare(q.zaman))
+        .map((i) => { const t = new Date(i.zaman).getTime(); return { ...i, basladi: t <= Date.now(), tamam: t + 1.08e7 <= Date.now(), sonra: 136, normal: 37 }; }) });
+    }
+    case 'admin_isaret_ekle': demoIsaret.push({ id: String(demoIsaret.length + 1), zaman: a.p_zaman, ad: a.p_ad, tur: a.p_tur }); return gecikme(null);
+    case 'admin_isaret_sil': demoIsaret = demoIsaret.filter((i) => i.id !== a.p_id); return gecikme(null);
+    case 'admin_uygulama_durumu': return gecikme({ online: 47 + Math.floor(Math.random() * 6), guncel: 312, aktif_7g: 840, bildiren: 395, surum: '1.0.5', guncelleme: new Date(Date.now() - 5 * 3.6e6).toISOString() });
     case 'admin_daily': {
       const n = Number(a.p_days ?? 14);
       return gecikme(Array.from({ length: n }, (_, i) => {

@@ -4,6 +4,7 @@ import { DEMO, ROL_AD, ROL_SIRA, cikisYap, oturumEmail, rpc, type Rol } from './
 import { baglanti, useYol } from './router';
 import { Ikon } from './ui/ikon';
 import { Genel } from './pages/genel';
+import { Buyume } from './pages/buyume';
 import { Sikayetler } from './pages/sikayetler';
 import { ProfilSikayetleri } from './pages/profil-sikayetleri';
 import { MesajSikayetleri } from './pages/mesaj-sikayetleri';
@@ -18,6 +19,7 @@ import { Denetim } from './pages/denetim';
 type Oge = { yol: string; ad: string; kisa?: string; ikon: string; min: Rol; rozet?: 'sikayet' | 'grup'; sekme?: boolean };
 const OGELER: Oge[] = [
   { yol: '/', ad: 'Genel bakış', kisa: 'Genel', ikon: 'ana', min: 'moderator', sekme: true },
+  { yol: '/buyume', ad: 'Büyüme', ikon: 'buyume', min: 'admin' },
   { yol: '/sikayetler', ad: 'Şikâyetler', ikon: 'bayrak', min: 'moderator', rozet: 'sikayet', sekme: true },
   { yol: '/profil-sikayetleri', ad: 'Profil şikâyetleri', ikon: 'bayrak', min: 'moderator' },
   { yol: '/mesaj-sikayetleri', ad: 'Mesaj şikâyetleri', ikon: 'mesaj', min: 'moderator' },
@@ -79,6 +81,7 @@ export function Kabuk({ rol }: { rol: Rol }) {
   else if (bolum === '/gruplar') sayfa = <Gruplar rol={rol} />;
   else if (bolum === '/duyurular') sayfa = <Duyurular />;
   else if (bolum === '/yetkililer') sayfa = <Yetkililer rol={rol} />;
+  else if (bolum === '/buyume') sayfa = <Buyume />;
   else if (bolum === '/denetim') sayfa = <Denetim />;
   else sayfa = <Genel />;
 

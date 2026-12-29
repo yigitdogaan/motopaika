@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EylemMenusu } from '@/components/ekran';
 import { Ikon } from '@/components/ikon';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { MOTOR_FOTO_MAKS, motorFotoEkle, motorFotoSil, motorKapakYap, type GarajMotor, type MotorFoto } from '@/lib/profil';
@@ -89,12 +90,6 @@ export function MotorDetayi({
     }
     const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
     if (!r.canceled) await yukle(r.assets.map((a) => a.uri));
-  };
-
-  // Menü kapanma animasyonu bitmeden seçici açılırsa iOS bazen açmıyor; kısa bekleme.
-  const menudenSec = (islem: () => Promise<void>) => {
-    setMenuAcik(false);
-    setTimeout(islem, 350);
   };
 
   const kapakYap = async (f: MotorFoto) => {
@@ -224,27 +219,15 @@ export function MotorDetayi({
       </View>
 
       {/* Alttan açılan ekleme menüsü */}
-      <Modal visible={menuAcik} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setMenuAcik(false)}>
-        <View style={styles.menuKap}>
-          <Pressable style={styles.perde} onPress={() => setMenuAcik(false)} accessibilityLabel="Kapat" />
-          <View style={[styles.menu, { backgroundColor: c.surface, borderColor: c.border, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-            <View style={[styles.tutamac, { backgroundColor: c.border }]} />
-            <Text style={[styles.menuBaslik, { color: c.text }]}>Fotoğraf ekle</Text>
-            <Pressable onPress={() => menudenSec(kameradanCek)} accessibilityRole="button" style={[styles.menuSatir, { borderTopColor: c.border }]}>
-              <Ikon ad="foto" boyut={20} renk={c.primary} />
-              <Text style={[styles.menuYazi, { color: c.text }]}>Fotoğraf çek</Text>
-            </Pressable>
-            <Pressable onPress={() => menudenSec(galeridenSec)} accessibilityRole="button" style={[styles.menuSatir, { borderTopColor: c.border }]}>
-              <Ikon ad="izgara" boyut={20} renk={c.primary} />
-              <Text style={[styles.menuYazi, { color: c.text }]}>Galeriden seç</Text>
-              <Text style={[styles.menuAlt, { color: c.textMuted }]}>en fazla {MOTOR_FOTO_MAKS - toplam}</Text>
-            </Pressable>
-            <Pressable onPress={() => setMenuAcik(false)} accessibilityRole="button" style={[styles.menuSatir, { borderTopColor: c.border, justifyContent: 'center' }]}>
-              <Text style={[styles.menuYazi, { color: c.textMuted }]}>Vazgeç</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <EylemMenusu
+        gorunur={menuAcik}
+        onKapat={() => setMenuAcik(false)}
+        baslik="Fotoğraf ekle"
+        satirlar={[
+          { ikon: 'kamera', ad: 'Fotoğraf çek', onPress: kameradanCek },
+          { ikon: 'galeri', ad: 'Galeriden seç', not: `en fazla ${MOTOR_FOTO_MAKS - toplam}`, onPress: galeridenSec },
+        ]}
+      />
 
       <OnayKutusu
         gorunur={!!silHedef}
@@ -284,12 +267,4 @@ const styles = StyleSheet.create({
   miniYazi: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   yukleniyor: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   ipucu: { textAlign: 'center', fontSize: 12.5, marginTop: spacing.md },
-  menuKap: { flex: 1, justifyContent: 'flex-end' },
-  perde: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
-  menu: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderWidth: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  tutamac: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginBottom: spacing.md },
-  menuBaslik: { fontSize: 17, fontWeight: '800', marginBottom: spacing.sm },
-  menuSatir: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth },
-  menuYazi: { fontSize: 16, fontWeight: '700' },
-  menuAlt: { marginLeft: 'auto', fontSize: 13 },
 });

@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AltSayfa, MenuListesi } from '@/components/ekran';
-import type { IkonAdi } from '@/components/ikon';
+import { AltSayfa, kapatipCalistir, MenuListesi, type MenuSatiri } from '@/components/alt-sayfa';
+import { SecimOnizleme } from '@/components/secim-onizleme';
 import { Avatar } from '@/components/ui/avatar';
-import { TEPKILER, type Mesaj, type TepkiKodu } from '@/lib/sohbet';
+import { ozetMetni, TEPKILER, type Mesaj, type TepkiKodu } from '@/lib/sohbet';
 import { useTheme } from '@/theme';
 
 const KODLAR = Object.keys(TEPKILER) as TepkiKodu[];
@@ -40,6 +40,7 @@ export function TepkiHapi({ m, ben, benim, onPress }: { m: Mesaj; ben?: string; 
 export function MesajMenusu({
   mesaj,
   ben,
+  avatarUrl,
   tepkiVerilir,
   satirlar,
   onTepki,
@@ -47,17 +48,19 @@ export function MesajMenusu({
 }: {
   mesaj: Mesaj | null;
   ben?: string;
+  avatarUrl?: string;
   tepkiVerilir: boolean;
-  satirlar: { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[];
+  satirlar: MenuSatiri[];
   onTepki: (kod: TepkiKodu) => void;
   onKapat: () => void;
 }) {
   const c = useTheme();
   const benimki = ben ? mesaj?.tepkiler?.[ben] : undefined;
   return (
-    <AltSayfa gorunur={!!mesaj} onKapat={onKapat} kaydir={false}>
+    <AltSayfa gorunur={!!mesaj} onKapat={onKapat} kaydir={false} heryerdenCek>
+      {mesaj ? <SecimOnizleme ad={mesaj.yazarId === ben ? 'Sen' : mesaj.yazar} avatarUrl={avatarUrl} metin={ozetMetni(mesaj)} /> : null}
       {tepkiVerilir ? (
-        <View style={styles.sira}>
+        <View style={[styles.sira, { backgroundColor: c.kartIc }]}>
           {KODLAR.map((k) => (
             <Pressable
               key={k}
@@ -68,23 +71,16 @@ export function MesajMenusu({
               accessibilityRole="button"
               accessibilityLabel={benimki === k ? `${ADLAR[k]} tepkisini kaldır` : `${ADLAR[k]} tepkisi ver`}
               accessibilityState={{ selected: benimki === k }}
-              style={({ pressed }) => [styles.tepki, { backgroundColor: benimki === k ? `${c.primary}33` : c.kartIc }, pressed && { transform: [{ scale: 1.12 }] }]}>
+              style={({ pressed }) => [styles.tepki, { backgroundColor: benimki === k ? `${c.primary}40` : 'transparent' }, pressed && { transform: [{ scale: 1.12 }] }]}>
               <Text style={styles.tepkiYazi}>{TEPKILER[k]}</Text>
             </Pressable>
           ))}
         </View>
       ) : null}
       {satirlar.length ? (
-        <MenuListesi
-          satirlar={satirlar.map((s) => ({
-            ...s,
-            onPress: () => {
-              onKapat();
-              // Menü kapanmadan ikinci pencere açılmasın.
-              setTimeout(s.onPress, 380);
-            },
-          }))}
-        />
+        <View style={{ marginTop: tepkiVerilir ? 8 : 14 }}>
+          <MenuListesi satirlar={kapatipCalistir(satirlar, onKapat)} />
+        </View>
       ) : null}
     </AltSayfa>
   );
@@ -118,9 +114,9 @@ const styles = StyleSheet.create({
   hap: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: 13, borderWidth: 1.5, paddingHorizontal: 7, height: 26, marginTop: -7 },
   hapSimge: { fontSize: 13.5 },
   hapSayi: { fontSize: 12, fontWeight: '700' },
-  sira: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 },
+  sira: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 30, paddingHorizontal: 6, paddingVertical: 5, marginTop: 14 },
   tepki: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  tepkiYazi: { fontSize: 25 },
+  tepkiYazi: { fontSize: 27 },
   liste: { borderRadius: 16, overflow: 'hidden' },
   kisi: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, height: 58 },
   kisiAd: { flex: 1, fontSize: 15, fontWeight: '700' },

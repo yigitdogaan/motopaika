@@ -28,7 +28,7 @@ import { useTema, useTheme, type TemaTercihi } from '@/theme';
 
 const KURALLAR = [
   'Saygılı ol: hakaret, nefret söylemi ve tehdit yasaktır.',
-  'Kişisel bilgi paylaşma: telefon, IBAN, T.C. kimlik ve plaka gizlenir.',
+  'Kişisel bilgi paylaşma: IBAN ve T.C. kimlik gizlenir, telefon yalnız mesajlarda paylaşılabilir. Başkasının plakasını izinsiz paylaşma.',
   'Spam, reklam ve dolandırıcılık içerikleri kaldırılır.',
   'Güvenli sürüş: tehlikeli sürüşü özendiren paylaşımlar yapma.',
   'Tekrarlayan ihlallerde hesap askıya alınır ya da yasaklanır.',

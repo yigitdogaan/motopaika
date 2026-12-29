@@ -2,6 +2,7 @@
 // Üretildi: tasarım kaynaklarındaki MDI SVG'lerinden. Yeni simge eklemek için MDI adını ve yolunu buraya ekle.
 export const MDI: Record<string, string> = {
   'microphone': 'M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3 3 3 0 0 1-3-3V5a3 3 0 0 1 3-3m7 9c0 3.53-2.61 6.44-6 6.93V21h-2v-3.07c-3.39-.49-6-3.4-6-6.93h2a5 5 0 0 0 5 5 5 5 0 0 0 5-5z',
+  'check-decagram': 'M23 12l-2.44-2.78.34-3.68-3.61-.82-1.89-3.18L12 3 8.6 1.54 6.71 4.72l-3.61.81.34 3.68L1 12l2.44 2.78-.34 3.69 3.61.82 1.89 3.18L12 21l3.4 1.46 1.89-3.18 3.61-.82-.34-3.68zm-13 5-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9z',
   'play': 'M8 5.14v14l11-7z',
   'pause': 'M14 19h4V5h-4M6 19h4V5H6z',
   'video-outline': 'M15 8v8H5V8zm1-2H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4V7a1 1 0 0 0-1-1',
@@ -206,6 +207,7 @@ export const SIMGELER = {
   ucNoktaDikey: ['dots-vertical', null],
   goz: ['eye-outline', 'eye'],
   gozKapali: ['eye-off-outline', 'eye-off'],
+  resmi: ['check-decagram', null],
   tikDaire: ['check-circle-outline', 'check-circle'],
   navigasyon: ['navigation-variant-outline', 'navigation-variant'],
   kalem: ['pencil-outline', 'pencil'],

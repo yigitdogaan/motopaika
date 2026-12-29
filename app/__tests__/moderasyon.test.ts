@@ -18,9 +18,9 @@ describe('moderasyon', () => {
   it('kapora yazımı incelemeye düşer', () => {
     expect(denetle('k a p o r a gönder', 'ilan').karar).toBe('INCELEME');
   });
-  it('plaka: forumda maskele, not duvarında engelle', () => {
-    expect(denetle('34 ABC 123 benim motorum', 'forum').karar).toBe('MASKELE');
-    expect(denetle('34 ABC 123 plakalı adam sıkıştırdı', 'notDuvari').karar).toBe('ENGELLE');
+  it('plaka her yerde serbest', () => {
+    expect(denetle('34 ABC 123 plakalı adam sıkıştırdı', 'forum').karar).toBe('SERBEST');
+    expect(denetle('34 ABC 123 plakalı adam sıkıştırdı', 'notDuvari').karar).toBe('SERBEST');
   });
   it('önce ödeme: ilanda engelle, sohbette incelemeye', () => {
     expect(denetle('önce havale yap sonra kargo', 'ilan').karar).toBe('ENGELLE');

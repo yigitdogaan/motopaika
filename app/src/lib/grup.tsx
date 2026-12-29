@@ -138,7 +138,7 @@ export async function etiketMusait(etiket: string, grupId?: string): Promise<Eti
 export async function grupFotoYukle(uid: string, uri: string): Promise<string | null> {
   if (!supabase) return null;
   try {
-    const buf = await (await fetch(await gorselKucult(uri, 1080))).arrayBuffer();
+    const buf = await (await fetch(await gorselKucult(uri, 640))).arrayBuffer();
     if (buf.byteLength < 2 * 1024) return null;
     const yol = `${uid}/grup-${Date.now()}.jpg`;
     const { error } = await supabase.storage.from('avatars').upload(yol, buf, { contentType: 'image/jpeg' });

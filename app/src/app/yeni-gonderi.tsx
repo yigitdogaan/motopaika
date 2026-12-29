@@ -10,6 +10,7 @@ import { AltSayfa, Anahtar, EkranBasligi, EylemMenusu } from '@/components/ekran
 import { EtiketOnerileri, useEtiketleme, type EtiketAdayi } from '@/components/etiket-onerisi';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { KonumHaritasi } from '@/components/konum-haritasi';
+import { OnayKutusu } from '@/components/onay-kutusu';
 import { SaatCarki } from '@/components/saat-carki';
 import { Avatar } from '@/components/ui/avatar';
 import { VideoKapagi, VideoOynatici } from '@/components/video';
@@ -26,8 +27,11 @@ import { supabase } from '@/lib/supabase';
 import { hafifTitresim } from '@/lib/titresim';
 import { UYARI_TURLERI, type UyariTuru } from '@/lib/uyari';
 import { MAKS_VIDEO_SN, videoHakkiVar, videoluKategori, videoSec, type HazirVideo } from '@/lib/video';
+import { useYetkili } from '@/lib/yonetim-takip';
 import { useTema, useTheme } from '@/theme';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const LOGO = require('../../assets/images/roteri-avatar.png');
 const MAKS = 280;
 const KIMSE: EtiketAdayi[] = [];
 const SIRA: KategoriId[] = ['geyik', 'uyari', 'surus', 'yolcu', 'teknik'];
@@ -157,6 +161,10 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const [planAcik] = useState(() => !!duzenlenen && planDuzenlenebilir(duzenlenen));
   const [ilkZaman] = useState(() => (planAcik ? new Date(duzenlenen!.baslangic!) : null));
   const [anonim, setAnonim] = useState(!!asil?.anonim);
+  // Roteri olarak paylaş: satırı yalnız yönetim ekibi görür, yetkiyi ayrıca sunucu denetler.
+  const yetkili = useYetkili();
+  const [resmiSecili, setResmiSecili] = useState(false);
+  const [onayAcik, setOnayAcik] = useState(false);
   const [kategori, setKategori] = useState<KategoriId>(() => asil?.kategori ?? (SIRA.includes(kategoriParam as KategoriId) ? (kategoriParam as KategoriId) : 'geyik'));
   const [uyariTuru, setUyariTuru] = useState<UyariTuru | null>(null);
   const [yolcuTuru, setYolcuTuru] = useState<YolcuTuru | null>(null);
@@ -203,6 +211,10 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const konumZorunlu = asil ? planAcik : surus || yolUyarisi || yolcu;
   const konumEksik = konumZorunlu && !nokta;
   const anonimOlur = !zamanli;
+  // Sürüş ve artçı ilanını gerçek bir kişi yönetir (istekler, grup sohbeti); Roteri adıyla açılmaz.
+  const resmiOlur = yetkili && !asil && !zamanli;
+  const resmi = asil ? !!asil.resmi : resmiOlur && resmiSecili;
+  const gizli = anonim && anonimOlur && !resmi;
   const videoUygun = videoluKategori(kategori);
   const videoFazla = !!video && !videoUygun;
   const hazir = metin.trim().length > 0 && !videoHazirlaniyor && !videoFazla && !planliEksik && !konumEksik && (asil ? degisti : (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru));
@@ -223,9 +235,9 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
               ? 'Yeni plan, istek gönderenlere bildirilir.'
               : '';
 
-  // Anonim gönderide etiketleme kapalıdır.
+  // Anonim ve resmî gönderide etiketleme kapalıdır.
   const metinGirdi = useRef<ComponentRef<typeof TextInput>>(null);
-  const etiketleme = useEtiketleme({ metin, metinDegis: setMetin, yakindakiler: KIMSE, ara: true, kapali: anonim && anonimOlur, benId: kullanici?.id, girdi: metinGirdi });
+  const etiketleme = useEtiketleme({ metin, metinDegis: setMetin, yakindakiler: KIMSE, ara: true, kapali: gizli || resmi, benId: kullanici?.id, girdi: metinGirdi });
 
   const zamanUygula = (z: { gun: number; saat: number; dakika: number }, ad?: string) => {
     hafifTitresim();
@@ -254,10 +266,12 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
     setVideoHazirlaniyor(false);
     if (v) setVideo(v);
   };
-  const paylas = async () => {
+  const paylas = async (onaylandi = false) => {
     if (!hazir || mesgul) return;
-    const temiz = suz(metin, anonim && anonimOlur ? 'notDuvari' : 'forum');
+    const temiz = suz(metin, gizli ? 'notDuvari' : 'forum');
     if (temiz === null) return;
+    // Giden bildirim geri alınamaz: herkese gitmeden önce bir kez sorulur.
+    if (resmi && !asil && !onaylandi) return setOnayAcik(true);
     setMesgul(true);
     if (asil) {
       const tamam = await gonderiDuzenle(asil.id, {
@@ -274,7 +288,8 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
     }
     const n = nokta ?? (konum.trim() ? await yerAdindanKonum(konum.trim()) : null);
     const tamam = await ekle({
-      anonim: anonim && anonimOlur,
+      anonim: gizli,
+      resmi,
       kategori,
       konum,
       metin: temiz,
@@ -378,15 +393,29 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
           </>
         )}
 
+        {resmiOlur ? (
+          <View style={[styles.resmi, resmi ? { backgroundColor: `${c.primary}1A`, borderColor: c.primary } : { backgroundColor: c.kart, borderColor: 'transparent' }]}>
+            <Image source={LOGO} style={styles.resmiLogo} contentFit="cover" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.ad, { color: c.text }]}>Roteri olarak paylaş</Text>
+              <Text style={[styles.motor, { color: resmi ? c.primary : c.textMuted }]}>{resmi ? 'Bütün üyelere bildirim gider' : 'Yalnızca yönetim ekibi görür'}</Text>
+            </View>
+            <Anahtar deger={resmi} onDegis={setResmiSecili} etiket="Roteri olarak paylaş" />
+          </View>
+        ) : null}
+
         {/* Yazı kartı */}
         <View style={[styles.kart, { backgroundColor: c.kart }]}>
           <View style={styles.kimlik}>
-            <Avatar name={kullanici?.ad ?? 'Ben'} uri={benimAvatar} size={36} anonim={anonim && anonimOlur} />
+            <Avatar name={kullanici?.ad ?? 'Ben'} uri={benimAvatar} size={36} anonim={gizli} resmi={resmi} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.ad, { color: c.text }]} numberOfLines={1}>{anonim && anonimOlur ? 'Anonim sürücü' : (kullanici?.ad ?? 'Sen')}</Text>
-              <Text style={[styles.motor, { color: c.textMuted }]} numberOfLines={1}>{anonim && anonimOlur ? 'Adın ve motorun gizli' : motor || 'Motorun garajından gelir'}</Text>
+              <View style={styles.adSatir}>
+                <Text style={[styles.ad, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{resmi ? 'Roteri' : gizli ? 'Anonim sürücü' : (kullanici?.ad ?? 'Sen')}</Text>
+                {resmi ? <Ikon ad="resmi" boyut={15} renk={c.primary} /> : null}
+              </View>
+              <Text style={[styles.motor, { color: c.textMuted }]} numberOfLines={1}>{resmi ? 'Resmî gönderi' : gizli ? 'Adın ve motorun gizli' : motor || 'Motorun garajından gelir'}</Text>
             </View>
-            {anonimOlur && !asil ? (
+            {anonimOlur && !asil && !resmi ? (
               <View style={styles.anonim}>
                 <Ikon ad="anonim" boyut={16} renk={anonim ? c.text : c.textMuted} />
                 <Text style={[styles.anonimYazi, { color: anonim ? c.text : c.textMuted }]}>Anonim</Text>
@@ -574,7 +603,7 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
             <Text style={[styles.eksikYazi, { color: c.textMuted }]}>{eksik}</Text>
           </View>
         ) : null}
-        <Dugme etiket={asil ? 'Kaydet' : 'Paylaş'} ikon={asil ? 'tik' : 'gonder'} boy="buyuk" onPress={paylas} pasif={!hazir} yukleniyor={mesgul} />
+        <Dugme etiket={asil ? 'Kaydet' : 'Paylaş'} ikon={asil ? 'tik' : 'gonder'} boy="buyuk" onPress={() => paylas()} pasif={!hazir} yukleniyor={mesgul} />
       </View>
 
       <KonumHaritasi
@@ -586,6 +615,19 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
           setKonum(k.yer);
           setNokta({ lat: k.lat, lng: k.lng, sehir: k.sehir });
         }}
+      />
+
+      <OnayKutusu
+        gorunur={onayAcik}
+        gorsel={<Image source={LOGO} style={{ width: 58, height: 58, borderRadius: 16 }} contentFit="cover" />}
+        baslik="Herkese bildirim gitsin mi?"
+        mesaj="Gönderi Roteri adıyla paylaşılacak ve bütün üyelere bildirim gidecek. Giden bildirim geri alınamaz."
+        onayEtiketi="Paylaş ve bildir"
+        onOnay={() => {
+          setOnayAcik(false);
+          paylas(true);
+        }}
+        onKapat={() => setOnayAcik(false)}
       />
 
       <EylemMenusu
@@ -666,7 +708,10 @@ const styles = StyleSheet.create({
   kart: { borderRadius: 20, padding: 14 },
   kimlik: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ad: { fontSize: 15, fontWeight: '700' },
+  adSatir: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   motor: { fontSize: 12, marginTop: 1 },
+  resmi: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, borderWidth: 1, paddingVertical: 11, paddingHorizontal: 14 },
+  resmiLogo: { width: 36, height: 36, borderRadius: 10 },
   anonim: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 16, paddingLeft: 9, height: 32 },
   anonimYazi: { fontSize: 13, fontWeight: '600' },
   metin: { minHeight: 70, fontSize: 17, lineHeight: 23, marginTop: 12, paddingTop: 0 },

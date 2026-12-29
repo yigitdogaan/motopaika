@@ -225,7 +225,9 @@ export default function Bildirimler() {
   };
   const ac = async (b: Satir) => {
     for (const x of [b, ...b.digerleri]) okunduYap(x.id);
-    if (SISTEM_TURLERI.includes(b.tur) || b.tur === 'announcement') return;
+    if (SISTEM_TURLERI.includes(b.tur)) return;
+    // Genel duyurunun gidecek yeri yoktur; Roteri gönderisinin bildirimi gönderiyi açar.
+    if (b.tur === 'announcement') return b.postId ? gonderiyeGit(b.postId) : undefined;
     if (GRUP_TURLERI.includes(b.tur)) {
       if (b.tur === 'group_application') return router.push('/yonetim' as Href);
       if (!b.grupId) return;
@@ -340,11 +342,13 @@ export default function Bildirimler() {
                 <Text style={styles.kalin}>{b.aktorAd}</Text> {(b.metin ?? '').slice((b.aktorAd ?? '').length).trim()}
               </Text>
             );
-          const alt = [b.gonderiOzeti ? `“${b.gonderiOzeti}”` : (b.tur === 'new_follower' || b.tur === 'invite_joined') && b.aktorKullanici ? `@${b.aktorKullanici}` : '', kisa(b.zaman)].filter(Boolean).join(' · ');
+          const alt = [b.gonderiOzeti && b.tur !== 'announcement' ? `“${b.gonderiOzeti}”` : (b.tur === 'new_follower' || b.tur === 'invite_joined') && b.aktorKullanici ? `@${b.aktorKullanici}` : '', kisa(b.zaman)].filter(Boolean).join(' · ');
           return (
             <Pressable onPress={() => ac(b)} onLongPress={() => setSilinecek(b)} accessibilityRole="button" accessibilityLabel={`${b.metin ?? ''}. ${b.zaman}`} style={({ pressed }) => [styles.satir, pressed && { opacity: 0.7 }]}>
               <Pressable onPress={() => (b.aktorId && !SISTEM_TURLERI.includes(b.tur) ? profileGit(b.aktorId) : ac(b))} accessibilityRole="button" accessibilityLabel={`${b.aktorAd}`}>
-                {b.tur === 'announcement' ? (
+                {b.tur === 'announcement' && b.postId ? (
+                  <Avatar name="Roteri" size={44} resmi />
+                ) : b.tur === 'announcement' ? (
                   <View style={[styles.sistem, { backgroundColor: `${c.primary}1F` }]}>
                     <Ikon ad="korna" dolu boyut={22} renk={c.primary} />
                   </View>

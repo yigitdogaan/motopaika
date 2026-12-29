@@ -220,7 +220,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
   const yerYazi = g.konum && g.konum !== 'Konum belirtilmedi' ? g.konum : '';
   const yerSatiri = (g.kategori === 'uyari' || bulusma) && !!yerYazi;
   const fotolar = g.fotoUrlleri?.length ? g.fotoUrlleri : g.fotoUrl ? [g.fotoUrl] : [];
-  const meta = [g.motor, kisaZaman(g.zaman)].filter(Boolean).join(' · ');
+  const meta = [g.resmi ? 'Resmî gönderi' : g.motor, kisaZaman(g.zaman)].filter(Boolean).join(' · ');
 
   // Tek vurgulu düğme: Ben de geliyorum / Artçı ol / Artçı al; durumuna göre yumuşar.
   const kapali = pasif || eslesmis || istek === 'declined';
@@ -258,10 +258,10 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
       accessible={!detay}
       accessibilityRole={detay ? undefined : 'button'}
       accessibilityLabel={detay ? undefined : `${g.yazar}, ${e.yazi}: ${g.metin}. Gönderiyi aç`}
-      style={({ pressed }) => [styles.kart, { backgroundColor: c.kart }, pressed && !detay && { opacity: 0.92 }]}>
+      style={({ pressed }) => [styles.kart, { backgroundColor: c.kart }, g.resmi && styles.resmi, pressed && !detay && { opacity: 0.92 }]}>
       <View style={styles.ust}>
         <Pressable onPress={profileGit} disabled={!g.yazarId || g.anonim} accessibilityRole="button" accessibilityLabel={`${g.yazar} profili`}>
-          <AvatarRozetli name={g.yazar} uri={g.avatarUrl} size={40} anonim={g.anonim} kullaniciId={g.yazarId} />
+          <AvatarRozetli name={g.yazar} uri={g.avatarUrl} size={40} anonim={g.anonim} resmi={g.resmi} kullaniciId={g.yazarId} />
         </Pressable>
         <Pressable onPress={profileGit} disabled={!g.yazarId || g.anonim} style={styles.kimlik}>
           <View style={styles.adSatir}>
@@ -269,6 +269,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
               {g.yazar}
             </Text>
             {/* Anonim gönderide etiket hiç çizilmez: küçük bir grubun üyesi tanınabilir. */}
+            {g.resmi ? <Ikon ad="resmi" boyut={16} renk={c.primary} /> : null}
             {!g.anonim ? <KisiGrupEtiketi kullaniciId={g.yazarId} /> : null}
           </View>
           {meta ? (
@@ -280,7 +281,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
         <KategoriEtiketi g={g} pasif={pasif} />
       </View>
 
-      <ZenginMetin metin={g.metin} style={[styles.metin, { color: c.text }]} etiketsiz={g.anonim} />
+      <ZenginMetin metin={g.metin} style={[styles.metin, { color: c.text }]} etiketsiz={g.anonim || g.resmi} />
       {g.duzenlendi ? <Text style={styles.duzenlendi}>Düzenlendi</Text> : null}
 
       {g.videoSureMs ? (
@@ -289,7 +290,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
         </View>
       ) : fotolar.length ? (
         <View style={{ marginTop: 11 }}>
-          <FotoGalerisi adresler={fotolar} yukseklik={190} sahip={g.anonim ? undefined : { ad: g.yazar, avatarUrl: g.avatarUrl, alt: meta }} />
+          <FotoGalerisi adresler={fotolar} yukseklik={190} sahip={g.anonim ? undefined : { ad: g.yazar, avatarUrl: g.avatarUrl, resmi: g.resmi, alt: meta }} />
         </View>
       ) : null}
 
@@ -408,6 +409,7 @@ export const GonderiKarti = memo(GonderiKartiIc);
 
 const styles = StyleSheet.create({
   kart: { borderRadius: 22, paddingTop: 15, paddingHorizontal: 16, paddingBottom: 9 },
+  resmi: { borderWidth: 1, borderColor: 'rgba(255,184,0,0.55)' },
   ust: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   kimlik: { flex: 1, minWidth: 0 },
   adSatir: { flexDirection: 'row', alignItems: 'center', gap: 6 },

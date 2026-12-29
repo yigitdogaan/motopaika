@@ -10,7 +10,7 @@ import { YakinlastirilabilirFoto } from '@/components/yakinlastirilabilir-foto';
 import { Avatar } from '@/components/ui/avatar';
 import { useTheme } from '@/theme';
 
-export type FotoSahibi = { ad: string; avatarUrl?: string; alt?: string };
+export type FotoSahibi = { ad: string; resmi?: boolean; avatarUrl?: string; alt?: string };
 
 /** Gönderi fotoğrafları: tek fotoğrafta düz görsel, birden fazlada kaydırmalı galeri ve sayaç. Dokununca tam ekran açılır. */
 export function FotoGalerisi({ adresler, yukseklik = 150, sahip }: { adresler: string[]; yukseklik?: number; sahip?: FotoSahibi }) {
@@ -129,7 +129,7 @@ export function FotoGoruntuleyici({ adresler, baslangic, sahip, onKapat }: { adr
         <View style={[styles.tamAlt, { paddingBottom: insets.bottom + 18 }]}>
           {sahip ? (
             <View style={styles.sahip}>
-              <Avatar name={sahip.ad} uri={sahip.avatarUrl} size={34} />
+              <Avatar name={sahip.ad} uri={sahip.avatarUrl} size={34} resmi={sahip.resmi} />
               <View>
                 <Text style={styles.sahipAd}>{sahip.ad}</Text>
                 {sahip.alt ? <Text style={styles.sahipAlt}>{sahip.alt}</Text> : null}

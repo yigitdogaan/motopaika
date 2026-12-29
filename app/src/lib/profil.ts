@@ -65,8 +65,8 @@ export async function sehirleriGetir(): Promise<{ id: number; ad: string }[]> {
 export async function avatarYukle(uid: string, uri: string): Promise<string | null> {
   if (!supabase) return null;
   try {
-    // Tam ekranda yakınlaştırılabildiği için 1080 piksel saklanır (liste avatarları küçük çizilir).
-    const buf = await (await fetch(await gorselKucult(uri, 1080))).arrayBuffer();
+    // Avatar en çok indirilen görseldir ve listelerde küçük çizilir; 640 piksel tam ekranda da yeterlidir.
+    const buf = await (await fetch(await gorselKucult(uri, 640))).arrayBuffer();
     const yol = `${uid}/${Date.now()}.jpg`;
     const { error } = await supabase.storage.from('avatars').upload(yol, buf, { contentType: 'image/jpeg' });
     return error ? null : yol;
@@ -107,8 +107,16 @@ export async function motorlariGetir(id: string): Promise<GarajMotor[]> {
   return motorlar;
 }
 
-/** HEAD ile dosya boyutuna bakar; ağ hatasında fotoğrafı saklı tutar. */
+/** Yükleme sırasında boyut denetimi 6 Kasım 2026'da geldi; dosya adındaki zamana göre sonrakiler yeniden sorulmaz. */
+const YUKLEME_DENETIMI = Date.UTC(2026, 10, 10);
+export function fotoDenetimiGerekli(url: string): boolean {
+  const an = Number(/\/(\d{13})-[^/]*$/.exec(url)?.[1]);
+  return !(an >= YUKLEME_DENETIMI);
+}
+
+/** HEAD ile dosya boyutuna bakar; ağ hatasında fotoğrafı saklı tutar. Yalnız eski dosyalarda ağa gider. */
 async function fotoSaglamMi(url: string): Promise<boolean> {
+  if (!fotoDenetimiGerekli(url)) return true;
   try {
     const kontrol = new AbortController();
     const zamanAsimi = setTimeout(() => kontrol.abort(), 4000);

@@ -17,7 +17,9 @@ export type OlayAdi =
   | 'davet_paylasildi'
   | 'davet_kabul'
   | 'surus_gorseli_paylasildi'
-  | 'puan_istendi';
+  | 'puan_istendi'
+  /** Akışın üstündeki yaklaşan sürüş şeridine dokunma (sunucu izin listesinde yoksa sayılmaz). */
+  | 'serit_dokunus';
 
 const son: Partial<Record<OlayAdi, number>> = {};
 

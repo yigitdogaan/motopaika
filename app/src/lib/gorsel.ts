@@ -31,8 +31,16 @@ function boyut(uri: string): Promise<{ w: number; h: number } | null> {
   return new Promise((coz) => Image.getSize(uri, (w, h) => coz({ w, h }), () => coz(null)));
 }
 
+/**
+ * Özel depodaki dosyanın adresi her açılışta yeniden imzalanır. Telefon aynı fotoğrafı yeniden indirmesin diye
+ * önbellek anahtarı imzasız adres olur. Tek seferlik fotoğrafta kullanılmaz (o hiç saklanmaz).
+ */
+export function medyaKaynagi(uri: string): { uri: string; cacheKey?: string } {
+  return uri.includes('/object/sign/') ? { uri, cacheKey: uri.split('?')[0] } : { uri };
+}
+
 /** Uzun kenarı `maks` pikselden büyükse küçültür (JPEG, %80). Küçültülemezse özgün adresi döner. */
-export async function gorselKucult(uri: string, maks = 1600): Promise<string> {
+export async function gorselKucult(uri: string, maks = 1280): Promise<string> {
   try {
     const m = yukle();
     if (!m) return uri;

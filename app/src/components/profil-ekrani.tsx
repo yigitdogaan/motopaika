@@ -141,23 +141,26 @@ export function ProfilEkrani({ id, sekmede = false }: { id: string; /** Alt men�
   const yukle = useCallback(async () => {
     setYuklemeHatasi(null);
     try {
+      // Bölümler birbirini beklemez: hepsi aynı anda istenir, gelen hemen çizilir.
+      const listeler = Promise.all([
+        motorlariGetir(id).then(setMotorlar).catch(() => {}),
+        gonderileriGetir(id, benim).then(setGonderiler).catch(() => {}),
+      ]).then(() => setListelerHazir(true));
+      const takipBilgisi = takipOzeti(id).catch(() => null);
+      surusOzeti(id).then(setOzet).catch(() => {});
+      gruplarim(id).then((gr) => gr && setGruplari(gr)).catch(() => {});
       const p = await profilGetir(id);
       if (!p) return setBulunamadi(true);
       setBulunamadi(false);
       setProfil(p);
-      const [m, g] = await Promise.all([motorlariGetir(id).catch(() => null), gonderileriGetir(id, benim).catch(() => null)]);
-      if (m) setMotorlar(m);
-      if (g) setGonderiler(g);
-      setListelerHazir(true);
-      const t = await takipOzeti(id).catch(() => null);
+      const t = await takipBilgisi;
       if (t) {
         setTakipci(t.takipci);
         setTakip(t.takip);
         setTakipEdiyor(t.takipEdiyor);
         setKarsilikli(t.karsilikli);
       }
-      surusOzeti(id).then(setOzet).catch(() => {});
-      gruplarim(id).then((gr) => gr && setGruplari(gr)).catch(() => {});
+      await listeler;
       if (kullanici && !benim) setEngelli(await engelliMi(kullanici.id, id).catch(() => false));
     } catch (e) {
       setYuklemeHatasi(e instanceof Error ? e.message : 'Bağlantı kurulamadı.');

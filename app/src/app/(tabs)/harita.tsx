@@ -15,6 +15,7 @@ import { demoBulusmalar } from '@/demo/harita';
 import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { olay } from '@/lib/analitik';
 import { useBildirim } from '@/lib/bildirim';
+import { ETIKET_DELTA, kumele, pinBoyu, type Kume as PinKumesi } from '@/lib/harita-kume';
 import { anlikKoordinat } from '@/lib/konum';
 import { odaIdBul } from '@/lib/sohbet';
 import { supabase } from '@/lib/supabase';
@@ -47,7 +48,7 @@ const KOYU_STIL = [
 
 type Tur = 'surus' | 'yolcu' | 'uyari';
 type Pin = { id: string; tur: Tur; enlem: number; boylam: number; g?: AkisGonderisi; demoAd?: string; demoYer?: string; demoZaman?: string };
-type Kume = { id: string; enlem: number; boylam: number; pinler: Pin[] };
+type Kume = PinKumesi<Pin>;
 
 const RENK: Record<Tur, string> = { surus: kategoriRenkleri.surus, yolcu: kategoriRenkleri.yolcu, uyari: kategoriRenkleri.uyari };
 const FILTRELER: { id: Tur | 'hepsi'; ad: string }[] = [
@@ -58,45 +59,37 @@ const FILTRELER: { id: Tur | 'hepsi'; ad: string }[] = [
 ];
 const BALON_EN = 236;
 
-/** Pin içi: tür rengi, içinde simgesi; seçiliyken büyür ve beyaz halka alır. */
-function PinGorunumu({ p, secili }: { p: Pin; secili: boolean }) {
+/** Pin içi: tür rengi, içinde simgesi; seçiliyken büyür ve beyaz halka alır. Birleşmiş pinlerde köşede sayı durur. */
+function PinGorunumu({ p, secili, boy: temel, sayi }: { p: Pin; secili: boolean; /** Yakınlığa göre pin çapı. */ boy: number; sayi?: number }) {
   const renk = RENK[p.tur];
-  const boy = secili ? 52 : 44;
+  const boy = secili ? 52 : temel;
+  const pay = boy >= 44 ? 22 : 10;
   const uyari = p.tur === 'uyari' ? uyariBilgisi(p.g?.uyariTuru) : undefined;
   return (
-    <View style={[styles.hale, { width: boy + 22, height: boy + 22, borderRadius: (boy + 22) / 2, backgroundColor: `${renk}2E` }]}>
+    <View style={[styles.hale, { width: boy + pay, height: boy + pay, borderRadius: (boy + pay) / 2, backgroundColor: `${renk}2E` }]}>
       <View style={[styles.pin, { width: boy, height: boy, borderRadius: boy / 2, backgroundColor: renk, borderColor: secili ? '#FFFFFF' : 'rgba(0,0,0,0.35)', borderWidth: secili ? 3 : 2 }]}>
         {p.tur === 'yolcu' ? (
-          <YolcuIsareti tur={p.g?.yolcuTuru === 'ol' ? 'ol' : 'al'} boyut={secili ? 24 : 21} renk="#0E1A14" />
+          <YolcuIsareti tur={p.g?.yolcuTuru === 'ol' ? 'ol' : 'al'} boyut={Math.round(boy * 0.47)} renk="#0E1A14" />
         ) : p.tur === 'uyari' ? (
-          <Ikon ad={uyari?.ikon ?? 'uyari'} boyut={secili ? 22 : 19} renk="#FFFFFF" />
+          <Ikon ad={uyari?.ikon ?? 'uyari'} boyut={Math.round(boy * 0.43)} renk="#FFFFFF" />
         ) : (
-          <Ikon ad="motor" boyut={secili ? 25 : 22} renk="#111111" />
+          <Ikon ad="motor" boyut={Math.round(boy * 0.5)} renk="#111111" />
         )}
       </View>
+      {sayi ? (
+        <View style={styles.sayi}>
+          <Text style={styles.sayiYazi}>{sayi}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-/** Yakın pinleri ekran mesafesine göre kümeler (uzaklaştırınca üst üste binmesin). Seçili pin hep tek kalır. */
-function kumele(pinler: Pin[], bolge: Region, en: number, boy: number, seciliId: string | null): Kume[] {
-  const pxLng = en / bolge.longitudeDelta;
-  const pxLat = boy / bolge.latitudeDelta;
-  const kumeler: Kume[] = [];
-  for (const p of pinler) {
-    if (p.id === seciliId || bolge.longitudeDelta < 0.05) {
-      kumeler.push({ id: p.id, enlem: p.enlem, boylam: p.boylam, pinler: [p] });
-      continue;
-    }
-    const k = kumeler.find((x) => x.pinler[0].id !== seciliId && Math.abs((x.boylam - p.boylam) * pxLng) < 46 && Math.abs((x.enlem - p.enlem) * pxLat) < 46);
-    if (k) {
-      k.pinler.push(p);
-      k.enlem = k.pinler.reduce((t, x) => t + x.enlem, 0) / k.pinler.length;
-      k.boylam = k.pinler.reduce((t, x) => t + x.boylam, 0) / k.pinler.length;
-      k.id = `k:${k.pinler.map((x) => x.id).join(',')}`;
-    } else kumeler.push({ id: p.id, enlem: p.enlem, boylam: p.boylam, pinler: [p] });
-  }
-  return kumeler;
+/** Birleşmiş pinleri temsil eden pin: en çok bulunan tür (eşitlikte sürüş, artçı, uyarı sırasıyla). */
+function temsilci(pinler: Pin[]): Pin {
+  const say = (t: Tur) => pinler.filter((p) => p.tur === t).length;
+  const tur = (['surus', 'yolcu', 'uyari'] as const).reduce((en, t) => (say(t) > say(en) ? t : en));
+  return pinler.find((p) => p.tur === tur)!;
 }
 
 /** Harita: ekranın tamamı harita; üstte tür çipleri, sağda zil; pine dokununca yanında küçük balon. */
@@ -159,6 +152,7 @@ export default function Harita() {
   const adet = (tr: Tur) => tumPinler.filter((p) => p.tur === tr).length;
   const pinler = useMemo(() => (filtre === 'hepsi' ? tumPinler : tumPinler.filter((p) => p.tur === filtre)), [tumPinler, filtre]);
   const kumeler = useMemo(() => kumele(pinler, bolge, en, boy, seciliId), [pinler, bolge, en, boy, seciliId]);
+  const pinCapi = pinBoyu(bolge.longitudeDelta);
   const secili = pinler.find((p) => p.id === seciliId);
 
   // Balonun yeri: seçili pinin ekrandaki noktası (harita kaydıkça yeniden hesaplanır).
@@ -284,12 +278,8 @@ export default function Harita() {
           {kumeler.map((k) => {
             if (k.pinler.length > 1) {
               return (
-                <Marker key={k.id} coordinate={{ latitude: k.enlem, longitude: k.boylam }} anchor={{ x: 0.5, y: 0.5 }} onPress={(e) => { e?.stopPropagation?.(); kumeyeGir(k); }} accessibilityLabel={`${k.pinler.length} pin, yakınlaştır`}>
-                  <View style={[styles.hale, { width: 70, height: 70, borderRadius: 35, backgroundColor: 'rgba(0,0,0,0.35)' }]}>
-                    <View style={[styles.kume, { borderColor: c.primary }]}>
-                      <Text style={[styles.kumeYazi, { color: c.primary }]}>{k.pinler.length}</Text>
-                    </View>
-                  </View>
+                <Marker key={`${k.id}:${pinCapi}`} coordinate={{ latitude: k.enlem, longitude: k.boylam }} anchor={{ x: 0.5, y: 0.5 }} zIndex={2} onPress={(e) => { e?.stopPropagation?.(); kumeyeGir(k); }} accessibilityLabel={`${k.pinler.length} pin, yakınlaştır`}>
+                  <PinGorunumu p={temsilci(k.pinler)} secili={false} boy={pinCapi} sayi={k.pinler.length} />
                 </Marker>
               );
             }
@@ -297,8 +287,8 @@ export default function Harita() {
             const aktif = p.id === seciliId;
             return (
               <Marker
-                key={`${p.id}:${aktif ? 1 : 0}`}
-                coordinate={{ latitude: p.enlem, longitude: p.boylam }}
+                key={`${p.id}:${aktif ? 1 : 0}:${pinCapi}`}
+                coordinate={{ latitude: k.enlem, longitude: k.boylam }}
                 onPress={(e) => {
                   e?.stopPropagation?.();
                   pinSec(p);
@@ -306,13 +296,13 @@ export default function Harita() {
                 anchor={{ x: 0.5, y: 0.5 }}
                 zIndex={aktif ? 10 : 1}
                 accessibilityLabel={p.tur === 'uyari' ? `Yol uyarısı: ${uyariBilgisi(p.g?.uyariTuru)?.ad ?? ''}` : p.tur === 'yolcu' ? 'Artçı ilanı' : `Sürüş: ${p.g?.metin ?? p.demoAd ?? ''}`}>
-                <PinGorunumu p={p} secili={aktif} />
+                <PinGorunumu p={p} secili={aktif} boy={pinCapi} />
               </Marker>
             );
           })}
-          {/* Planlı sürüş ve artçı ilanlarının saati pinin sağında küçük bir etikette (dokunulmaz). */}
-          {kumeler
-            .filter((k) => k.pinler.length === 1 && k.pinler[0].id !== seciliId && k.pinler[0].tur !== 'uyari' && !!k.pinler[0].g?.baslangic)
+          {/* Planlı sürüş ve artçı ilanlarının saati, yakından bakınca pinin sağında küçük bir etikette (dokunulmaz). */}
+          {(bolge.longitudeDelta <= ETIKET_DELTA ? kumeler : [])
+            .filter((k) => k.pinler.length === 1 && !k.etiketsiz && k.pinler[0].id !== seciliId && k.pinler[0].tur !== 'uyari' && !!k.pinler[0].g?.baslangic)
             .map((k) => (
               <Marker
                 key={`z:${k.id}`}
@@ -536,8 +526,8 @@ const styles = StyleSheet.create({
   ekran: { flex: 1 },
   hale: { alignItems: 'center', justifyContent: 'center' },
   pin: { alignItems: 'center', justifyContent: 'center' },
-  kume: { width: 50, height: 50, borderRadius: 25, borderWidth: 3, backgroundColor: '#1C1C1C', alignItems: 'center', justifyContent: 'center' },
-  kumeYazi: { fontSize: 17, fontWeight: '800' },
+  sayi: { position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#121212', borderWidth: 1.5, borderColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center' },
+  sayiYazi: { color: '#F5F5F5', fontSize: 10.5, fontWeight: '800', lineHeight: 13 },
   saatKap: { paddingLeft: 34 },
   saat: { backgroundColor: 'rgba(18,18,18,0.9)', borderWidth: 1, borderColor: '#2E2E2E', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   saatYazi: { color: '#F5F5F5', fontSize: 12, fontWeight: '700' },

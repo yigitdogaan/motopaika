@@ -16,6 +16,7 @@ import { Ikon, type IkonAdi } from '@/components/ikon';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { SelamVerenler } from '@/components/selam-verenler';
 import { SikayetSayfasi } from '@/components/sikayet-sayfasi';
+import { SecimOnizleme } from '@/components/secim-onizleme';
 import { Avatar } from '@/components/ui/avatar';
 import { Dugme } from '@/components/yol-ui';
 import { ZaferIsareti } from '@/components/zafer-isareti';
@@ -119,6 +120,7 @@ export default function GonderiDetay() {
         },
       });
     }
+    if (!benimYorum(y) && y.kullanici) satirlar.push({ ikon: 'yanitla', ad: 'Yanıtla', onPress: () => yanitla(y) });
     if (!benimYorum(y) && y.yazarId) {
       satirlar.push({
         ikon: 'bayrak',
@@ -339,7 +341,12 @@ export default function GonderiDetay() {
         </View>
       ) : null}
       {g ? <GonderiMenusu g={g} detay istek={istekler[g.id]} gorunur={menuAcik} onKapat={() => setMenuAcik(false)} /> : null}
-      <EylemMenusu gorunur={!!seciliYorum} onKapat={() => setSeciliYorum(null)} baslik="Yorum" satirlar={seciliYorum ? yorumEylemleri(seciliYorum) : []} />
+      <EylemMenusu
+        gorunur={!!seciliYorum}
+        onKapat={() => setSeciliYorum(null)}
+        onizleme={seciliYorum ? <SecimOnizleme ad={seciliYorum.yazar} avatarUrl={seciliYorum.avatarUrl} metin={seciliYorum.metin || 'Fotoğraf'} /> : null}
+        satirlar={seciliYorum ? yorumEylemleri(seciliYorum) : []}
+      />
       <OnayKutusu
         gorunur={!!silinecek}
         ikon="sil"
@@ -489,8 +496,8 @@ function UyariKarti({ g }: { g: AkisGonderisi }) {
         </View>
         <Text style={[styles.uyariZaman, { color: c.textMuted }]}>{kisaZaman(g.zaman)}{g.duzenlendi ? ' · düzenlendi' : ''}</Text>
       </View>
-      {baslikVar ? <ZenginMetin metin={ilk} etiketsiz={g.anonim} style={[styles.uyariBaslik, { color: c.text }]} /> : null}
-      {aciklama ? <ZenginMetin metin={aciklama} etiketsiz={g.anonim} style={[baslikVar ? styles.uyariAciklama : styles.uyariMetin, { color: baslikVar ? '#BDBDBD' : c.text }]} /> : null}
+      {baslikVar ? <ZenginMetin metin={ilk} etiketsiz={g.anonim || g.resmi} style={[styles.uyariBaslik, { color: c.text }]} /> : null}
+      {aciklama ? <ZenginMetin metin={aciklama} etiketsiz={g.anonim || g.resmi} style={[baslikVar ? styles.uyariAciklama : styles.uyariMetin, { color: baslikVar ? '#BDBDBD' : c.text }]} /> : null}
 
       {konumVar ? (
         <Pressable onPress={haritayaGit} disabled={pasif} accessibilityRole="button" accessibilityLabel="Haritada göster" style={styles.harita}>
@@ -567,7 +574,7 @@ function UyariKarti({ g }: { g: AkisGonderisi }) {
           onPress={() => g.yazarId && !g.anonim && router.push({ pathname: '/profil/[id]', params: { id: g.yazarId } } as unknown as Href)}
           disabled={!g.yazarId || g.anonim}
           style={styles.bildiren}>
-          <Avatar name={g.yazar} uri={g.avatarUrl} size={28} anonim={g.anonim} />
+          <Avatar name={g.yazar} uri={g.avatarUrl} size={28} anonim={g.anonim} resmi={g.resmi} />
           <Text style={[styles.bildirenYazi, { color: c.textMuted }]} numberOfLines={1}>
             <Text style={{ color: c.text, fontWeight: '700' }}>{g.yazar}</Text>  bildirdi
           </Text>

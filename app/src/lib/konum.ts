@@ -2,6 +2,18 @@ import * as Location from 'expo-location';
 
 export type Konum = { lat: number; lng: number; yer: string; sehir?: string };
 
+type Adres = Partial<Record<'district' | 'subregion' | 'city' | 'region' | 'name', string | null>>;
+
+/**
+ * Adresten "İlçe, Şehir" yazar. Türkiye'de `subregion` ilçe, `region` il, `district` mahalledir; `city` telefona göre
+ * ilçe ya da il olabilir. Mahalle yalnız ilçe de il de bilinmiyorsa yazılır.
+ */
+export function yerAdiYaz(a: Adres): string {
+  const il = a.region || a.city || a.subregion || '';
+  const ilce = [a.subregion, a.city].find((x) => x && x !== il) ?? '';
+  return [ilce, il].filter(Boolean).join(', ') || a.district || a.name || '';
+}
+
 /** Koordinatın "İlçe, Şehir" adını bulur; bulunamazsa koordinatı yazar. */
 export async function konumBilgisi(lat: number, lng: number): Promise<Konum> {
   let yer = '';
@@ -9,8 +21,7 @@ export async function konumBilgisi(lat: number, lng: number): Promise<Konum> {
   try {
     const [a] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
     sehir = a?.region ?? a?.city ?? a?.subregion ?? undefined;
-    const ilce = a?.district ?? a?.subregion ?? a?.city ?? a?.name ?? undefined;
-    yer = [ilce, sehir].filter((x, i, d) => x && d.indexOf(x) === i).join(', ');
+    if (a) yer = yerAdiYaz(a);
   } catch {}
   return { lat, lng, yer: yer || `${lat.toFixed(3)}, ${lng.toFixed(3)}`, sehir };
 }

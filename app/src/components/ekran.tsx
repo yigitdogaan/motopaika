@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { useTheme } from '@/theme';
+
+export { AltSayfa, EylemMenusu, MenuListesi } from '@/components/alt-sayfa';
 
 /**
  * Ekran başlığı (yeni tasarım).
@@ -143,124 +145,6 @@ export function Bolum({ baslik, sag, rozet, style }: { baslik: string; sag?: Rea
   );
 }
 
-/**
- * Alttan açılan sayfa: arka plan kararır, üstte tutamaç, başlık ve sağda isteğe bağlı eylem; en altta tek ana düğme.
- * Selam verenler, filtre, şikâyet, ⋯ menüleri, tarih-saat seçimi hep bu kalıpla açılır.
- */
-export function AltSayfa({
-  gorunur,
-  onKapat,
-  baslik,
-  sag,
-  altBilgi,
-  children,
-  kaydir = true,
-  kapatSimgesi = false,
-}: {
-  gorunur: boolean;
-  onKapat: () => void;
-  baslik?: ReactNode;
-  sag?: ReactNode;
-  /** Sayfanın en altındaki sabit alan (ana düğme). */
-  altBilgi?: ReactNode;
-  children: ReactNode;
-  kaydir?: boolean;
-  /** Başlığın sağında ✕ gösterir (sag yoksa). */
-  kapatSimgesi?: boolean;
-}) {
-  const c = useTheme();
-  const insets = useSafeAreaInsets();
-  const sagIcerik = sag ?? (kapatSimgesi ? (
-    <Pressable onPress={onKapat} hitSlop={10} accessibilityRole="button" accessibilityLabel="Kapat">
-      <Ikon ad="kapat" boyut={20} renk={c.textMuted} />
-    </Pressable>
-  ) : null);
-  return (
-    <Modal visible={gorunur} transparent animationType="slide" onRequestClose={onKapat} statusBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={styles.perde}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onKapat} accessibilityRole="button" accessibilityLabel="Kapat" />
-        <View style={[styles.sayfa, { backgroundColor: c.kart, paddingBottom: Math.max(insets.bottom, 16) + 14 }]}>
-          <View style={[styles.tutamac, { backgroundColor: c.surfaceAlt }]} />
-          {baslik != null || sagIcerik ? (
-            <View style={styles.sayfaUst}>
-              {typeof baslik === 'string' ? <Text style={[styles.sayfaBaslik, { color: c.text }]}>{baslik}</Text> : baslik}
-              {sagIcerik}
-            </View>
-          ) : null}
-          {kaydir ? (
-            <ScrollView style={styles.sayfaKaydir} contentContainerStyle={{ paddingBottom: 4 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {children}
-            </ScrollView>
-          ) : (
-            children
-          )}
-          {altBilgi ? <View style={{ marginTop: 12 }}>{altBilgi}</View> : null}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-}
-
-/** Alt sayfadaki menü satırları (Profili paylaş, Şikâyet et...). Tehlikeli olanlar kırmızı. */
-export function MenuListesi({ satirlar }: { satirlar: { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[] }) {
-  const c = useTheme();
-  return (
-    <View style={[styles.menu, { backgroundColor: c.kartIc }]}>
-      {satirlar.map((s, i) => (
-        <Pressable
-          key={s.ad}
-          onPress={s.onPress}
-          accessibilityRole="button"
-          accessibilityLabel={s.ad}
-          style={({ pressed }) => [styles.menuSatir, i > 0 && { borderTopWidth: 1, borderTopColor: c.surfaceAlt }, pressed && { opacity: 0.7 }]}>
-          <Ikon ad={s.ikon} boyut={21} renk={s.tehlikeli ? c.kirmizi : c.textMuted} />
-          <Text style={[styles.menuYazi, { color: s.tehlikeli ? c.kirmizi : c.text }]}>{s.ad}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-/**
- * ⋯ menüsü: alttan açılan sade liste ve en altta “Vazgeç”. Satıra dokununca menü kapanır, eylem
- * kapanış bittikten sonra çalışır (üst üste iki pencere açılmasın).
- */
-export function EylemMenusu({
-  gorunur,
-  onKapat,
-  baslik,
-  satirlar,
-}: {
-  gorunur: boolean;
-  onKapat: () => void;
-  baslik?: string;
-  satirlar: { ikon: IkonAdi; ad: string; tehlikeli?: boolean; onPress: () => void }[];
-}) {
-  const c = useTheme();
-  return (
-    <AltSayfa
-      gorunur={gorunur}
-      onKapat={onKapat}
-      baslik={baslik}
-      kaydir={false}
-      altBilgi={
-        <Pressable onPress={onKapat} accessibilityRole="button" accessibilityLabel="Vazgeç" style={({ pressed }) => [styles.vazgec, { backgroundColor: c.surfaceAlt }, pressed && { opacity: 0.8 }]}>
-          <Text style={[styles.vazgecYazi, { color: c.text }]}>Vazgeç</Text>
-        </Pressable>
-      }>
-      <MenuListesi
-        satirlar={satirlar.map((s) => ({
-          ...s,
-          onPress: () => {
-            onKapat();
-            setTimeout(s.onPress, 380);
-          },
-        }))}
-      />
-    </AltSayfa>
-  );
-}
-
 /** Üstünde küçük etiketi olan sade form alanı (Marka, Model, Görünen ad ...). */
 export function EtiketliAlan({
   etiket,
@@ -341,20 +225,9 @@ const styles = StyleSheet.create({
   alan: { borderRadius: 14, paddingHorizontal: 15, paddingTop: 9, paddingBottom: 8 },
   alanEtiket: { fontSize: 12, fontWeight: '500' },
   alanGirdi: { fontSize: 16, paddingVertical: 2, marginTop: 1 },
-  vazgec: { height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  vazgecYazi: { fontSize: 15.5, fontWeight: '700' },
   bolum: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 8, marginHorizontal: 4 },
   bolumSol: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bolumRozet: { minWidth: 19, height: 19, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
   bolumRozetYazi: { color: '#111111', fontSize: 11, fontWeight: '800' },
   bolumYazi: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1.2 },
-  perde: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.62)' },
-  sayfa: { borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, paddingHorizontal: 16, maxHeight: '88%' },
-  tutamac: { width: 40, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: 12 },
-  sayfaUst: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  sayfaBaslik: { fontSize: 18, fontWeight: '800', flexShrink: 1 },
-  sayfaKaydir: { flexGrow: 0 },
-  menu: { borderRadius: 16, overflow: 'hidden', marginTop: 6 },
-  menuSatir: { flexDirection: 'row', alignItems: 'center', gap: 13, height: 54, paddingHorizontal: 16 },
-  menuYazi: { fontSize: 15.5, fontWeight: '600' },
 });

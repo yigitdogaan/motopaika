@@ -157,13 +157,14 @@ export function AramaKutusu({ deger, degis, yer }: { deger: string; degis: (v: s
   );
 }
 
-export function Istatistik({ etiket, deger, simdi, once, ipucu }: { etiket: string; deger: number | string; simdi?: number; once?: number; ipucu?: string }) {
+export function Istatistik({ etiket, deger, simdi, once, ipucu, not, canli }: { etiket: string; deger: number | string; simdi?: number; once?: number; ipucu?: string; /** Sayının altındaki küçük açıklama. */ not?: string; /** Etiketin başında yeşil nokta. */ canli?: boolean }) {
   const d = simdi !== undefined && once !== undefined ? DEGISIM(simdi, once) : null;
   return (
     <div className="kart istatistik" title={ipucu}>
-      <span className="etiket">{etiket}</span>
+      <span className="etiket">{canli && <i className="canli-nokta" />}{etiket}</span>
       <span className="deger">{typeof deger === 'number' ? deger.toLocaleString('tr-TR') : deger}</span>
       {d !== null && <span className={'degisim ' + (d >= 0 ? 'art' : 'azal')}>{d >= 0 ? '▲' : '▼'} %{Math.abs(d)} <span className="muted" style={{ fontWeight: 400 }}>önceki 7 güne göre</span></span>}
+      {not && <span className="muted sm">{not}</span>}
     </div>
   );
 }

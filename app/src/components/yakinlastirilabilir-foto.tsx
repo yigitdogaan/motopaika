@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { medyaKaynagi } from '@/lib/gorsel';
 
 const EN_AZ = 1;
 const EN_COK = 4;
@@ -188,7 +189,7 @@ export function YakinlastirilabilirFoto({
     <GestureDetector gesture={hepsi}>
       <View style={{ width: en, height: boy, overflow: 'hidden' }} accessible accessibilityRole="image" accessibilityLabel={erisimEtiketi ?? 'Fotoğraf'} accessibilityHint="İki parmakla ya da çift dokunarak yakınlaştırabilirsin">
         <Animated.View style={[StyleSheet.absoluteFill, stil]}>
-          <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" transition={120} />
+          <Image source={medyaKaynagi(uri)} style={StyleSheet.absoluteFill} contentFit="contain" transition={120} />
         </Animated.View>
       </View>
     </GestureDetector>

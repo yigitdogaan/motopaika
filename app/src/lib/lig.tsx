@@ -89,7 +89,7 @@ export function LigSaglayici({ children }: { children: ReactNode }) {
     yenile();
     const aralik = setInterval(yenile, 5 * 60_000);
     const abone = AppState.addEventListener('change', (d) => {
-      if (d === 'active' && Date.now() - son.current > 60_000) yenile();
+      if (d === 'active' && Date.now() - son.current > 5 * 60_000) yenile();
     });
     return () => {
       clearInterval(aralik);

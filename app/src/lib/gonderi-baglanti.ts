@@ -16,9 +16,9 @@ export const gonderiBaglantisi = (id: string) => `${SITE}/p/${id}`;
 export const gonderiKimligi = (ham: string | null | undefined): string | null => (ham && KIMLIK.test(ham) ? ham.toLowerCase() : null);
 
 /** Paylaşılan metin: gönderinin başı ve bağlantısı. Anonim gönderide de yalnız metin gider; kimin yazdığı yazılmaz. */
-export function gonderiPaylasimMetni(g: { id: string; metin: string; yazar: string; anonim: boolean }): string {
+export function gonderiPaylasimMetni(g: { id: string; metin: string; yazar: string; anonim: boolean; resmi?: boolean }): string {
   const ozet = g.metin.length > 160 ? `${g.metin.slice(0, 159).trimEnd()}…` : g.metin;
-  return `Roteri’de ${g.anonim ? 'bir sürücü' : g.yazar}: ${ozet}\n${gonderiBaglantisi(g.id)}`;
+  return `${g.resmi ? 'Roteri' : `Roteri’de ${g.anonim ? 'bir sürücü' : g.yazar}`}: ${ozet}\n${gonderiBaglantisi(g.id)}`;
 }
 
 export async function bekleyenGonderiKaydet(id: string): Promise<void> {

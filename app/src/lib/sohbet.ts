@@ -125,6 +125,26 @@ async function donusturHepsi(satirlar: MesajSatir[]): Promise<Mesaj[]> {
   return acilanlariIsaretle(await yanitlariEkle(satirlar.map((m) => donustur(m, adresler))));
 }
 
+type OdaDinleyici = (idler: string[]) => void;
+let odaKimlikleri: string[] = [];
+const odaDinleyiciler = new Set<OdaDinleyici>();
+function odaKimlikleriniDuyur(idler: string[]) {
+  odaKimlikleri = idler;
+  odaDinleyiciler.forEach((d) => d(idler));
+}
+/** Üyesi olunan sohbetler (en yeni önce) her yüklendiğinde haber verir; elde liste varsa hemen çağırır. */
+export function odaKimlikleriniDinle(d: OdaDinleyici): () => void {
+  odaDinleyiciler.add(d);
+  if (odaKimlikleri.length) d(odaKimlikleri);
+  return () => {
+    odaDinleyiciler.delete(d);
+  };
+}
+/** Çıkışta önceki hesabın listesi kalmasın. */
+export function odaKimlikleriniUnut() {
+  odaKimlikleri = [];
+}
+
 export async function odalarim(): Promise<Oda[]> {
   if (!supabase) return [];
   const { data } = await supabase.rpc('my_rooms');
@@ -134,6 +154,7 @@ export async function odalarim(): Promise<Oda[]> {
     peer_id: string | null; peer_avatar: string | null; photo_path?: string | null; group_id?: string | null; group_tag?: string | null; muted_until?: string | null; bahsedildi?: boolean | null;
   };
   const satirlar = (data ?? []) as R[];
+  if (data) odaKimlikleriniDuyur(satirlar.map((r) => r.id));
   // Eski sunucuda my_rooms fotoğraf döndürmez; o durumda sürüş grubu fotoğrafları ayrıca okunur.
   const fotolar = new Map<string, string>();
   if (satirlar.length && !('photo_path' in satirlar[0])) {

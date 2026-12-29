@@ -15,7 +15,7 @@ export const kisalt = (s: string, n = 90) => (s.length > n ? s.slice(0, n - 1) +
 export const DEGISIM = (simdi: number, once: number) => (once === 0 ? (simdi > 0 ? 100 : 0) : Math.round(((simdi - once) / once) * 100));
 
 export const EYLEM_AD: Record<string, string> = {
-  'post.remove': 'Gönderi kaldırıldı', 'post.restore': 'Gönderi geri alındı', 'comment.delete': 'Yorum silindi',
+  'post.remove': 'Gönderi kaldırıldı', 'post.restore': 'Gönderi geri alındı', 'post.official': 'Roteri adıyla paylaşıldı', 'comment.delete': 'Yorum silindi',
   'report.dismiss': 'Şikâyet reddedildi', 'sanction.warning': 'Uyarı verildi', 'sanction.suspension': 'Hesap askıya alındı',
   'sanction.ban': 'Hesap yasaklandı', 'sanction.revoke': 'Yaptırım kaldırıldı', 'staff.set': 'Yetkili rolü atandı',
   'staff.remove': 'Yetkili kaldırıldı', 'announcement.create': 'Duyuru oluşturuldu', 'announcement.update': 'Duyuru güncellendi',

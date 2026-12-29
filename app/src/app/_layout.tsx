@@ -18,6 +18,7 @@ import { LigSaglayici } from '@/lib/lig';
 import { KarsilamaSaglayici, useKarsilama } from '@/lib/karsilama';
 import { hataTakibiBaslat, hataTakibiKullanici, hataTakibiSarmala } from '@/lib/hata-takibi';
 import { pushDinleyicileriKur, pushKaydet } from '@/lib/push';
+import { useNabiz } from '@/lib/nabiz';
 import { OturumSaglayici, useOturum } from '@/lib/oturum';
 import { TemaSaglayici, useTema } from '@/theme';
 
@@ -30,6 +31,7 @@ function Rotalar() {
   useEffect(() => {
     hataTakibiKullanici(kullanici?.id ?? null);
   }, [kullanici?.id]);
+  useNabiz(kullanici?.id);
   // Yeni hesapta önce karşılama turu; izin pencereleri turun son sayfasında, açıklamayla birlikte istenir.
   useEffect(() => {
     if (kullanici && gosterilmeli === true) router.replace('/karsilama' as never);

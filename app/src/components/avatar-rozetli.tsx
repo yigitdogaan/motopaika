@@ -9,13 +9,13 @@ import { useTheme } from '@/theme';
  * Avatar ve altında lig kupası: haftalık ilk 10'daki kişinin sırası, fotoğrafın alt kenarına yarısı binen
  * küçük sarı hap olarak çizilir (adın yanı grup etiketine kaldığı için kupa buraya indi). Anonimde kupa yok.
  */
-export function AvatarRozetli({ name, uri, size = 40, anonim, kullaniciId }: { name: string; uri?: string; size?: number; anonim?: boolean; kullaniciId?: string | null }) {
+export function AvatarRozetli({ name, uri, size = 40, anonim, resmi, kullaniciId }: { name: string; uri?: string; size?: number; anonim?: boolean; resmi?: boolean; kullaniciId?: string | null }) {
   const c = useTheme();
   const sira = useLigSirasi(anonim ? null : kullaniciId);
   const kucuk = size < 36;
   return (
     <View style={{ width: size, height: size + (sira ? 7 : 0) }}>
-      <Avatar name={name} uri={uri} size={size} anonim={anonim} />
+      <Avatar name={name} uri={uri} size={size} anonim={anonim} resmi={resmi} />
       {sira ? (
         <View
           accessible

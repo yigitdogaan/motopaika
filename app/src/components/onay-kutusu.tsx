@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Ikon, type IkonAdi } from '@/components/ikon';
@@ -11,6 +12,7 @@ export function OnayKutusu({
   onayEtiketi,
   vazgecEtiketi = 'Vazgeç',
   ikon,
+  gorsel,
   tehlikeli = false,
   tekDugme = false,
   onOnay,
@@ -22,6 +24,8 @@ export function OnayKutusu({
   onayEtiketi: string;
   vazgecEtiketi?: string;
   ikon?: IkonAdi;
+  /** Simge yerine gösterilecek görsel (ör. Roteri logosu). */
+  gorsel?: ReactNode;
   tehlikeli?: boolean;
   /** Yalnız onay düğmesi (bilgi penceresi). */
   tekDugme?: boolean;
@@ -34,7 +38,7 @@ export function OnayKutusu({
     <Modal visible={gorunur} transparent animationType="fade" onRequestClose={onKapat} statusBarTranslucent>
       <Pressable style={styles.perde} onPress={onKapat}>
         <Pressable style={[styles.kutu, { backgroundColor: c.kart }]} onPress={() => {}}>
-          {ikon ? (
+          {gorsel ? <View style={{ marginBottom: 12 }}>{gorsel}</View> : ikon ? (
             <View style={[styles.ikon, { backgroundColor: `${vurgu}1A` }]}>
               <Ikon ad={ikon} boyut={26} renk={vurgu} />
             </View>

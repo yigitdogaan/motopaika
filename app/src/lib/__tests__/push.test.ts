@@ -14,6 +14,10 @@ describe('pushHedef', () => {
     expect(pushHedef({ tur: 'mention', postId: 'p5' })).toBe('/gonderi/p5');
     expect(pushHedef({ tur: 'new_follower', aktorId: 'u1' })).toBe('/profil/u1');
   });
+  it('Roteri gönderisinin bildirimi gönderiyi, genel duyuru bildirimler ekranını açar', () => {
+    expect(pushHedef({ tur: 'announcement', postId: 'p6' })).toBe('/gonderi/p6');
+    expect(pushHedef({ tur: 'announcement' })).toBe('/bildirimler');
+  });
   it('sürüş isteği ve yönetim bildirimleri bildirimler ekranına gider', () => {
     expect(pushHedef({ tur: 'ride_request', postId: 'p3' })).toBe('/bildirimler');
     expect(pushHedef({ tur: 'warning' })).toBe('/bildirimler');

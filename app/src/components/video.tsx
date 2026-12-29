@@ -6,6 +6,7 @@ import { ActivityIndicator, Modal, Pressable, StatusBar, StyleSheet, Text, View,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ikon } from '@/components/ikon';
+import { medyaKaynagi } from '@/lib/gorsel';
 import type { AkisGonderisi } from '@/lib/akis';
 import { sesDurdur } from '@/lib/ses';
 import { sureYazi } from '@/lib/sohbet';
@@ -23,7 +24,7 @@ export function VideoKapagi({ kapak, sureMs, doldu, bekliyor, style, kucuk, onPr
       accessibilityState={{ disabled: !!doldu }}
       accessibilityLabel={doldu ? 'Videonun süresi doldu' : `Videoyu oynat, ${sure}`}
       style={[styles.kap, style]}>
-      {kapak ? <Image source={{ uri: kapak }} style={[StyleSheet.absoluteFill, doldu && { opacity: 0.35 }]} contentFit="cover" transition={150} /> : null}
+      {kapak ? <Image source={medyaKaynagi(kapak)} style={[StyleSheet.absoluteFill, doldu && { opacity: 0.35 }]} contentFit="cover" transition={150} /> : null}
       {doldu ? (
         <View style={styles.doldu}>
           <Ikon ad="kumSaati" boyut={18} renk="#FFFFFF" />

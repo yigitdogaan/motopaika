@@ -16,7 +16,9 @@ import { videoYukle, type HazirVideo } from './video';
 import type { UyariTuru } from './uyari';
 import { avatarAdresi } from './profil';
 import { zamanYazi } from './zaman';
-import { istekGeriAl, istekGonder, type IstekDurumu } from './sohbet';
+import { odaSuzgecleri } from './oda-suzgeci';
+import { sohbetPushuDinle } from './push';
+import { istekGeriAl, istekGonder, odaKimlikleriniDinle, odaKimlikleriniUnut, type IstekDurumu } from './sohbet';
 import { supabase } from './supabase';
 
 /** Artçı ilanı: 'al' = motorcu yolcu arıyor, 'ol' = yolcu olmak isteyen motorcu arıyor. */
@@ -36,6 +38,8 @@ export type AkisGonderisi = Gonderi & {
   sehir?: string;
   benim?: boolean;
   yazarId?: string;
+  /** Yönetimin Roteri adıyla paylaştığı gönderi: logo, onay işareti ve ince sarı çerçeve. */
+  resmi?: boolean;
   avatarUrl?: string;
   /** Oluşturulma zamanı (ISO); sürüşün 12 saatlik ömrü için. */
   olusturma?: string;
@@ -62,7 +66,8 @@ export const FOTO_YORUM = 'Fotoğraf';
 export const MAKS_FOTO = 4;
 
 /** Akış sayfalaması: ilk yükte ve her "daha yükle"de çekilen gönderi sayısı, en çok yüklenebilecek toplam. */
-const ILK_ADET = 30;
+// İlk yük, "Sana Özel" sıralaması yaklaşık son bir günü görebilsin diye geniştir (fotoğraflar yine kaydırdıkça iner).
+const ILK_ADET = 100;
 const SAYFA_ADET = 30;
 const MAKS_ADET = 240;
 
@@ -77,6 +82,8 @@ export function pasifMi(g: { kategori: string; olusturma?: string; baslangic?: s
 
 export type YeniGonderi = {
   anonim: boolean;
+  /** Roteri adıyla paylaş ve herkese bildir (yetkiyi sunucu denetler). */
+  resmi?: boolean;
   kategori: KategoriId;
   konum: string;
   metin: string;
@@ -100,6 +107,8 @@ export type GonderiDuzeltme = { metin: string; baslangic?: string; konum?: strin
 
 type Baglam = {
   gonderiler: AkisGonderisi[];
+  /** Takip ettiklerimin kimlikleri ("Sana Özel" sıralaması için). */
+  takipler: ReadonlySet<string>;
   /** Canlı düşen ama akışta henüz gösterilmeyen gönderilerin kimlikleri (haritada hemen görünürler). */
   yeniIdler: string[];
   /** Bekleyen yeni gönderileri akışta görünür yapar. */
@@ -183,6 +192,7 @@ type Satir = {
   edited_at?: string | null;
   video_path?: string | null;
   video_sure_ms?: number | null;
+  is_official?: boolean | null;
   author_id: string | null;
   author_avatar: string | null;
 };
@@ -193,6 +203,15 @@ function fotoAdresi(yol: string | null): string | undefined {
 }
 
 const rastgeleAd = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Resmî gönderi sunucuda reddedildiyse nedenini gösterir. */
+function resmiUyarisi(hata: { message?: string }): boolean {
+  const m = hata.message ?? '';
+  if (m.includes('RESMI_SINIR')) Alert.alert('Bugünkü sınır doldu', 'Roteri adıyla günde en çok 2 gönderi paylaşılır. Yarın tekrar deneyebilirsin.');
+  else if (m.includes('RESMI_')) Alert.alert('Paylaşılamadı', 'Roteri adıyla yalnızca yönetim ekibi paylaşabilir.');
+  else return false;
+  return true;
+}
 
 /** Fotoğrafı küçültüp yükler; dosya adını, olmazsa null döner. */
 async function fotoYukle(uri: string, ad = `${rastgeleAd()}.jpg`): Promise<string | null> {
@@ -237,6 +256,7 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     videoUrl: r.video_path && supabase ? supabase.storage.from('post-videos').getPublicUrl(r.video_path).data.publicUrl : undefined,
     sehir: r.city ?? undefined,
     benim: r.is_mine,
+    resmi: !!r.is_official,
     yazarId: r.author_id ?? undefined,
     avatarUrl: avatarAdresi(r.author_avatar),
     enlem: r.lat ?? undefined,
@@ -269,11 +289,14 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const son = useRef(gonderiler);
   son.current = gonderiler;
   const uid = supabase ? kullanici?.id : undefined;
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
   const [istekler, setIstekler] = useState<Record<string, IstekDurumu>>({});
   const istekRef = useRef(istekler);
   istekRef.current = istekler;
   // Canlı olay sayaçları: ekranlar değişince listelerini yeniler.
   const [canli, setCanli] = useState({ istek: 0, mesaj: 0 });
+  const [takipler, setTakipler] = useState<ReadonlySet<string>>(() => new Set());
   const konumRef = useRef<{ lat: number; lng: number } | null>(null);
   const [konumum, setKonumum] = useState<Konum | null>(null);
   const elleRef = useRef(false);
@@ -290,13 +313,14 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const sonYenileme = useRef(0);
 
   const yenile = useCallback(async () => {
-    if (!supabase) return;
+    // Giriş yapılmadan akış okunamaz; sunucuya boşuna sorulmaz (ör. konum izni girişten önce verilince).
+    if (!supabase || !uidRef.current) return;
     sonYenileme.current = Date.now();
     try {
       const adet = adetRef.current;
       const sinir = new Date(Date.now() - SURUS_OMRU_SAAT * 3600_000).toISOString();
       const uyariSinir = new Date(Date.now() - 48 * 3600_000).toISOString();
-      const [{ data }, { data: surus }, { data: ist }, { data: uyarilar }] = await Promise.all([
+      const [{ data }, { data: surus }, { data: ist }, { data: uyarilar }, { data: takip }] = await Promise.all([
         supabase.from('feed_posts').select('*').order('created_at', { ascending: false }).limit(adet),
         // Haritadaki aktif sürüşler sayfalamadan bağımsız, her zaman gelir.
         supabase
@@ -317,7 +341,10 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
           .gte('created_at', uyariSinir)
           .order('created_at', { ascending: false })
           .limit(100),
+        supabase.from('follows').select('followed_id').eq('follower_id', uidRef.current).limit(1000),
       ]);
+      // Gönderilerden önce işlenir: ilk sıralama takip bilgisiyle yapılsın.
+      if (takip) setTakipler(new Set((takip as { followed_id: string }[]).map((t) => t.followed_id)));
       if (data) {
         const sayfa = data as Satir[];
         dahaVarRef.current = sayfa.length >= adet && adet < MAKS_ADET;
@@ -374,6 +401,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       adetRef.current = ILK_ADET;
       ekstraRef.current.clear();
       setGonderiler([]);
+      setTakipler(new Set());
       setYeniIdler([]);
       setYukleniyor(false);
       return;
@@ -485,7 +513,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     };
   }, [uid, tazeleSirala]);
 
-  // Anlık: katılma istekleri ve yeni mesajlar (RLS: yalnız ilgili satırlar gelir), silinen gönderiler.
+  // Anlık: katılma istekleri (RLS: yalnız ilgili satırlar gelir), silinen gönderiler.
   // Silme olaylarını sunucu süzemez, herkese yalnız kimlikle gelir; ilgisiz olanlar sorgu yapmadan burada elenir.
   useEffect(() => {
     const db = supabase;
@@ -510,9 +538,6 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         // Katılan sayısı ve ilanın eşleşme durumu.
         if (y.post_id && son.current.some((g) => g.id === y.post_id)) tazeleSirala(y.post_id, 700);
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, () => {
-        setCanli((o) => ({ ...o, mesaj: o.mesaj + 1 }));
-      })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'posts' }, (p) => {
         const id = (p.old as { id?: string }).id;
         if (!id) return;
@@ -534,6 +559,36 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       db.removeChannel(kanal);
     };
   }, [uid, yenile, tazeleSirala]);
+
+  // Yeni mesajlar: yalnız üyesi olunan sohbetler dinlenir. Sohbet listesi değişince (yeni grup, yeni kişi) dinleme güncellenir.
+  const [suzgecler, setSuzgecler] = useState('');
+  useEffect(() => {
+    if (!uid) {
+      odaKimlikleriniUnut();
+      setSuzgecler('');
+      return;
+    }
+    return odaKimlikleriniDinle((idler) => setSuzgecler(odaSuzgecleri(idler).join('|')));
+  }, [uid]);
+  const mesajKanalNo = useRef(0);
+  useEffect(() => {
+    const db = supabase;
+    if (!db || !uid || !suzgecler) return;
+    const kanal = db.channel(`mesajlar-${uid}-${++mesajKanalNo.current}`);
+    for (const filter of suzgecler.split('|'))
+      kanal.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter }, () => {
+        setCanli((o) => ({ ...o, mesaj: o.mesaj + 1 }));
+      });
+    kanal.subscribe();
+    return () => {
+      db.removeChannel(kanal);
+    };
+  }, [uid, suzgecler]);
+  // Listede henüz olmayan bir sohbetten gelen ilk mesaj: bildirimi düşünce liste yenilenir, dinleme de güncellenir.
+  useEffect(() => {
+    if (!uid) return;
+    return sohbetPushuDinle(() => setCanli((o) => ({ ...o, mesaj: o.mesaj + 1 })));
+  }, [uid]);
 
   const gonderiSil = useCallback(
     async (id: string) => {
@@ -602,18 +657,20 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
           has_photo: yollar.length > 0,
           photo_path: yol,
           photo_paths: yollar,
+          ...(g.resmi ? { is_official: true } : {}),
           ...(g.video && videoAdi ? { video_path: `${videoAdi}.mp4`, video_sure_ms: g.video.sureMs } : {}),
         });
         if (!yazHata) olay(g.kategori === 'surus' ? 'surus_paylasildi' : g.kategori === 'uyari' ? 'uyari_paylasildi' : 'gonderi_paylasildi', false);
-        if (yazHata && !moderasyonUyarisi(yazHata) && !hizUyarisi(yazHata) && !(await kisitUyarisi())) Alert.alert('Paylaşılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
+        if (yazHata && !resmiUyarisi(yazHata) && !moderasyonUyarisi(yazHata) && !hizUyarisi(yazHata) && !(await kisitUyarisi())) Alert.alert('Paylaşılamadı', 'İnternet bağlantını kontrol edip tekrar dene.');
         await yenile();
         return !yazHata;
       }
       const yeni: AkisGonderisi = {
         id: `y${Date.now()}`,
         anonim: g.anonim,
-        yazar: g.anonim ? 'Anonim Sürücü' : ben.ad,
-        motor: ben.motor,
+        yazar: g.resmi ? 'Roteri' : g.anonim ? 'Anonim Sürücü' : ben.ad,
+        resmi: g.resmi,
+        motor: g.resmi ? '' : ben.motor,
         konum: g.konum.trim() || 'Konum belirtilmedi',
         zaman: 'Şimdi',
         olusturma: new Date().toISOString(),
@@ -907,6 +964,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const deger = useMemo<Baglam>(
     () => ({
       gonderiler,
+      takipler,
       yeniIdler,
       yenileriGoster,
       yukleniyor,
@@ -934,7 +992,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       konumNokta,
       konumGps,
     }),
-    [gonderiler, yeniIdler, yenileriGoster, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, gonderiGetir, ekle, selamDegistir, geliyorumDegistir, yorumlariYukle, yorumlariDinle, yorumEkle, yorumDuzenle, yorumSil, istekler, canli, istekGonderFn, istekGeriAlFn, gonderiSil, gonderiDuzenle, gonderiSikayet, konumum, konumNokta, konumGps],
+    [gonderiler, takipler, yeniIdler, yenileriGoster, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, gonderiGetir, ekle, selamDegistir, geliyorumDegistir, yorumlariYukle, yorumlariDinle, yorumEkle, yorumDuzenle, yorumSil, istekler, canli, istekGonderFn, istekGeriAlFn, gonderiSil, gonderiDuzenle, gonderiSikayet, konumum, konumNokta, konumGps],
   );
   const eylemler = useMemo<Eylemler>(
     () => ({ selamDegistir, geliyorumDegistir, yorumlariYukle, yorumlariDinle, yorumEkle, yorumDuzenle, yorumSil, istekGeriAl: istekGeriAlFn, gonderiSil, gonderiSikayet }),

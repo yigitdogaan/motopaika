@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -15,11 +16,13 @@ import { IlkIpucu } from '@/components/ilk-ipucu';
 import { IskeletKart } from '@/components/iskelet';
 import { LigIpucu, useLigIpucu } from '@/components/lig-ipucu';
 import { RoteriLogo } from '@/components/roteri-logo';
+import { YaklasanSerit } from '@/components/yaklasan-serit';
 import { YolcuIsareti } from '@/components/yolcu-isareti';
 import { YonetimBanneri } from '@/components/yonetim-banneri';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
 import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { akisiSuz, bitenleriSona, MESAFE_BILINMIYOR, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, ZAMANLAR, type FiltreSecimi, type Kapsam, type Siralama, type Zaman } from '@/lib/akis-filtre';
+import { donukSirayiUygula, sanaOzelSirala, yaklasanlar, type DonukSira } from '@/lib/akis-sirala';
 import { useFiltreAcDinle } from '@/lib/akis-olay';
 import { useBildirim } from '@/lib/bildirim';
 import { useKarsilama } from '@/lib/karsilama';
@@ -32,9 +35,20 @@ import { useTheme } from '@/theme';
 /** Listenin en üstü sayılan kaydırma payı: buradayken yeni gönderi düğmesiz, doğrudan düşer. */
 const UST_PAYI = 40;
 
-type Sekme = 'hepsi' | KategoriId;
+/** İlk iki sekme bütün gönderileri gösterir, yalnız sırası değişir: "Sana Özel" (varsayılan) ve "En Yeni". */
+type AnaSekme = 'ozel' | 'yeni';
+type Sekme = AnaSekme | KategoriId;
+const anaSekmeMi = (s: Sekme): s is AnaSekme => s === 'ozel' || s === 'yeni';
+const SEKME_ANAHTARI = 'roteri.akis-sekme.v1';
+// Ekran sekmeler arasında kapanıp açılır; son ana sekme ve "Sana Özel" sırası bu yüzden bileşenin dışında tutulur.
+let sonAnaSekme: AnaSekme | null = null;
+let sonSira: (DonukSira & { uid?: string; konumlu: boolean }) | null = null;
+/** Bu süreden eski sıra, ekrana dönünce (liste en üstteyken) yeniden hesaplanır. */
+const SIRA_OMRU_MS = 20 * 60_000;
+
 const SEKMELER: { id: Sekme; ad: string; renk?: string }[] = [
-  { id: 'hepsi', ad: 'Tümü' },
+  { id: 'ozel', ad: 'Sana Özel' },
+  { id: 'yeni', ad: 'En Yeni' },
   { id: 'surus', ad: 'Sürüş', renk: kategoriRenkleri.surus },
   { id: 'yolcu', ad: 'Artçı', renk: kategoriRenkleri.yolcu },
   { id: 'uyari', ad: 'Uyarı', renk: kategoriRenkleri.uyari },
@@ -74,9 +88,9 @@ export default function Akis() {
   const insets = useSafeAreaInsets();
   const bosluk = useAltMenuBosluk();
   const { okunmamis } = useBildirim();
-  const { gonderiler, yeniIdler, yenileriGoster, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, istekler, konumGps } = useAkis();
+  const { gonderiler, takipler, konumum, yeniIdler, yenileriGoster, yukleniyor, yenile, dahaVar, dahaYukleniyor, dahaYukle, istekler, konumGps } = useAkis();
   const ligIpucu = useLigIpucu();
-  const [sekme, setSekme] = useState<Sekme>('hepsi');
+  const [sekme, setSekme] = useState<Sekme>(sonAnaSekme ?? 'ozel');
   const [kapsam, setKapsam] = useState<Kapsam>('hepsi');
   const [maksKm, setMaksKm] = useState<number | null>(VARSAYILAN_FILTRE.maksKm);
   const [sehir, setSehir] = useState<string | null>(null);
@@ -84,8 +98,18 @@ export default function Akis() {
   const [zaman, setZaman] = useState<Zaman>(VARSAYILAN_FILTRE.zaman);
   const [panelAcik, setPanelAcik] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
-  const kategori = sekme === 'hepsi' ? null : sekme;
+  const kategori = anaSekmeMi(sekme) ? null : sekme;
   // Mağaza puanı: akış birkaç saniye sakin dururken, uygun kişiden en çok 120 günde bir istenir (kurallar lib/puan'da).
+  useEffect(() => {
+    if (sonAnaSekme) return;
+    AsyncStorage.getItem(SEKME_ANAHTARI)
+      .then((s) => {
+        if (sonAnaSekme) return;
+        sonAnaSekme = s === 'yeni' ? 'yeni' : 'ozel';
+        if (s === 'yeni') setSekme((o) => (o === 'ozel' ? 'yeni' : o));
+      })
+      .catch(() => {});
+  }, []);
   const { kullanici } = useOturum();
   const { gosterilmeli: karsilamaAcik } = useKarsilama();
   const uid = kullanici?.id;
@@ -111,14 +135,50 @@ export default function Akis() {
 
   const secim: FiltreSecimi = { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman };
   const zamanAdi = ZAMANLAR.find((z) => z.id === zaman)?.ad ?? '';
+  const ozelSira = sekme === 'ozel' && kapsam !== 'yakin' && siralama === 'yeni';
+  // "Sana Özel" sırası dondurulur: selam verince ya da gönderiden dönünce kartlar yer değiştirmez.
+  // Aşağı çekince, konum ilk kez öğrenilince ve uzun aradan sonra ekrana dönünce yeniden hesaplanır.
+  const [sira, setSira] = useState<DonukSira | null>(() => (sonSira && sonSira.uid === uid && Date.now() - sonSira.an < SIRA_OMRU_MS ? sonSira : null));
+  const konumlu = useMemo(() => gonderiler.some((g) => g.mesafeKm < MESAFE_BILINMIYOR), [gonderiler]);
+  const veri = useRef({ gonderiler, takipler, sehir: konumum?.sehir, uid, konumlu });
+  useEffect(() => {
+    veri.current = { gonderiler, takipler, sehir: konumum?.sehir, uid, konumlu };
+  });
+  const sirayiYenile = useCallback(() => {
+    const v = veri.current;
+    if (!v.gonderiler.length) return;
+    const an = Date.now();
+    sonSira = { idler: sanaOzelSirala(v.gonderiler, { simdi: an, takipler: v.takipler, sehir: v.sehir }).map((g) => g.id), an, uid: v.uid, konumlu: v.konumlu };
+    setSira(sonSira);
+  }, []);
+  // Aşağı çekip yenileyince: yeni liste işlendikten sonra (aynı çizimin ardından) sıralanır.
+  const [siralaIste, setSiralaIste] = useState(0);
+  useEffect(() => {
+    if (siralaIste) sirayiYenile();
+  }, [siralaIste, sirayiYenile]);
+  const doluMu = gonderiler.length > 0;
+  useEffect(() => {
+    if (doluMu && (!sonSira || sonSira.uid !== uid || !sira || (konumlu && !sonSira.konumlu))) sirayiYenile();
+  }, [doluMu, konumlu, sira, uid, sirayiYenile]);
   // Süresi dolan sürüşler listenin sonuna iner: yeni içeriği aşağı itmesin.
   const suzulen = useMemo(
-    () => bitenleriSona(akisiSuz(gonderiler, { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman }), pasifMi),
-    [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler],
+    () => {
+      const l = akisiSuz(gonderiler, { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman });
+      return bitenleriSona(ozelSira && sira ? donukSirayiUygula(l, sira) : l, pasifMi);
+    },
+    [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler, ozelSira, sira],
   );
   // Canlı düşen gönderiler, liste aşağı kaydırılmışken okunan kartı itmesin diye "yeni gönderi" düğmesinin arkasında bekler.
   const liste = useMemo(() => (yeniIdler.length ? suzulen.filter((g) => !yeniIdler.includes(g.id)) : suzulen), [suzulen, yeniIdler]);
   const yeniSayi = suzulen.length - liste.length;
+  // Yaklaşan sürüş şeridi: yalnız iki ana sekmede ve filtre seçili değilken. Saati geçen kendiliğinden çıkar.
+  const [dakika, setDakika] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setDakika(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const seritAcik = anaSekmeMi(sekme) && kapsam === 'hepsi' && !sehir;
+  const serit = useMemo(() => (seritAcik ? yaklasanlar(gonderiler, { simdi: dakika, sehir: konumum?.sehir }) : []), [seritAcik, gonderiler, dakika, konumum?.sehir]);
   const kaydirma = useRef<FlatList<AkisGonderisi>>(null);
   const [ustte, setUstte] = useState(true);
   const kaydi = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -128,6 +188,15 @@ export default function Akis() {
   useEffect(() => {
     if (ustte && yeniIdler.length) yenileriGoster();
   }, [ustte, yeniIdler, yenileriGoster]);
+  const ustteRef = useRef(true);
+  useEffect(() => {
+    ustteRef.current = ustte;
+  }, [ustte]);
+  useFocusEffect(
+    useCallback(() => {
+      if (ustteRef.current && sonSira && Date.now() - sonSira.an > SIRA_OMRU_MS) sirayiYenile();
+    }, [sirayiYenile]),
+  );
   const yenilereGit = () => {
     hafifTitresim();
     yenileriGoster();
@@ -148,12 +217,18 @@ export default function Akis() {
     setYenileniyor(true);
     try {
       await yenile();
+      setSiralaIste((n) => n + 1);
     } finally {
       setYenileniyor(false);
     }
   };
   const sekmeSec = (s: Sekme) => {
     hafifTitresim();
+    if (anaSekmeMi(s)) {
+      sonAnaSekme = s;
+      AsyncStorage.setItem(SEKME_ANAHTARI, s).catch(() => {});
+    }
+    if (s !== sekme) kaydirma.current?.scrollToOffset({ offset: 0, animated: false });
     setSekme(s);
   };
   const paylas = (k?: KategoriId | null) => router.push((k ? `/yeni-gonderi?kategori=${k}` : '/yeni-gonderi') as Href);
@@ -195,7 +270,7 @@ export default function Akis() {
             : panelSayisi
               ? { ad: 'Filtreleri temizle', f: filtreleriTemizle }
               : kategori
-                ? { ad: 'Tüm gönderiler', f: () => setSekme('hepsi') }
+                ? { ad: 'Tüm gönderiler', f: () => setSekme(sonAnaSekme ?? 'ozel') }
                 : null;
     return (
       <BosDurum
@@ -271,6 +346,7 @@ export default function Akis() {
             <View style={styles.baslikAlani}>
               <YonetimBanneri />
               <IlkIpucu />
+              <YaklasanSerit liste={serit} />
             </View>
           }
           renderItem={({ item, index }) => (
@@ -322,7 +398,7 @@ export default function Akis() {
       </View>
 
       <LigIpucu gorunur={ligIpucu.gorunur} kapat={ligIpucu.kapat} ust={insets.top + 46} sag={61} />
-      <AkisFiltrePaneli gorunur={panelAcik} onKapat={() => setPanelAcik(false)} secim={secim} onDegis={panelDegis} sehirler={sehirler} sonucSayisi={liste.length} />
+      <AkisFiltrePaneli gorunur={panelAcik} onKapat={() => setPanelAcik(false)} secim={secim} onDegis={panelDegis} sehirler={sehirler} sonucSayisi={liste.length} sanaOzel={sekme === 'ozel'} />
     </View>
   );
 }

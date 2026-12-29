@@ -1,4 +1,5 @@
 const P: Record<string, string> = {
+  buyume: 'M4 17l6-6 4 4 7-8M15 7h6v6',
   ana: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   bayrak: 'M5 21V4M5 4h11l-2 4 2 4H5',
   yazi: 'M4 5h16M4 10h16M4 15h10M4 20h7',

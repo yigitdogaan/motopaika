@@ -25,6 +25,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { VideoKapagi, VideoOynatici } from '@/components/video';
 import { ZenginMetin } from '@/components/zengin-metin';
 import { useKlavyeAcik } from '@/hooks/use-klavye';
+import { medyaKaynagi } from '@/lib/gorsel';
 import { useAkis } from '@/lib/akis';
 import { duzenlemeHatasi, duzenlenebilir } from '@/lib/duzenleme';
 import { grupUyeleri, sohbetiSessizeAl, type GrupRol } from '@/lib/grup';
@@ -817,7 +818,7 @@ export default function Sohbet() {
                     ) : null}
                     {m.tur === 'image' && !m.tekSefer && m.fotoUrl ? (
                       <Pressable onPress={() => setBuyukFoto({ url: m.fotoUrl!, yazar: benim ? 'Sen' : m.yazar })} onLongPress={() => mesajaUzunBas(m)} delayLongPress={350} accessibilityRole="imagebutton" accessibilityLabel="Fotoğrafı büyüt">
-                        <Image source={{ uri: m.fotoUrl }} style={styles.foto} contentFit="cover" />
+                        <Image source={medyaKaynagi(m.fotoUrl)} style={styles.foto} contentFit="cover" />
                       </Pressable>
                     ) : null}
 
@@ -974,6 +975,7 @@ export default function Sohbet() {
       <MesajMenusu
         mesaj={seciliMesaj}
         ben={ben}
+        avatarUrl={seciliMesaj ? uyeler.find((u) => u.id === seciliMesaj.yazarId)?.avatarUrl : undefined}
         tepkiVerilir={!!seciliMesaj && etkilesimli(seciliMesaj)}
         satirlar={seciliMesaj ? mesajEylemleri(seciliMesaj) : []}
         onTepki={(k) => seciliMesaj && tepkile(seciliMesaj, k)}

@@ -89,6 +89,12 @@ tbody tr.tikla{cursor:pointer;transition:background .12s}tbody tr.tikla:hover{ba
 .istatistik::after{content:"";position:absolute;right:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,var(--accent-soft),transparent 70%)}
 .istatistik .deger{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
 .istatistik .etiket{color:var(--muted);font-size:12.5px;font-weight:500}
+.isaret-no{width:24px;height:24px;border-radius:50%;background:var(--text);color:var(--panel);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.donus{display:grid;grid-template-columns:1.1fr .7fr 1fr 1fr 1fr;gap:4px;align-items:center}
+.donus .hucre{height:32px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--panel2)}
+.donus .bos-h{color:var(--muted);font-weight:500}
+.donus .k1{background:rgba(255,184,0,.1)}.donus .k2{background:rgba(255,184,0,.24)}.donus .k3{background:rgba(255,184,0,.44)}.donus .k4{background:var(--accent);color:var(--accent-ink)}
+.canli-nokta{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3ecf8e;box-shadow:0 0 0 3px rgba(62,207,142,.18);margin:0 8px 0 3px}
 .degisim{font-size:12px;font-weight:600}.degisim.art{color:var(--ok)}.degisim.azal{color:var(--bad)}
 .yatay-cubuk{display:flex;align-items:center;gap:10px;margin:8px 0}
 .yatay-cubuk .iz{display:block;flex:1;height:8px;background:var(--panel2);border-radius:99px;overflow:hidden}

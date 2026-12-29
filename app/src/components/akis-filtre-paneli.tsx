@@ -13,13 +13,15 @@ type Props = {
   sehirler: { sehir: string; sayi: number }[];
   /** Şu anki seçimle listelenecek gönderi sayısı (alttaki düğmede gösterilir). */
   sonucSayisi: number;
+  /** "Sana Özel" sekmesindeyken varsayılan sıralama bu adla yazılır. */
+  sanaOzel?: boolean;
 };
 
 /**
  * Akış filtresi: alttan açılan tek sayfa. Kapsam, mesafe, şehir, sıralama ve zaman; düğme kaç gönderi kaldığını söyler.
  * Kategori sekmeleri ekranın üstünde kalır.
  */
-export function AkisFiltrePaneli({ gorunur, onKapat, secim, onDegis, sehirler, sonucSayisi }: Props) {
+export function AkisFiltrePaneli({ gorunur, onKapat, secim, onDegis, sehirler, sonucSayisi, sanaOzel }: Props) {
   const c = useTheme();
   const sifirla = () => onDegis({ kapsam: VARSAYILAN_FILTRE.kapsam, maksKm: VARSAYILAN_FILTRE.maksKm, sehir: null, siralama: VARSAYILAN_FILTRE.siralama, zaman: VARSAYILAN_FILTRE.zaman });
   const degisti = secim.kapsam !== 'hepsi' || !!secim.sehir || secim.siralama !== 'yeni' || secim.maksKm !== VARSAYILAN_FILTRE.maksKm || secim.zaman !== VARSAYILAN_FILTRE.zaman;
@@ -76,7 +78,7 @@ export function AkisFiltrePaneli({ gorunur, onKapat, secim, onDegis, sehirler, s
       <Text style={[styles.etiket, { color: c.text }]}>Sıralama</Text>
       <Secmeli<Siralama>
         secenekler={[
-          { id: 'yeni', ad: yakin ? 'En yakın' : 'En yeni' },
+          { id: 'yeni', ad: yakin ? 'En yakın' : sanaOzel ? 'Sana özel' : 'En yeni' },
           { id: 'selam', ad: 'En çok selam' },
         ]}
         deger={yakin ? 'yeni' : secim.siralama}
