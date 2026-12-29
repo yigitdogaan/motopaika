@@ -41,6 +41,8 @@ export type AkisGonderisi = Gonderi & {
   yazarId?: string;
   /** Yönetimin Roteri adıyla paylaştığı gönderi: logo, onay işareti ve ince sarı çerçeve. */
   resmi?: boolean;
+  /** Çekilişte 2. hak için paylaşılmış: akışta en altta durur. */
+  cekilis?: boolean;
   /** Yazının altındaki link düğmesi. */
   link?: GonderiLinki;
   avatarUrl?: string;
@@ -73,6 +75,8 @@ export const MAKS_FOTO = 4;
 const ILK_ADET = 100;
 const SAYFA_ADET = 30;
 const MAKS_ADET = 240;
+/** Çekiliş için paylaşılanlardan en çok bu kadarı yüklenir; asıl sayfada yer kaplamazlar. */
+const CEKILIS_ADET = 30;
 
 /** Sürüş (buluşma) gönderisinin aktif kaldığı süre. */
 export const SURUS_OMRU_SAAT = 12;
@@ -197,6 +201,7 @@ type Satir = {
   video_path?: string | null;
   video_sure_ms?: number | null;
   is_official?: boolean | null;
+  cekilis_gonderisi?: boolean | null;
   link_url?: string | null;
   link_ad?: string | null;
   author_id: string | null;
@@ -264,6 +269,7 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     sehir: r.city ?? undefined,
     benim: r.is_mine,
     resmi: !!r.is_official,
+    cekilis: !!r.cekilis_gonderisi,
     link: r.link_url && r.link_ad ? { adres: r.link_url, ad: r.link_ad } : undefined,
     yazarId: r.author_id ?? undefined,
     avatarUrl: avatarAdresi(r.author_avatar),
@@ -325,6 +331,24 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   // Akışın başında duran son resmî gönderi sayfanın dışında kalınca ayrıca okunur; sunucuyu yormamak için seyrek.
   const resmiRef = useRef<{ an: number; id?: string }>({ an: 0 });
 
+  // Çekiliş gönderileri sayfayı doldurup asıl paylaşımları dışarıda bırakmasın diye ayrı okunur.
+  // Sunucuda sütun henüz yoksa (SQL çalıştırılmamış) eski usul tek sorguya dönülür.
+  const cekilisAyriRef = useRef(true);
+  const sayfaOku = useCallback(async (adet: number): Promise<{ data: Satir[] | null; cekilis: Satir[] }> => {
+    const son = () => supabase!.from('feed_posts').select('*').order('created_at', { ascending: false });
+    if (cekilisAyriRef.current) {
+      const [asil, cekilis] = await Promise.all([
+        son().eq('cekilis_gonderisi', false).limit(adet),
+        son().eq('cekilis_gonderisi', true).gte('created_at', new Date(Date.now() - 7 * 24 * 3600_000).toISOString()).limit(CEKILIS_ADET),
+      ]);
+      if (!asil.error) return { data: asil.data as Satir[], cekilis: (cekilis.data ?? []) as Satir[] };
+      if (asil.error.code !== '42703') return { data: null, cekilis: [] };
+      cekilisAyriRef.current = false;
+    }
+    const { data } = await son().limit(adet);
+    return { data: data as Satir[] | null, cekilis: [] };
+  }, []);
+
   const yenile = useCallback(async () => {
     // Giriş yapılmadan akış okunamaz; sunucuya boşuna sorulmaz (ör. konum izni girişten önce verilince).
     if (!supabase || !uidRef.current) return;
@@ -333,8 +357,8 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       const adet = adetRef.current;
       const sinir = new Date(Date.now() - SURUS_OMRU_SAAT * 3600_000).toISOString();
       const uyariSinir = new Date(Date.now() - 48 * 3600_000).toISOString();
-      const [{ data }, { data: surus }, { data: ist }, { data: uyarilar }, { data: takip }] = await Promise.all([
-        supabase.from('feed_posts').select('*').order('created_at', { ascending: false }).limit(adet),
+      const [{ data, cekilis }, { data: surus }, { data: ist }, { data: uyarilar }, { data: takip }] = await Promise.all([
+        sayfaOku(adet),
         // Haritadaki aktif sürüşler sayfalamadan bağımsız, her zaman gelir.
         supabase
           .from('feed_posts')
@@ -359,7 +383,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
       // Gönderilerden önce işlenir: ilk sıralama takip bilgisiyle yapılsın.
       if (takip) setTakipler(new Set((takip as { followed_id: string }[]).map((t) => t.followed_id)));
       if (data) {
-        const sayfa = data as Satir[];
+        const sayfa = data;
         dahaVarRef.current = sayfa.length >= adet && adet < MAKS_ADET;
         setDahaVar(dahaVarRef.current);
         const tekil = new Map<string, Satir>();
@@ -375,7 +399,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
             if (resmi[0]) ekstraRef.current.add(resmi[0].id);
           } else resmiRef.current.an = 0;
         }
-        for (const r of [...sayfa, ...resmi, ...((surus ?? []) as Satir[]), ...((uyarilar ?? []) as Satir[])]) tekil.set(r.id, r);
+        for (const r of [...sayfa, ...cekilis, ...resmi, ...((surus ?? []) as Satir[]), ...((uyarilar ?? []) as Satir[])]) tekil.set(r.id, r);
         setGonderiler((onceki) => {
           const eskiler = new Map(onceki.map((x) => [x.id, x]));
           const yeni = [...tekil.values()].map((r) => {
@@ -394,7 +418,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
     } finally {
       setYukleniyor(false);
     }
-  }, []);
+  }, [sayfaOku]);
 
   const dahaYukle = useCallback(async () => {
     if (dahaYukleniyorRef.current || !dahaVarRef.current) return;

@@ -22,7 +22,7 @@ import { YonetimBanneri } from '@/components/yonetim-banneri';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
 import { pasifMi, useAkis, type AkisGonderisi } from '@/lib/akis';
 import { akisiSuz, bitenleriSona, MESAFE_BILINMIYOR, panelFiltreSayisi, sehirListesi, VARSAYILAN_FILTRE, zamanIcinde, ZAMANLAR, type FiltreSecimi, type Kapsam, type Siralama, type Zaman } from '@/lib/akis-filtre';
-import { donukSirayiUygula, sanaOzelSirala, sonResmiyiBasa, yaklasanlar, type DonukSira } from '@/lib/akis-sirala';
+import { cekilisGonderisiMi, donukSirayiUygula, sanaOzelSirala, sonResmiyiBasa, yaklasanlar, type DonukSira } from '@/lib/akis-sirala';
 import { useFiltreAcDinle } from '@/lib/akis-olay';
 import { useBildirim } from '@/lib/bildirim';
 import { useKarsilama } from '@/lib/karsilama';
@@ -164,15 +164,15 @@ export default function Akis() {
   const suzulen = useMemo(
     () => {
       const l = akisiSuz(gonderiler, { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman });
-      const sirali = bitenleriSona(ozelSira && sira ? donukSirayiUygula(l, sira) : l, pasifMi);
+      const sirali = bitenleriSona(bitenleriSona(ozelSira && sira ? donukSirayiUygula(l, sira) : l, pasifMi), cekilisGonderisiMi);
       // Roteri'nin son gönderisi iki ana sekmede her zaman en üstte; filtre ya da farklı sıralama seçilince karışmaz.
       return !kategori && kapsam === 'hepsi' && !sehir && siralama === 'yeni' ? sonResmiyiBasa(sirali, gonderiler) : sirali;
     },
     [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler, ozelSira, sira],
   );
   // Canlı düşen gönderiler, liste aşağı kaydırılmışken okunan kartı itmesin diye "yeni gönderi" düğmesinin arkasında bekler.
-  const liste = useMemo(() => (yeniIdler.length ? suzulen.filter((g) => !yeniIdler.includes(g.id)) : suzulen), [suzulen, yeniIdler]);
-  const yeniSayi = suzulen.length - liste.length;
+  const gorunur = useMemo(() => (yeniIdler.length ? suzulen.filter((g) => !yeniIdler.includes(g.id) || cekilisGonderisiMi(g)) : suzulen), [suzulen, yeniIdler]);
+  const yeniSayi = suzulen.length - gorunur.length;
   // Yaklaşan sürüş şeridi: yalnız iki ana sekmede ve filtre seçili değilken. Saati geçen kendiliğinden çıkar.
   const [dakika, setDakika] = useState(() => Date.now());
   useEffect(() => {
@@ -206,6 +206,9 @@ export default function Akis() {
   };
   // Seçili zaman aralığının dışında kalan (daha eski) gönderi var mı? Listenin sonunda "daha eskileri göster" çıkar.
   const eskiVar = useMemo(() => zaman !== 'hepsi' && gonderiler.some((g) => !zamanIcinde(g, zaman)), [gonderiler, zaman]);
+  // Çekiliş gönderileri ancak yüklenecek başka gönderi kalmayınca, listenin en sonunda görünür.
+  const dahaGelecek = dahaVar && (zaman === 'hepsi' || !eskiVar);
+  const liste = useMemo(() => (dahaGelecek ? gorunur.filter((g) => !cekilisGonderisiMi(g)) : gorunur), [gorunur, dahaGelecek]);
   const panelSayisi = panelFiltreSayisi(secim);
   const panelDegis = (y: Partial<FiltreSecimi>) => {
     if (y.kapsam !== undefined) setKapsam(y.kapsam);
@@ -365,7 +368,7 @@ export default function Akis() {
           removeClippedSubviews={Platform.OS === 'android'}
           // Sona yaklaşınca bir sonraki sayfa yüklenir; yalnız seçili zaman aralığı henüz dolmamışken ya da "Tümü" seçiliyken.
           onEndReached={() => {
-            if (dahaVar && !dahaYukleniyor && (zaman === 'hepsi' || !eskiVar)) dahaYukle();
+            if (dahaGelecek && !dahaYukleniyor) dahaYukle();
           }}
           onEndReachedThreshold={0.6}
           ListFooterComponent={

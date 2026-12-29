@@ -1,5 +1,5 @@
 import type { AkisGonderisi } from '../akis';
-import { donukSirayiUygula, sanaOzelSirala, sonResmiyiBasa, yaklasanlar } from '../akis-sirala';
+import { cekilisGonderisiMi, donukSirayiUygula, sanaOzelSirala, sonResmiyiBasa, yaklasanlar } from '../akis-sirala';
 
 jest.mock('../supabase', () => ({ supabase: null }));
 
@@ -32,6 +32,15 @@ describe('sanaOzelSirala', () => {
   it('aynı kişinin gönderileri art arda gelmez', () => {
     const l = [g({ id: 'a1', yazarId: 'a', selam: 5 }), g({ id: 'a2', yazarId: 'a', selam: 5 }), g({ id: 'b1', yazarId: 'b', selam: 3 })];
     expect(idler(sanaOzelSirala(l, b))).toEqual(['a1', 'b1', 'a2']);
+  });
+});
+
+describe('cekilisGonderisiMi', () => {
+  it('ilgi görmemiş çekiliş gönderisi alta iner; ilgi gören, kendi gönderim ve ötekiler inmez', () => {
+    expect(cekilisGonderisiMi(g({ cekilis: true, selam: 2 }))).toBe(true);
+    expect(cekilisGonderisiMi(g({ cekilis: true, selam: 3, yorumSayisi: 2 }))).toBe(false);
+    expect(cekilisGonderisiMi(g({ cekilis: true, benim: true }))).toBe(false);
+    expect(cekilisGonderisiMi(g({}))).toBe(false);
   });
 });
 

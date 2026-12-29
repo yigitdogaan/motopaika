@@ -50,6 +50,9 @@ export function gonderiPuani(g: AkisGonderisi, b: SiralamaBaglami): number {
   return p;
 }
 
+/** Çekiliş için paylaşılıp ilgi görmemiş gönderi: listenin en altına iner. Paylaşan kendi gönderisini yerinde görür. */
+export const cekilisGonderisiMi = (g: AkisGonderisi) => !!g.cekilis && !g.benim && g.selam + 2.5 * g.yorumSayisi < 8;
+
 /** Roteri'nin son resmî gönderisini, ne kadar eski olursa olsun, listenin başına alır. `hepsi`: süzülmemiş gönderiler. */
 export function sonResmiyiBasa(liste: AkisGonderisi[], hepsi: AkisGonderisi[]): AkisGonderisi[] {
   let son: AkisGonderisi | undefined;
