@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BosDurum } from '@/components/bos-durum';
@@ -246,7 +246,7 @@ export default function GrupYonet() {
       />
 
       <AltSayfa gorunur={duzenle} onKapat={() => setDuzenle(false)} baslik="Grup profili" kapatSimgesi altBilgi={<Dugme etiket="Kaydet" boy="buyuk" yukleniyor={mesgul === 'duzenle'} pasif={!foto} onPress={kaydet} />}>
-        <KeyboardAvoidingView behavior="padding">
+        <View>
           <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Grup fotoğrafını değiştir" style={styles.fotoSatir}>
             <GrupFoto uri={foto?.uri} etiket={g.etiket} boyut={56} />
             <Text style={[styles.baglanti, { color: c.primary }]}>Fotoğrafı değiştir</Text>
@@ -256,7 +256,7 @@ export default function GrupYonet() {
             <Text style={[styles.alt, { color: c.textMuted }]}>Şehir</Text>
             <Text style={[styles.ad, { color: c.text, fontWeight: '500' }]}>{sehir.ad ?? 'Belirtilmedi'}</Text>
           </Pressable>
-        </KeyboardAvoidingView>
+        </View>
       </AltSayfa>
       <SehirSecici
         gorunur={sehirAcik}

@@ -19,6 +19,7 @@ export const EYLEM_AD: Record<string, string> = {
   'report.dismiss': 'Şikâyet reddedildi', 'sanction.warning': 'Uyarı verildi', 'sanction.suspension': 'Hesap askıya alındı',
   'sanction.ban': 'Hesap yasaklandı', 'sanction.revoke': 'Yaptırım kaldırıldı', 'staff.set': 'Yetkili rolü atandı',
   'staff.remove': 'Yetkili kaldırıldı', 'announcement.create': 'Duyuru oluşturuldu', 'announcement.update': 'Duyuru güncellendi',
+  'giveaway.save': 'Çekiliş kaydedildi', 'giveaway.publish': 'Çekiliş yayına alındı', 'giveaway.unpublish': 'Çekiliş yayından kaldırıldı',
   'announcement.delete': 'Duyuru silindi', 'message.remove': 'Mesaj kaldırıldı', 'message_report.dismiss': 'Mesaj şikâyeti reddedildi',
 };
 export const eylemAd = (e: string) => EYLEM_AD[e] ?? e;

@@ -55,6 +55,15 @@ const HATA_TR: [RegExp, string][] = [
   [/kullanici bulunamadi/i, 'Bu kullanıcı adıyla biri bulunamadı.'],
   [/yetkili degil/i, 'Bu kişi zaten yetkili değil.'],
   [/gonderi bulunamadi/i, 'Gönderi bulunamadı ya da zaten kaldırılmış.'],
+  [/cekilis suruyor/i, 'Önce son çekilişi yayından kaldır.'],
+  [/cekilis sonuc gunu once/i, 'Sonuç günü son katılımdan önce olamaz.'],
+  [/cekilis yayinda daraltilamaz/i, 'Yayındayken son katılım öne alınamaz, kazanan sayısı azaltılamaz ve reels linki silinemez.'],
+  [/cekilis reels linki yok/i, 'Yayınlamadan önce “Çekilişi düzenle” bölümünden reels linkini ekle.'],
+  [/cekilis suresi gecmis/i, 'Son katılım zamanı geçmiş. Önce tarihi düzelt.'],
+  [/cekilis instagram baskasinda/i, 'Bu Instagram adıyla artık başka biri katılmış.'],
+  [/cekilisler_reels_url/i, 'Reels linki https://www.instagram.com/ ile başlamalı.'],
+  [/cekilisler_\w+_check/i, 'Alanlardan biri geçersiz. Uzunlukları ve sayıları kontrol et.'],
+  [/Payload too large|exceeded the maximum/i, 'Dosya çok büyük.'],
   [/Invalid login credentials|invalid_credentials/i, 'E-posta ya da şifre hatalı.'],
   [/Failed to fetch|NetworkError/i, 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.'],
 ];
@@ -154,6 +163,13 @@ export async function benimRolum(): Promise<Rol | null> {
 export async function imzaliUrl(kova: string, yol: string | null | undefined): Promise<string | null> {
   if (!yol || DEMO) return null;
   return `${URL_}/storage/v1/object/public/${kova}/${yol}`;
+}
+
+/** Çekiliş görselini yükler, kaydedilecek dosya adını döner. */
+export async function cekilisGorseliYukle(dosya: Blob): Promise<string> {
+  const ad = `${crypto.randomUUID()}.jpg`;
+  if (!DEMO) await istek(`/storage/v1/object/cekilis/${ad}`, { method: 'POST', body: dosya, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000' } });
+  return ad;
 }
 
 /** Kapalı kovadaki dosyanın 10 dakikalık adresi (sunucu yalnız şikâyeti açık mesajların dosyasına izin verir). */

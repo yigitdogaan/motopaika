@@ -43,6 +43,11 @@ const gonderiler: Gonderi[] = govdeler.map((b, i) => ({
   ride_type: kategoriler[i] === 'surus' ? ['gezi', 'kahvalti', 'gece'][i % 3] : null, city: ['İstanbul', 'Ankara', 'İzmir'][i % 3],
 }));
 
+// Demo adresine ?cekilis=bitti eklenirse katılımı bitmiş hâli gösterilir.
+let cekilis: any = { id: 'c1', baslik: '3 kişiye SMK Stellar kask hediye', vurgu: '1.000 kişi olduk, birlikte kutluyoruz!', kurallar: '1. Ödül\n3 kişiye birer adet SMK Stellar kask.', reels_url: 'https://www.instagram.com/reel/ornek/', gorsel_yolu: null,
+  kazanan_sayisi: 3, son_katilim: location.search.includes('cekilis=bitti') ? ago(gun) : ileri(10 * gun), sonuc_gunu: ileri(11 * gun).slice(0, 10), yayinda: true, yayinlandi_at: ago(gun),
+  katilanlar: kullanicilar.map((k, i) => ({ user_id: k.id, ad: k.display_name, kullanici: k.username, avatar: null, instagram: k.username, hak: i % 3 === 1 ? 2 : 1, katildi_at: ago(i * 0.13 * gun), yorum: i === 1 ? 'var' : i === 4 ? 'yok' : null, disi: k.staff_role ? 'ekip' : null })) };
+
 type Sikayet = { post_id: string; reporter_id: string; reason: string; status: 'open' | 'actioned' | 'dismissed'; created_at: string; handled_by?: string; handled_at?: string; handler_note?: string };
 const sikayetler: Sikayet[] = [
   { post_id: 'p9', reporter_id: 'u3', reason: 'Spam / dolandırıcılık', status: 'open', created_at: ago(0.1 * gun) },
@@ -119,6 +124,10 @@ export async function demo(ad: string, a: Record<string, any>): Promise<unknown>
         .map((i) => { const t = new Date(i.zaman).getTime(); return { ...i, basladi: t <= Date.now(), tamam: t + 1.08e7 <= Date.now(), sonra: 136, normal: 37 }; }) });
     }
     case 'admin_isaret_ekle': demoIsaret.push({ id: String(demoIsaret.length + 1), zaman: a.p_zaman, ad: a.p_ad, tur: a.p_tur }); return gecikme(null);
+    case 'admin_cekilis': return gecikme(cekilis ? { ...cekilis, bitti: Date.now() > +new Date(cekilis.son_katilim), katilanlar: cekilis.katilanlar.map((k: any) => ({ ...k })) } : null);
+    case 'admin_cekilis_kaydet': cekilis = { ...(a.p_id ? cekilis : { id: 'c' + Date.now(), yayinda: false, yayinlandi_at: null, katilanlar: [] }), ...a.p_veri }; return gecikme(cekilis.id);
+    case 'admin_cekilis_yayin': if (a.p_yayinda && !cekilis.reels_url) throw new Error('cekilis reels linki yok'); cekilis.yayinda = a.p_yayinda; if (a.p_yayinda) cekilis.yayinlandi_at = new Date().toISOString(); return gecikme(null);
+    case 'admin_cekilis_yorum': cekilis.katilanlar.find((k: any) => k.user_id === a.p_user).yorum = a.p_yorum; return gecikme(null);
     case 'admin_isaret_sil': demoIsaret = demoIsaret.filter((i) => i.id !== a.p_id); return gecikme(null);
     case 'admin_uygulama_durumu': return gecikme({ online: 47 + Math.floor(Math.random() * 6), guncel: 312, aktif_7g: 840, bildiren: 395, surum: '1.0.5', guncelleme: new Date(Date.now() - 5 * 3.6e6).toISOString() });
     case 'admin_daily': {

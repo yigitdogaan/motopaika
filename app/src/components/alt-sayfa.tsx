@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHareketAzalt } from '@/components/hareket';
@@ -97,6 +97,34 @@ export function AltSayfa({ gorunur, onKapat, baslik, sag, altBilgi, children, ka
     [y, ac],
   );
 
+  // Klavye açılınca sayfa kısalır; yazılan kutu sabit düğmenin altında kalmasın diye görünen alana kaydırılır.
+  const kaydirma = useRef<ComponentRef<typeof ScrollView>>(null);
+  const icerik = useRef<ComponentRef<typeof View>>(null);
+  const [klavye, setKlavye] = useState(false);
+  const odagiGoster = useCallback(() => {
+    const kutu = TextInput.State.currentlyFocusedInput();
+    if (!kutu || !icerik.current) return;
+    kutu.measureLayout(
+      icerik.current,
+      (_x, ust) => kaydirma.current?.scrollTo({ y: Math.max(0, ust - 16), animated: true }),
+      () => {},
+    );
+  }, []);
+  useEffect(() => {
+    if (!ekranda) return;
+    const acildi = Keyboard.addListener('keyboardDidShow', () => {
+      setKlavye(true);
+      // Kısalan yerleşim yerine otursun.
+      setTimeout(odagiGoster, 60);
+    });
+    const kapandi = Keyboard.addListener('keyboardDidHide', () => setKlavye(false));
+    return () => {
+      acildi.remove();
+      kapandi.remove();
+      setKlavye(false);
+    };
+  }, [ekranda, odagiGoster]);
+
   if (!ekranda) return null;
 
   const sayi = typeof baslik === 'string' ? /^(.*) · (\d+)$/.exec(baslik) : null;
@@ -111,7 +139,7 @@ export function AltSayfa({ gorunur, onKapat, baslik, sag, altBilgi, children, ka
       <Animated.View style={[StyleSheet.absoluteFill, styles.perde, { opacity: karart }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onKapat} accessibilityRole="button" accessibilityLabel="Kapat" />
       </Animated.View>
-      <KeyboardAvoidingView behavior="padding" style={styles.kap} pointerEvents="box-none">
+      <KeyboardAvoidingView behavior="padding" style={[styles.kap, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
         <Animated.View
           onLayout={(e) => {
             const ilk = !yol.current;
@@ -121,7 +149,7 @@ export function AltSayfa({ gorunur, onKapat, baslik, sag, altBilgi, children, ka
             ac();
           }}
           {...(heryerdenCek ? cekme.panHandlers : null)}
-          style={[styles.sayfa, { backgroundColor: c.kart, borderColor: c.border, marginBottom: Math.max(insets.bottom, KENAR), maxHeight: height * 0.86, transform: [{ translateY: y }] }]}>
+          style={[styles.sayfa, { backgroundColor: c.kart, borderColor: c.border, marginBottom: klavye ? KENAR : Math.max(insets.bottom, KENAR), maxHeight: height * 0.86, transform: [{ translateY: y }] }]}>
           <Dondur acik={gorunur}>
             <View {...(heryerdenCek ? null : cekme.panHandlers)} style={styles.cekme}>
               <View style={[styles.tutamac, { backgroundColor: c.border }]} />
@@ -140,8 +168,8 @@ export function AltSayfa({ gorunur, onKapat, baslik, sag, altBilgi, children, ka
               ) : null}
             </View>
             {kaydir ? (
-              <ScrollView style={styles.kaydir} contentContainerStyle={{ paddingBottom: 2 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                {children}
+              <ScrollView ref={kaydirma} style={styles.kaydir} contentContainerStyle={{ paddingBottom: 2 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                <View ref={icerik} collapsable={false}>{children}</View>
               </ScrollView>
             ) : (
               children
@@ -230,14 +258,15 @@ export function EylemMenusu({ gorunur, onKapat, baslik, onizleme, satirlar }: { 
 const styles = StyleSheet.create({
   perde: { backgroundColor: 'rgba(0,0,0,0.6)' },
   kap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: KENAR },
-  sayfa: { width: '100%', maxWidth: 560, alignSelf: 'center', borderRadius: 32, borderWidth: 1, paddingHorizontal: IC, paddingBottom: IC, overflow: 'hidden' },
+  // flexShrink: klavye açılınca ekrandan taşmak yerine kısalır, içerik kayar.
+  sayfa: { flexShrink: 1, width: '100%', maxWidth: 560, alignSelf: 'center', borderRadius: 32, borderWidth: 1, paddingHorizontal: IC, paddingBottom: IC, overflow: 'hidden' },
   cekme: { paddingTop: 10 },
   tutamac: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 14 },
   ust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 32, marginBottom: 14, paddingLeft: 6, paddingRight: 2 },
   baslik: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3, flexShrink: 1 },
   aciklama: { fontSize: 13, lineHeight: 18, marginTop: 2 },
   kapat: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  kaydir: { flexGrow: 0 },
+  kaydir: { flexGrow: 0, flexShrink: 1 },
   menu: { borderRadius: 18, overflow: 'hidden', paddingVertical: 4 },
   menuSatir: { flexDirection: 'row', alignItems: 'center', gap: 13, height: 54, paddingHorizontal: 12 },
   menuSimge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

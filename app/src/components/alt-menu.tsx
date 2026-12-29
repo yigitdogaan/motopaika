@@ -4,6 +4,7 @@ import { Animated, AppState, Platform, Pressable, StyleSheet, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bulanik } from '@/components/bulanik';
+import { CekilisDugmesi } from '@/components/cekilis';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { SekmeYayi, Suzul, Yaylan } from '@/components/hareket';
 import { Rozet } from '@/components/rozet';
@@ -164,27 +165,33 @@ export function AltMenu() {
   };
 
   return (
-    <Suzul style={[styles.dis, { bottom: Math.max(insets.bottom, 12) + ALT_PAY }]}>
-      <View style={[styles.hap, { borderColor: c.border }]}>
-        <Bulanik radius={MENU_YUKSEKLIK / 2} />
-        {[...SOL, ...SAG, ...(yetkili ? [YONETIM] : [])].map(sekme)}
-      </View>
-
-      <Yaylan olcek={0.88}>
-        <View style={styles.fabKap}>
-        <Pressable
-          onPress={() => {
-            hafifTitresim();
-            router.push('/yeni-gonderi' as Href);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Gönderi Paylaş"
-          style={({ pressed }) => [styles.fab, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
-          <Ikon ad="arti" boyut={30} renk={c.onPrimary} />
-        </Pressable>
+    <>
+      <Suzul style={[styles.dis, { bottom: Math.max(insets.bottom, 12) + ALT_PAY }]}>
+        <View style={[styles.hap, { borderColor: c.border }]}>
+          <Bulanik radius={MENU_YUKSEKLIK / 2} />
+          {[...SOL, ...SAG, ...(yetkili ? [YONETIM] : [])].map(sekme)}
         </View>
-      </Yaylan>
-    </Suzul>
+
+        <Yaylan olcek={0.88}>
+          <View style={styles.fabKap}>
+          <Pressable
+            onPress={() => {
+              hafifTitresim();
+              router.push('/yeni-gonderi' as Href);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Gönderi Paylaş"
+            style={({ pressed }) => [styles.fab, { backgroundColor: c.primary }, pressed && { opacity: 0.85 }]}>
+            <Ikon ad="arti" boyut={30} renk={c.onPrimary} />
+          </Pressable>
+          </View>
+        </Yaylan>
+      </Suzul>
+      {/* + düğmesinin içine değil yanına konur: Android kapsayıcının dışına taşan dokunuşu almaz. */}
+      <View pointerEvents="box-none" style={[styles.cekilis, { bottom: Math.max(insets.bottom, 12) + ALT_PAY + MENU_YUKSEKLIK + 10 }]}>
+        <CekilisDugmesi gorunur={yol === '/akis'} />
+      </View>
+    </>
   );
 }
 
@@ -213,5 +220,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cekilis: { position: 'absolute', right: KENAR + (FAB - 50) / 2 },
   fabKap: { width: FAB, height: FAB, alignItems: 'center', justifyContent: 'center' },
 });
