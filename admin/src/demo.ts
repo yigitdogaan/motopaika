@@ -103,6 +103,7 @@ export async function demo(ad: string, a: Record<string, any>): Promise<unknown>
       by_category: { surus: 140, soru: 96, sohbet: 120, tehlike: 31, satilik: 25 },
       top_cities: [{ name: 'İstanbul', count: 520 }, { name: 'Ankara', count: 188 }, { name: 'İzmir', count: 140 }, { name: 'Bursa', count: 82 }, { name: 'Antalya', count: 66 }, { name: 'Eskişehir', count: 41 }],
     });
+    case 'admin_gonderi_linki': return gecikme(a.p_post === gonderiler[0]?.id ? { url: 'https://sile-kahvalti.com/kayit', ad: 'Sürüşe kaydol' } : null);
     case 'admin_buyume': {
       const g = (n: number) => new Date(Date.now() - n * 8.64e7).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
       const uye = [31, 28, 35, 40, 33, 29, 41, 38, 52, 47, 63, 74, 208, 139];

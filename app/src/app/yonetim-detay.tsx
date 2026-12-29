@@ -5,11 +5,13 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AltSayfa, Bolum, EkranBasligi, EtiketliAlan } from '@/components/ekran';
+import { LinkDugmesi } from '@/components/gonderi-linki';
 import { Avatar } from '@/components/ui/avatar';
 import { VideoOynatici } from '@/components/video';
 import { Dugme, Hap } from '@/components/yol-ui';
 import { sesCal, sesDurdur, useSes } from '@/lib/ses';
-import {
+import type { GonderiLinki } from '@/lib/gonderi-link';
+import { gonderiLinki,
   sikayetKaldir,
   sikayetMedyaAdresi,
   sikayetReddet,
@@ -69,6 +71,17 @@ function SikayetMedyasi({ id, tur, kova, yol }: { id: string; tur?: string; kova
   return <Dugme etiket={sesMi ? (caliyor ? 'Duraklat' : 'Sesi dinle') : 'Fotoğrafı göster'} ikon={sesMi ? (caliyor ? 'duraklat' : 'oynat') : 'goz'} tur="koyu" boy="kucuk" onPress={ac} style={{ alignSelf: 'flex-start', marginTop: 10 }} />;
 }
 
+/** Şikâyet edilen gönderinin linki: incelemede kısaltılmadan, tam adresiyle görünür. */
+function SikayetLinki({ link }: { link: GonderiLinki }) {
+  const c = useTheme();
+  return (
+    <>
+      <LinkDugmesi link={link} />
+      <Text selectable style={{ color: c.textMuted, fontSize: 12.5, marginTop: 6 }}>{link.adres}</Text>
+    </>
+  );
+}
+
 /** Şikâyet ayrıntısı: içerik, şikâyet nedenleri ve yazarın geçmişi tek ekranda; Reddet · Uyar · Kaldır. */
 export default function YonetimDetay() {
   const c = useTheme();
@@ -81,6 +94,18 @@ export default function YonetimDetay() {
   const [neden, setNeden] = useState<string>('Diğer');
   const [not, setNot] = useState('');
   const [calisiyor, setCalisiyor] = useState(false);
+
+  const [link, setLink] = useState<GonderiLinki | null>(null);
+  useEffect(() => {
+    if (tur !== 'gonderi') return;
+    let iptal = false;
+    gonderiLinki(id)
+      .then((l) => !iptal && setLink(l))
+      .catch(() => {});
+    return () => {
+      iptal = true;
+    };
+  }, [tur, id]);
 
   const yukle = useCallback(async () => {
     try {
@@ -215,6 +240,7 @@ export default function YonetimDetay() {
                 {d.icerik.kaldirildi ? <Text style={[styles.gizli, { color: c.kirmizi }]}>{`Gizli${d.icerik.kaldirmaNedeni ? ` · ${d.icerik.kaldirmaNedeni}` : ''}`}</Text> : null}
                 <Text style={[styles.alintiYazi, { color: c.text }]}>{d.icerik.metin?.trim() ? `“${d.icerik.metin.trim()}”` : tur === 'profil' ? 'Biyografi boş.' : 'Fotoğraflı gönderi.'}</Text>
               </View>
+              {link ? <SikayetLinki link={link} /> : null}
               {tur === 'mesaj' && d.icerik.medya && d.icerik.kova ? <SikayetMedyasi id={id} tur={d.icerik.mesaj_turu} kova={d.icerik.kova} yol={d.icerik.medya} /> : null}
             </View>
 

@@ -121,6 +121,17 @@ export function GonderiVideosu({ id, kategori, kapak }: { id: string; kategori: 
   }, [id, kategori, kapak]);
   return url ? <video src={url.video} poster={url.kapak ?? undefined} controls preload="none" style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 10, display: 'block', marginTop: 8 }} /> : null;
 }
+/** Gönderinin link düğmesi: incelemede adı ve tam adresi görünür. */
+export function GonderiLinki({ id }: { id: string }) {
+  const [l, setL] = useState<{ url: string; ad: string } | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    rpc<{ url: string; ad: string } | null>('admin_gonderi_linki', { p_post: id }).then((v) => { if (!iptal) setL(v); }).catch(() => undefined);
+    return () => { iptal = true; };
+  }, [id]);
+  if (!l || !/^https?:\/\//i.test(l.url)) return null;
+  return <div className="alinti" style={{ marginTop: 8 }}><b>Link: {l.ad}</b><br /><a href={l.url} target="_blank" rel="noopener noreferrer nofollow" style={{ color: 'var(--accent)', wordBreak: 'break-all' }}>{l.url}</a></div>;
+}
 export const Rozet = ({ t = '', c = '' }: { t?: string; c?: string }) => <span className={'rozet ' + c}>{t}</span>;
 export const RolRozeti = ({ rol }: { rol?: string | null }) => !rol ? null :
   <Rozet c={rol === 'super_admin' ? 'uyari' : rol === 'admin' ? 'bilgi' : ''} t={rol === 'super_admin' ? 'Süper yönetici' : rol === 'admin' ? 'Yönetici' : 'Moderatör'} />;

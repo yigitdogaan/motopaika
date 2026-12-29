@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { rpc, ROL_SIRA, type Rol } from '../api';
 import { KATEGORI, goreli, kategori, kisalt, tarih, SEBEPLER } from '../format';
 import { baglanti } from '../router';
-import { Avatar, AramaKutusu, Bos, GonderiFoto, GonderiVideosu, HataKutusu, Modal, OnayModal, Rozet, SayfaBasligi, Sayfalama, Sekmeler, Yukleniyor, useDebounce, useToast, useYukle } from '../ui';
+import { Avatar, AramaKutusu, Bos, GonderiFoto, GonderiLinki, GonderiVideosu, HataKutusu, Modal, OnayModal, Rozet, SayfaBasligi, Sayfalama, Sekmeler, Yukleniyor, useDebounce, useToast, useYukle } from '../ui';
 
 type Satir = { id: string; body: string; category: string; place: string | null; photo_path: string | null; is_anonymous: boolean; created_at: string; removed_at: string | null; removed_reason: string | null;
   author_id: string; author_username: string; author_name: string; author_avatar: string | null; report_count: number; open_reports: number; comment_count: number; salute_count: number; total_count: number };
@@ -64,6 +64,7 @@ function GonderiDetay({ g, kapat, bitti }: { g: Satir; kapat: () => void; bitti:
         {g.removed_at && <div className="hata-kutu">Kaldırıldı ({tarih(g.removed_at)}): {g.removed_reason}</div>}
         <div className="alinti">{g.body}</div>
         <GonderiFoto yol={g.photo_path} />
+        <GonderiLinki id={g.id} />
         <GonderiVideosu id={g.id} kategori={g.category} kapak={g.photo_path} />
         <h3>Yorumlar ({g.comment_count})</h3>
         {y.yukleniyor && !y.veri ? <Yukleniyor /> : !y.veri?.length ? <div className="muted">Yorum yok.</div> : (

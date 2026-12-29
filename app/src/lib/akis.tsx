@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { ben, demoGonderiler, type Gonderi, type KategoriId } from '@/demo/akis';
 
+import type { GonderiLinki } from './gonderi-link';
 import { konumBilgisi, mesafeKm, mevcutKonum, type Konum } from './konum';
 import { useOturum } from './oturum';
 import { olay } from './analitik';
@@ -40,6 +41,8 @@ export type AkisGonderisi = Gonderi & {
   yazarId?: string;
   /** Yönetimin Roteri adıyla paylaştığı gönderi: logo, onay işareti ve ince sarı çerçeve. */
   resmi?: boolean;
+  /** Yazının altındaki link düğmesi. */
+  link?: GonderiLinki;
   avatarUrl?: string;
   /** Oluşturulma zamanı (ISO); sürüşün 12 saatlik ömrü için. */
   olusturma?: string;
@@ -84,6 +87,7 @@ export type YeniGonderi = {
   anonim: boolean;
   /** Roteri adıyla paylaş ve herkese bildir (yetkiyi sunucu denetler). */
   resmi?: boolean;
+  link?: GonderiLinki;
   kategori: KategoriId;
   konum: string;
   metin: string;
@@ -193,6 +197,8 @@ type Satir = {
   video_path?: string | null;
   video_sure_ms?: number | null;
   is_official?: boolean | null;
+  link_url?: string | null;
+  link_ad?: string | null;
   author_id: string | null;
   author_avatar: string | null;
 };
@@ -204,10 +210,11 @@ function fotoAdresi(yol: string | null): string | undefined {
 
 const rastgeleAd = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-/** Resmî gönderi sunucuda reddedildiyse nedenini gösterir. */
+/** Resmî ya da linkli gönderi sunucuda reddedildiyse nedenini gösterir. */
 function resmiUyarisi(hata: { message?: string }): boolean {
   const m = hata.message ?? '';
   if (m.includes('RESMI_SINIR')) Alert.alert('Bugünkü sınır doldu', 'Roteri adıyla günde en çok 2 gönderi paylaşılır. Yarın tekrar deneyebilirsin.');
+  else if (m.includes('LINK_ENGEL') || m.includes('posts_link')) Alert.alert('Link paylaşılamadı', 'Bu link topluluk kurallarına uymuyor ya da geçersiz. Linki değiştirip tekrar dene.');
   else if (m.includes('RESMI_')) Alert.alert('Paylaşılamadı', 'Roteri adıyla yalnızca yönetim ekibi paylaşabilir.');
   else return false;
   return true;
@@ -257,6 +264,7 @@ function satirdanGonderi(r: Satir, konum: { lat: number; lng: number } | null): 
     sehir: r.city ?? undefined,
     benim: r.is_mine,
     resmi: !!r.is_official,
+    link: r.link_url && r.link_ad ? { adres: r.link_url, ad: r.link_ad } : undefined,
     yazarId: r.author_id ?? undefined,
     avatarUrl: avatarAdresi(r.author_avatar),
     enlem: r.lat ?? undefined,
@@ -658,6 +666,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
           photo_path: yol,
           photo_paths: yollar,
           ...(g.resmi ? { is_official: true } : {}),
+          ...(g.link ? { link_url: g.link.adres, link_ad: g.link.ad } : {}),
           ...(g.video && videoAdi ? { video_path: `${videoAdi}.mp4`, video_sure_ms: g.video.sureMs } : {}),
         });
         if (!yazHata) olay(g.kategori === 'surus' ? 'surus_paylasildi' : g.kategori === 'uyari' ? 'uyari_paylasildi' : 'gonderi_paylasildi', false);
@@ -670,6 +679,7 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
         anonim: g.anonim,
         yazar: g.resmi ? 'Roteri' : g.anonim ? 'Anonim Sürücü' : ben.ad,
         resmi: g.resmi,
+        link: g.link,
         motor: g.resmi ? '' : ben.motor,
         konum: g.konum.trim() || 'Konum belirtilmedi',
         zaman: 'Şimdi',

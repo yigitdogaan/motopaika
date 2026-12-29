@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
+import type { GonderiLinki } from './gonderi-link';
 import { useOturum } from './oturum';
 import { supabase } from './supabase';
 
@@ -122,6 +123,14 @@ export async function sikayetMedyaAdresi(kova: string, yol: string): Promise<str
 }
 export const sikayetUyar = (tur: SikayetTuru, id: string, neden: string) => rpc('yonetim_uyar', { p_tur: tur, p_ref: id, p_neden: neden });
 export const sikayetGeriAl = async (tur: SikayetTuru, id: string): Promise<boolean> => !!(await rpc('yonetim_geri_al', { p_tur: tur, p_ref: id }));
+
+/** Şikâyet edilen gönderinin linki (kaldırılmış gönderide de); yoksa null. */
+export async function gonderiLinki(id: string): Promise<GonderiLinki | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.rpc('admin_gonderi_linki', { p_post: id });
+  const r = data as { url?: string; ad?: string } | null;
+  return r?.url && r.ad ? { adres: r.url, ad: r.ad } : null;
+}
 
 /** Oturumdaki hesap yönetim ekibinde mi? (staff tablosunda kendi satırı okunabilir.) */
 export function useYetkili(): boolean {

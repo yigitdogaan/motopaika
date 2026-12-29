@@ -7,6 +7,7 @@ import { EylemMenusu } from '@/components/ekran';
 import { FotoGalerisi } from '@/components/foto-galerisi';
 import { Sayac, Yaylan } from '@/components/hareket';
 import { KisiGrupEtiketi } from '@/components/grup-etiketi';
+import { LinkDugmesi } from '@/components/gonderi-linki';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { SelamVerenler } from '@/components/selam-verenler';
@@ -282,6 +283,7 @@ function GonderiKartiIc({ g, detay = false, istek }: { g: AkisGonderisi; detay?:
       </View>
 
       <ZenginMetin metin={g.metin} style={[styles.metin, { color: c.text }]} etiketsiz={g.anonim || g.resmi} />
+      {g.link ? <LinkDugmesi link={g.link} /> : null}
       {g.duzenlendi ? <Text style={styles.duzenlendi}>Düzenlendi</Text> : null}
 
       {g.videoSureMs ? (

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AltSayfa, Anahtar, EkranBasligi, EylemMenusu } from '@/components/ekran';
 import { EtiketOnerileri, useEtiketleme, type EtiketAdayi } from '@/components/etiket-onerisi';
+import { LinkDugmesi, LinkFormu } from '@/components/gonderi-linki';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { KonumHaritasi } from '@/components/konum-haritasi';
 import { OnayKutusu } from '@/components/onay-kutusu';
@@ -19,6 +20,7 @@ import { Dugme, Secmeli } from '@/components/yol-ui';
 import { gonderiKategorileri, kategoriRenkleri, type KategoriId } from '@/demo/akis';
 import { MAKS_FOTO, useAkis, type AkisGonderisi, type YolcuTuru } from '@/lib/akis';
 import { planDuzenlenebilir } from '@/lib/duzenleme';
+import type { GonderiLinki } from '@/lib/gonderi-link';
 import { mevcutKonum, yerAdindanKonum } from '@/lib/konum';
 import { suz } from '@/lib/moderasyon/uygula';
 import { useOturum } from '@/lib/oturum';
@@ -174,6 +176,8 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const [video, setVideo] = useState<HazirVideo | null>(null);
   const [videoHazirlaniyor, setVideoHazirlaniyor] = useState(false);
   const [videoMenusu, setVideoMenusu] = useState(false);
+  const [link, setLink] = useState<GonderiLinki | null>(asil?.link ?? null);
+  const [linkAcik, setLinkAcik] = useState(false);
   const [videoAcik, setVideoAcik] = useState(false);
   const [nokta, setNokta] = useState<{ lat: number; lng: number; sehir?: string } | null>(() =>
     planAcik && asil!.enlem != null && asil!.boylam != null ? { lat: asil!.enlem, lng: asil!.boylam, sehir: asil!.sehir } : null,
@@ -216,6 +220,7 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
   const resmi = asil ? !!asil.resmi : resmiOlur && resmiSecili;
   const gizli = anonim && anonimOlur && !resmi;
   const videoUygun = videoluKategori(kategori);
+  const medyaYok = !fotoUriler.length && !video && !videoHazirlaniyor;
   const videoFazla = !!video && !videoUygun;
   const hazir = metin.trim().length > 0 && !videoHazirlaniyor && !videoFazla && !planliEksik && !konumEksik && (asil ? degisti : (!yolUyarisi || !!uyariTuru) && (!yolcu || !!yolcuTuru));
   const videoEksik = videoHazirlaniyor ? 'Video hazırlanıyor.' : videoFazla ? 'Video yalnızca Sohbet ve Teknik gönderilerine eklenir. Videoyu kaldır ya da türü değiştir.' : '';
@@ -297,6 +302,8 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
       baslangic: zamanli ? (planli ? baslangic.toISOString() : new Date().toISOString()) : undefined,
       yolcuTuru: yolcu ? (yolcuTuru ?? undefined) : undefined,
       uyariTuru: yolUyarisi ? (uyariTuru ?? undefined) : undefined,
+      // Kimin paylaştığı görünmeyen gönderide link kapalıdır (reklam ve dolandırıcılık).
+      link: gizli ? undefined : (link ?? undefined),
       fotoUriler,
       video: video ?? undefined,
       enlem: n?.lat,
@@ -436,6 +443,11 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
             accessibilityLabel="Gönderi metni"
           />
           <EtiketOnerileri oneriler={etiketleme.oneriler} onSec={etiketleme.sec} style={{ marginTop: 6 }} />
+          {link && gizli ? (
+            <Text style={[styles.linkNot, { color: c.textMuted }]}>Anonim gönderide link paylaşılmaz.</Text>
+          ) : link ? (
+            <LinkDugmesi link={link} onPress={asil ? undefined : () => setLinkAcik(true)} onKaldir={asil ? undefined : () => setLink(null)} />
+          ) : null}
           {fotoUriler.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.fotolar} keyboardShouldPersistTaps="handled">
               {fotoUriler.map((uri, i) => (
@@ -471,16 +483,24 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
             </View>
           ) : null}
           <View style={styles.kartAlt}>
-            {!fotoUriler.length && !video && !videoHazirlaniyor && !asil ? (
+            {!asil ? (
               <View style={styles.haplar}>
-                <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
-                  <Ikon ad="resimEkle" boyut={16} renk={c.textMuted} />
-                  <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Fotoğraf</Text>
-                </Pressable>
-                {videoUygun ? (
+                {medyaYok ? (
+                  <Pressable onPress={fotoSec} accessibilityRole="button" accessibilityLabel="Fotoğraf ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
+                    <Ikon ad="resimEkle" boyut={16} renk={c.textMuted} />
+                    <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Fotoğraf</Text>
+                  </Pressable>
+                ) : null}
+                {medyaYok && videoUygun ? (
                   <Pressable onPress={() => setVideoMenusu(true)} accessibilityRole="button" accessibilityLabel={`Video ekle, en çok ${MAKS_VIDEO_SN} saniye`} style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
                     <Ikon ad="video" boyut={17} renk={c.textMuted} />
                     <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Video</Text>
+                  </Pressable>
+                ) : null}
+                {!link && !gizli ? (
+                  <Pressable onPress={() => setLinkAcik(true)} accessibilityRole="button" accessibilityLabel="Link ekle" style={[styles.fotoHap, { backgroundColor: c.kartIc }]}>
+                    <Ikon ad="baglanti" boyut={16} renk={c.textMuted} />
+                    <Text style={[styles.fotoHapYazi, { color: c.textMuted }]}>Link</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -617,6 +637,15 @@ function GonderiFormu({ duzenlenen }: { duzenlenen?: AkisGonderisi }) {
         }}
       />
 
+      <LinkFormu
+        gorunur={linkAcik}
+        ilk={link}
+        onKapat={() => setLinkAcik(false)}
+        onEkle={(l) => {
+          setLink(l);
+          setLinkAcik(false);
+        }}
+      />
       <OnayKutusu
         gorunur={onayAcik}
         gorsel={<Image source={LOGO} style={{ width: 58, height: 58, borderRadius: 16 }} contentFit="cover" />}
@@ -724,6 +753,7 @@ const styles = StyleSheet.create({
   videoSatir: { flexDirection: 'row', alignItems: 'center' },
   videoYazi: { fontSize: 13.5, fontWeight: '600' },
   fotoHap: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 10, borderRadius: 10 },
+  linkNot: { fontSize: 12.5, marginTop: 10 },
   fotoHapYazi: { fontSize: 13, fontWeight: '600' },
   sayac: { fontSize: 12, fontWeight: '600' },
   kartBaslik: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },

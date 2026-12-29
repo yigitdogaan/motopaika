@@ -8,7 +8,7 @@ export function goreli(s?: string | null) {
   return b === 'az önce' ? b : gelecek ? `${b} sonra` : `${b} önce`;
 }
 export const sayi = (n: number | string | null | undefined) => Number(n ?? 0).toLocaleString('tr-TR');
-export const KATEGORI: Record<string, string> = { surus: 'Sürüş', soru: 'Soru', sohbet: 'Sohbet', tehlike: 'Tehlike', satilik: 'Satılık', yardim: 'Yardım', etkinlik: 'Etkinlik' };
+export const KATEGORI: Record<string, string> = { geyik: 'Sohbet', yolcu: 'Artçı', uyari: 'Uyarı', teknik: 'Teknik', surus: 'Sürüş', soru: 'Soru', sohbet: 'Sohbet', tehlike: 'Tehlike', satilik: 'Satılık', yardim: 'Yardım', etkinlik: 'Etkinlik' };
 export const kategori = (k: string) => KATEGORI[k] ?? k;
 export const bas = (s?: string | null) => (s?.trim()?.[0] ?? '?').toLocaleUpperCase('tr-TR');
 export const kisalt = (s: string, n = 90) => (s.length > n ? s.slice(0, n - 1) + '…' : s);

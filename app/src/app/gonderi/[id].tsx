@@ -12,6 +12,7 @@ import { etiketBilgisi, GonderiKarti, GonderiMenusu, kisaZaman } from '@/compone
 import { FotoGoruntuleyici } from '@/components/foto-galerisi';
 import { useFotoYakinlastirmaAktif } from '@/components/foto-yakinlastirma';
 import { EtiketOnerileri, useEtiketleme, type EtiketAdayi } from '@/components/etiket-onerisi';
+import { LinkDugmesi } from '@/components/gonderi-linki';
 import { Ikon, type IkonAdi } from '@/components/ikon';
 import { OnayKutusu } from '@/components/onay-kutusu';
 import { SelamVerenler } from '@/components/selam-verenler';
@@ -498,6 +499,7 @@ function UyariKarti({ g }: { g: AkisGonderisi }) {
       </View>
       {baslikVar ? <ZenginMetin metin={ilk} etiketsiz={g.anonim || g.resmi} style={[styles.uyariBaslik, { color: c.text }]} /> : null}
       {aciklama ? <ZenginMetin metin={aciklama} etiketsiz={g.anonim || g.resmi} style={[baslikVar ? styles.uyariAciklama : styles.uyariMetin, { color: baslikVar ? '#BDBDBD' : c.text }]} /> : null}
+      {g.link ? <LinkDugmesi link={g.link} /> : null}
 
       {konumVar ? (
         <Pressable onPress={haritayaGit} disabled={pasif} accessibilityRole="button" accessibilityLabel="Haritada göster" style={styles.harita}>
