@@ -75,8 +75,6 @@ export const MAKS_FOTO = 4;
 const ILK_ADET = 100;
 const SAYFA_ADET = 30;
 const MAKS_ADET = 240;
-/** Çekiliş için paylaşılanlardan en çok bu kadarı yüklenir; asıl sayfada yer kaplamazlar. */
-const CEKILIS_ADET = 30;
 
 /** Sürüş (buluşma) gönderisinin aktif kaldığı süre. */
 export const SURUS_OMRU_SAAT = 12;
@@ -332,18 +330,17 @@ export function AkisSaglayici({ children }: { children: ReactNode }) {
   const resmiRef = useRef<{ an: number; id?: string }>({ an: 0 });
 
   // Çekiliş gönderileri sayfayı doldurup asıl paylaşımları dışarıda bırakmasın diye ayrı okunur.
-  // Sunucuda sütun henüz yoksa (SQL çalıştırılmamış) eski usul tek sorguya dönülür.
+  // Sunucuda sütun henüz yoksa (SQL çalıştırılmamış) ya da sorgu hata verirse tek sorguya dönülür; akış boş ya da eski kalmaz.
   const cekilisAyriRef = useRef(true);
   const sayfaOku = useCallback(async (adet: number): Promise<{ data: Satir[] | null; cekilis: Satir[] }> => {
     const son = () => supabase!.from('feed_posts').select('*').order('created_at', { ascending: false });
     if (cekilisAyriRef.current) {
       const [asil, cekilis] = await Promise.all([
         son().eq('cekilis_gonderisi', false).limit(adet),
-        son().eq('cekilis_gonderisi', true).gte('created_at', new Date(Date.now() - 7 * 24 * 3600_000).toISOString()).limit(CEKILIS_ADET),
+        son().eq('cekilis_gonderisi', true).gte('created_at', new Date(Date.now() - 7 * 24 * 3600_000).toISOString()).limit(adet),
       ]);
       if (!asil.error) return { data: asil.data as Satir[], cekilis: (cekilis.data ?? []) as Satir[] };
-      if (asil.error.code !== '42703') return { data: null, cekilis: [] };
-      cekilisAyriRef.current = false;
+      if (asil.error.code === '42703') cekilisAyriRef.current = false;
     }
     const { data } = await son().limit(adet);
     return { data: data as Satir[] | null, cekilis: [] };

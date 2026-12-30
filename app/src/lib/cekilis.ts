@@ -64,6 +64,8 @@ export function cekilisHatasi(mesaj: string): string {
 export const cekilisGorseli = (yol: string): string | null => supabase?.storage.from('cekilis').getPublicUrl(yol).data.publicUrl ?? null;
 
 const EN_AZ_ARA_MS = 60_000;
+/** İlk okuma başarısız olursa (zayıf internet) şu kadar sonra yeniden denenir. */
+const TEKRAR_MS = [3_000, 10_000, 30_000, 60_000];
 
 /** Yayındaki çekiliş ve üyenin durumu. SQL henüz çalıştırılmadıysa ya da çekiliş yoksa null kalır ve düğme görünmez. */
 export function useCekilis() {
@@ -72,12 +74,17 @@ export function useCekilis() {
   const [durum, setDurum] = useState<{ uid: string; cekilis: Cekilis | null } | null>(null);
   const son = useRef(0);
 
+  // Son okuma sunucuya ulaşamadıysa true: öne gelince beklemeden yeniden sorulur.
+  const okunamadi = useRef(false);
+
   const yenile = useCallback(async (): Promise<Cekilis | null> => {
     if (!supabase || !uid) return null;
     son.current = Date.now();
+    okunamadi.current = true;
     const { data, error } = await supabase.rpc('cekilis_durum');
     // Bağlantı hatasında ekrandaki bilgi korunur.
     if (error) return null;
+    okunamadi.current = false;
     const cekilis = (data as Cekilis | null) ?? null;
     setDurum({ uid, cekilis });
     return cekilis;
@@ -85,11 +92,23 @@ export function useCekilis() {
 
   useEffect(() => {
     if (!uid) return;
-    yenile().catch(() => {});
+    let t: ReturnType<typeof setTimeout> | null = null;
+    let deneme = 0;
+    let iptal = false;
+    const dene = async () => {
+      t = null;
+      await yenile().catch(() => {});
+      if (!iptal && okunamadi.current && deneme < TEKRAR_MS.length) t = setTimeout(dene, TEKRAR_MS[deneme++]);
+    };
+    dene();
     const abone = AppState.addEventListener('change', (d) => {
-      if (d === 'active' && Date.now() - son.current > EN_AZ_ARA_MS) yenile().catch(() => {});
+      if (d === 'active' && (okunamadi.current || Date.now() - son.current > EN_AZ_ARA_MS)) yenile().catch(() => {});
     });
-    return () => abone.remove();
+    return () => {
+      iptal = true;
+      if (t) clearTimeout(t);
+      abone.remove();
+    };
   }, [uid, yenile]);
 
   const cagir = async (ad: 'cekilise_katil' | 'cekilis_ikinci_hak', arg: Record<string, unknown>): Promise<string | null> => {

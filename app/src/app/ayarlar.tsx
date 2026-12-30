@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useRouter, type Href } from 'expo-router';
@@ -24,6 +23,7 @@ import { PUSH_AYAR, pushAc, pushKapat } from '@/lib/push';
 import { magazadaPuanla } from '@/lib/puan';
 import { hesabiSil } from '@/lib/sifre';
 import { supabase } from '@/lib/supabase';
+import { mevcutSurum } from '@/lib/surum-kontrol';
 import { useTema, useTheme, type TemaTercihi } from '@/theme';
 
 const KURALLAR = [
@@ -311,7 +311,7 @@ export default function Ayarlar() {
           <Satir ikon="cop" baslik="Önbelleği temizle" onPress={onbellekTemizle} />
           {gercek ? <Satir ikon="kisiEkle" baslik="Arkadaşını davet et" onPress={() => router.push('/davet' as Href)} /> : null}
           <Satir ikon="yildiz" baslik="Roteri’yi puanla" onPress={magazadaPuanla} />
-          <Satir ikon="yildizBos" baslik="Sürüm" yan={Constants.expoConfig?.version ?? '1.0.0'} son />
+          <Satir ikon="yildizBos" baslik="Sürüm" yan={mevcutSurum()} son />
         </Grup>
 
         <Grup baslik="Oturum">

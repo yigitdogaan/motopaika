@@ -1,3 +1,4 @@
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -28,7 +29,7 @@ export function surumKucukMu(a: string, b: string): boolean {
 
 /** Yüklü uygulamanın mağaza sürümü (OTA güncellemesinden etkilenmez). */
 export function mevcutSurum(): string {
-  return Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? '0.0.0';
+  return Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '0.0.0';
 }
 
 /**

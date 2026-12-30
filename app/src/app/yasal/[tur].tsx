@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EkranBasligi } from '@/components/ekran';
 import { Ikon } from '@/components/ikon';
+import { mevcutSurum } from '@/lib/surum-kontrol';
 import metin from '@/lib/yasal-metin.json';
 import { useTheme } from '@/theme';
 
@@ -27,7 +27,7 @@ export default function Yasal() {
       <ScrollView ref={kaydirma} contentContainerStyle={[styles.icerik, { paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
         <View style={[styles.surum, { backgroundColor: c.kart }]}>
           <Ikon ad="belge" boyut={17} renk={c.primary} />
-          <Text style={[styles.surumYazi, { color: c.textMuted }]}>{`Son güncelleme ${metin.guncelleme} · Sürüm ${Constants.expoConfig?.version ?? '1.0.0'}`}</Text>
+          <Text style={[styles.surumYazi, { color: c.textMuted }]}>{`Son güncelleme ${metin.guncelleme} · Sürüm ${mevcutSurum()}`}</Text>
         </View>
         <View style={styles.kisayollar}>
           {icerik.bolumler.map((b) => (

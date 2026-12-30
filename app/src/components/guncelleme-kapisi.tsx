@@ -1,3 +1,4 @@
+import * as Updates from 'expo-updates';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Modal, StyleSheet, Text, View } from 'react-native';
 
@@ -31,7 +32,7 @@ export function GuncellemeKapisi() {
     return () => abone.remove();
   }, [kontrol]);
 
-  if (!durum || (durum.tur === 'onerilen' && gizlendi)) return null;
+  if (!durum || (durum.tur === 'onerilen' && gizlendi)) return <HazirGuncelleme />;
   const zorunlu = durum.tur === 'zorunlu';
   const ac = () => Linking.openURL(durum.magazaUrl).catch(() => {});
 
@@ -52,6 +53,35 @@ export function GuncellemeKapisi() {
           </Text>
           <Dugme etiket="Mağazada güncelle" boy="orta" onPress={ac} />
           {!zorunlu ? <Dugme etiket="Şimdi değil" tur="koyu" onPress={() => setGizlendi(true)} /> : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/**
+ * Mağazadan yeni kuran kişi ilk açılışta paketin içindeki hâli görür; yayınlanan güncelleme arka planda iner. İnince
+ * "Yenile" ile hemen geçer, ikinci açılışı beklemez. Sonraki güncellemeler eskisi gibi sessizce bir sonraki açılışta gelir.
+ */
+function HazirGuncelleme() {
+  const c = useTheme();
+  const { isUpdatePending } = Updates.useUpdates();
+  const [gizlendi, setGizlendi] = useState(false);
+  if (!isUpdatePending || !Updates.isEmbeddedLaunch || gizlendi) return null;
+  const kapat = () => setGizlendi(true);
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={kapat}>
+      <View style={[styles.kap, { backgroundColor: 'rgba(0,0,0,0.6)' }]}>
+        <View style={[styles.kutu, { backgroundColor: c.kart }]}>
+          <View style={[styles.ikon, { backgroundColor: `${c.primary}1F` }]}>
+            <Ikon ad="indir" boyut={28} renk={c.primary} />
+          </View>
+          <Text style={[styles.baslik, { color: c.text }]} accessibilityRole="header">
+            Yenilikler hazır
+          </Text>
+          <Text style={[styles.metin, { color: c.textMuted }]}>Son özellikler indirildi. Görmek için uygulamayı yenile, birkaç saniye sürer.</Text>
+          <Dugme etiket="Yenile" boy="orta" onPress={() => Updates.reloadAsync().catch(kapat)} />
+          <Dugme etiket="Sonra" tur="koyu" onPress={kapat} />
         </View>
       </View>
     </Modal>

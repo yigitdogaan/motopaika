@@ -164,14 +164,17 @@ export default function Akis() {
   const suzulen = useMemo(
     () => {
       const l = akisiSuz(gonderiler, { kategori, kapsam, ara: '', maksKm, sehir, siralama, zaman });
+      const varsayilan = !kategori && kapsam === 'hepsi' && !sehir && siralama === 'yeni';
+      // "En Yeni": başta Roteri'nin son gönderisi, altında bütün gönderiler yalnız paylaşılma zamanına göre.
+      if (sekme === 'yeni' && varsayilan) return sonResmiyiBasa(l, gonderiler);
       const sirali = bitenleriSona(bitenleriSona(ozelSira && sira ? donukSirayiUygula(l, sira) : l, pasifMi), cekilisGonderisiMi);
-      // Roteri'nin son gönderisi iki ana sekmede her zaman en üstte; filtre ya da farklı sıralama seçilince karışmaz.
-      return !kategori && kapsam === 'hepsi' && !sehir && siralama === 'yeni' ? sonResmiyiBasa(sirali, gonderiler) : sirali;
+      // Roteri'nin son gönderisi "Sana Özel"de de en üstte; filtre ya da farklı sıralama seçilince karışmaz.
+      return varsayilan ? sonResmiyiBasa(sirali, gonderiler) : sirali;
     },
-    [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler, ozelSira, sira],
+    [kategori, kapsam, maksKm, sehir, siralama, zaman, gonderiler, ozelSira, sira, sekme],
   );
   // Canlı düşen gönderiler, liste aşağı kaydırılmışken okunan kartı itmesin diye "yeni gönderi" düğmesinin arkasında bekler.
-  const gorunur = useMemo(() => (yeniIdler.length ? suzulen.filter((g) => !yeniIdler.includes(g.id) || cekilisGonderisiMi(g)) : suzulen), [suzulen, yeniIdler]);
+  const gorunur = useMemo(() => (yeniIdler.length ? suzulen.filter((g) => !yeniIdler.includes(g.id) || (sekme !== 'yeni' && cekilisGonderisiMi(g))) : suzulen), [suzulen, yeniIdler, sekme]);
   const yeniSayi = suzulen.length - gorunur.length;
   // Yaklaşan sürüş şeridi: yalnız iki ana sekmede ve filtre seçili değilken. Saati geçen kendiliğinden çıkar.
   const [dakika, setDakika] = useState(() => Date.now());
@@ -206,9 +209,9 @@ export default function Akis() {
   };
   // Seçili zaman aralığının dışında kalan (daha eski) gönderi var mı? Listenin sonunda "daha eskileri göster" çıkar.
   const eskiVar = useMemo(() => zaman !== 'hepsi' && gonderiler.some((g) => !zamanIcinde(g, zaman)), [gonderiler, zaman]);
-  // Çekiliş gönderileri ancak yüklenecek başka gönderi kalmayınca, listenin en sonunda görünür.
+  // "En Yeni" dışında çekiliş gönderileri ancak yüklenecek başka gönderi kalmayınca, listenin en sonunda görünür.
   const dahaGelecek = dahaVar && (zaman === 'hepsi' || !eskiVar);
-  const liste = useMemo(() => (dahaGelecek ? gorunur.filter((g) => !cekilisGonderisiMi(g)) : gorunur), [gorunur, dahaGelecek]);
+  const liste = useMemo(() => (dahaGelecek && sekme !== 'yeni' ? gorunur.filter((g) => !cekilisGonderisiMi(g)) : gorunur), [gorunur, dahaGelecek, sekme]);
   const panelSayisi = panelFiltreSayisi(secim);
   const panelDegis = (y: Partial<FiltreSecimi>) => {
     if (y.kapsam !== undefined) setKapsam(y.kapsam);
